@@ -1,0 +1,15 @@
+mainfiles/
+project_context/
+*_handoff*.md
+PROJECT_CONTEXT.md
+.local/
+.env
+*.key
+*.pem
+secrets.h
+__pycache__/
+.venv/
+evidence/raw/
+*.iso
+*.exe
+*.pcap*

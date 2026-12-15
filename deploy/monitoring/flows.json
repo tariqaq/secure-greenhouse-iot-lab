@@ -1,0 +1,120 @@
+[
+  {
+    "id": "tab",
+    "type": "tab",
+    "label": "Greenhouse security monitoring",
+    "disabled": false,
+    "info": "Untested lab flow"
+  },
+  {
+    "id": "http",
+    "type": "http in",
+    "z": "tab",
+    "name": "JSON event / notification",
+    "url": "/events",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 150,
+    "y": 120,
+    "wires": [
+      [
+        "process",
+        "ack"
+      ]
+    ]
+  },
+  {
+    "id": "ack",
+    "type": "template",
+    "z": "tab",
+    "name": "Acknowledge",
+    "field": "payload",
+    "fieldType": "msg",
+    "format": "json",
+    "syntax": "mustache",
+    "template": "{\"accepted\":true}",
+    "output": "json",
+    "x": 400,
+    "y": 180,
+    "wires": [
+      [
+        "response"
+      ]
+    ]
+  },
+  {
+    "id": "response",
+    "type": "http response",
+    "z": "tab",
+    "name": "HTTP 200",
+    "statusCode": "200",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "x": 600,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "process",
+    "type": "function",
+    "z": "tab",
+    "name": "Detect and create Influx line protocol",
+    "func": "const e = msg.payload;\nif (!e || typeof e !== 'object' || Array.isArray(e)) return null;\nconst now = Date.now();\nlet alerts = [];\nlet failures = (context.get('failures') || []).filter(t => now-t < 60000);\nif (e.type === 'auth_failure') { failures.push(now); if (failures.length === 5) alerts.push('five_auth_failures_60s'); }\ncontext.set('failures', failures);\nif (e.type === 'acp_change' || (e['m2m:sgn'] && JSON.stringify(e['m2m:sgn']).includes('acp'))) alerts.push('acp_change');\nlet bucket = Math.floor(now/60000), state = context.get('rate') || {bucket, count:0, n:0, mean:0, m2:0};\nif (bucket > state.bucket) {\n const count = state.count, sd = state.n > 1 ? Math.sqrt(state.m2/(state.n-1)) : 0;\n if (state.n >= 10 && count > state.mean + 3*sd && count > state.mean) alerts.push('message_rate_anomaly');\n state.n++; const delta=count-state.mean; state.mean += delta/state.n; state.m2 += delta*(count-state.mean);\n state.bucket=bucket; state.count=0;\n}\nstate.count++; context.set('rate',state);\nconst safe = s => String(s).replace(/[^a-zA-Z0-9_-]/g,'_');\nlet lines = ['security_event,type='+safe(e.type || 'notification')+' count=1i'];\nfor (const a of alerts) lines.push('security_alert,rule='+safe(a)+' count=1i');\nmsg.payload=lines.join('\\n'); msg.headers={'Authorization':'Token '+env.get('INFLUX_TOKEN'),'Content-Type':'text/plain; charset=utf-8'};\nmsg.url='http://influxdb:8086/api/v2/write?org='+encodeURIComponent(env.get('INFLUX_ORG'))+'&bucket='+encodeURIComponent(env.get('INFLUX_BUCKET'))+'&precision=ms';\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 100,
+    "wires": [
+      [
+        "influx"
+      ]
+    ]
+  },
+  {
+    "id": "influx",
+    "type": "http request",
+    "z": "tab",
+    "name": "Write InfluxDB",
+    "method": "POST",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 700,
+    "y": 100,
+    "wires": [
+      [
+        "debug"
+      ]
+    ]
+  },
+  {
+    "id": "debug",
+    "type": "debug",
+    "z": "tab",
+    "name": "Influx result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "statusCode",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 920,
+    "y": 100,
+    "wires": []
+  }
+]
