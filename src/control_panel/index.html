@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Greenhouse Monitor — IIB20804</title>
+  <style>
+    :root {
+      --bg: #0b0d0e;
+      --card: #111416;
+      --ctrl: #171b1e;
+      --ctrl-hover: #1e2428;
+      --border: #23292e;
+      --text: #e6eaec;
+      --muted: #88929a;
+      --emerald: #3fb97a;
+      --amber: #d29922;
+      --red: #e5534b;
+      --sans: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", Consolas, ui-monospace, SFMono-Regular, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+    .tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    /* Segmented Mode Switch */
+    .seg {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--ctrl);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .seg button:not(.active):hover { color: var(--text); }
+
+    /* Quick Links */
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .link-btn {
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: var(--sans);
+    }
+    .link-btn:hover { background: var(--ctrl-hover); }
+
+    /* Main 2-column grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-head h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .card-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Buttons */
+    .btn {
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { background: var(--ctrl-hover); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-start { border-color: #26593f; color: var(--emerald); }
+    .btn-stop { border-color: #612a27; color: var(--red); }
+    .btn-row { display: flex; gap: 6px; }
+
+    /* Rows */
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+    .row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .row-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+    .row-sub { color: var(--muted); font-size: 11px; }
+    .row-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .dot.up { background: var(--emerald); }
+    .dot.warn { background: var(--amber); }
+    .dot.down { background: var(--red); }
+
+    .stat {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .stat.muted { color: var(--muted); }
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--ctrl);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--emerald); border-color: #26593f; }
+    .pill.warn { color: var(--amber); border-color: #5c4616; }
+    .pill.err { color: var(--red); border-color: #612a27; }
+
+    .hw-banner {
+      display: none;
+      padding: 8px 10px;
+      border: 1px solid #5c4616;
+      background: #17140d;
+      color: var(--amber);
+      border-radius: 5px;
+      font-size: 12px;
+    }
+    .hw-banner.show { display: block; }
+
+    /* Verified Strip */
+    .strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 0 0 6px 6px;
+    }
+    .strip-item {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+    }
+    .strip-item.ok { color: var(--emerald); border-color: #26593f; }
+
+    /* Activity Log */
+    .log-box {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      background: var(--bg);
+      color: #b7c2ca;
+      padding: 10px 12px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Slide-over Doc Drawer */
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 40;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(680px, 92vw);
+      height: 100vh;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+    }
+    .drawer.open { display: flex; }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .drawer-title { font-family: var(--mono); font-size: 12px; color: var(--text); }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      color: #cfd6db;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Greenhouse Monitor</h1>
+        <span class="tag">IIB20804</span>
+      </div>
+
+      <div class="seg" role="group" aria-label="Sensor Mode">
+        <button id="mode-virtual" class="active" onclick="setMode('virtual')">Virtual Simulators</button>
+        <button id="mode-esp32" onclick="setMode('esp32')">ESP32 Hardware</button>
+      </div>
+
+      <nav class="links">
+        <a class="link-btn" href="http://127.0.0.1:3000" target="_blank" rel="noopener">Grafana :3000</a>
+        <a class="link-btn" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">GitHub</a>
+        <button class="link-btn" onclick="openDoc('docs/LAB7_ANSWERS.md')">Lab 7 Answers</button>
+        <button class="link-btn" onclick="openDoc('docs/INCIDENT_PLAYBOOK.md')">Playbook</button>
+        <button class="link-btn" onclick="openDoc('docs/LAB2_RTM.md')">RTM</button>
+      </nav>
+    </header>
+
+    <main class="grid">
+      <!-- Left: Sensor & Bridge Controls -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Sensors &amp; Bridge</h2>
+          <div class="btn-row">
+            <button class="btn btn-start" onclick="control('all','start')">Start All</button>
+            <button class="btn btn-stop" onclick="control('all','stop')">Stop All</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="hw-banner" class="hw-banner">
+            ESP32 Hardware mode active: virtual <span class="mono">sensor01</span> is stopped so physical ESP32-DHT22 can connect with <span class="mono">sensor01.crt</span> on <span class="mono">192.168.56.1:8883</span> without client-ID collision.
+          </div>
+
+          <div class="row" id="row-sensor01">
+            <div class="row-main">
+              <div class="row-title">
+                <span class="dot down" id="dot-sensor01"></span>
+                <span class="mono">sensor01</span>
+                <span class="pill" id="badge-sensor01">STOPPED</span>
+              </div>
+              <div class="row-sub">Zone A simulator &middot; mTLS 8883 &middot; PID <span class="mono" id="pid-sensor01">-</span></div>
+            </div>
+            <div class="row-right">
+              <span class="stat muted" id="val-sensor01">--.- C / --.- %</span>
+              <button class="btn btn-start" id="btn-start-sensor01" onclick="control('sensor01','start')">Start</button>
+              <button class="btn btn-stop" id="btn-stop-sensor01" onclick="control('sensor01','stop')">Stop</button>
+            </div>
+          </div>
+
+          <div class="row" id="row-sensor02b">
+            <div class="row-main">
+              <div class="row-title">
+                <span class="dot down" id="dot-sensor02b"></span>
+                <span class="mono">sensor02b</span>
+                <span class="pill" id="badge-sensor02b">STOPPED</span>
+              </div>
+              <div class="row-sub">Zone B simulator (replaces revoked <span class="mono">sensor02</span>) &middot; PID <span class="mono" id="pid-sensor02b">-</span></div>
+            </div>
+            <div class="row-right">
+              <span class="stat muted" id="val-sensor02b">--.- C / --.- %</span>
+              <button class="btn btn-start" id="btn-start-sensor02b" onclick="control('sensor02b','start')">Start</button>
+              <button class="btn btn-stop" id="btn-stop-sensor02b" onclick="control('sensor02b','stop')">Stop</button>
+            </div>
+          </div>
+
+          <div class="row" id="row-bridge">
+            <div class="row-main">
+              <div class="row-title">
+                <span class="dot down" id="dot-bridge"></span>
+                <span>MQTT &rarr; Mobius Bridge</span>
+                <span class="pill" id="badge-bridge">STOPPED</span>
+              </div>
+              <div class="row-sub">mTLS 8883 &rarr; HTTPS mTLS 8443 &middot; PID <span class="mono" id="pid-bridge">-</span></div>
+            </div>
+            <div class="row-right">
+              <span class="stat muted" id="val-bridge">0 fwd / 0 rej</span>
+              <button class="btn btn-start" id="btn-start-bridge" onclick="control('bridge','start')">Start</button>
+              <button class="btn btn-stop" id="btn-stop-bridge" onclick="control('bridge','stop')">Stop</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Infrastructure -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Live Infrastructure</h2>
+          <span class="mono" style="font-size:11px;color:var(--muted)" id="sync-ts">--:--:--</span>
+        </div>
+        <div class="card-body" id="infra-list"></div>
+        <div class="strip">
+          <span class="strip-item ok">L1</span>
+          <span class="strip-item ok">L2</span>
+          <span class="strip-item ok">L3</span>
+          <span class="strip-item ok">L4</span>
+          <span class="strip-item ok">L5</span>
+          <span class="strip-item ok">L6</span>
+          <span class="strip-item ok">L7</span>
+          <span class="strip-item">TTD 1.08s</span>
+          <span class="strip-item">Revoke 6.35s</span>
+          <span class="strip-item">Lynis 59&rarr;61</span>
+          <span class="strip-item" id="git-sha">git: -------</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom: Activity Log -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Live Output</h2>
+        <button class="btn" onclick="clearLogs()">Clear</button>
+      </div>
+      <div class="log-box" id="log-box">Waiting for activity...</div>
+    </section>
+  </div>
+
+  <!-- Slide-over Document Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDoc()"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <span class="drawer-title" id="drawer-title">Document</span>
+      <button class="btn" onclick="closeDoc()">Close</button>
+    </div>
+    <div class="drawer-body" id="drawer-body">Loading...</div>
+  </aside>
+
+  <script>
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function control(target, action) {
+      await fetch("/api/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target, action })
+      });
+      await poll();
+    }
+
+    async function setMode(mode) {
+      await fetch("/api/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode })
+      });
+      await poll();
+    }
+
+    async function clearLogs() {
+      await fetch("/api/logs/clear", { method: "POST" });
+      await poll();
+    }
+
+    async function openDoc(name) {
+      document.getElementById("drawer-title").textContent = name;
+      document.getElementById("drawer-body").textContent = "Loading...";
+      document.getElementById("drawer-backdrop").classList.add("open");
+      document.getElementById("drawer").classList.add("open");
+      try {
+        const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
+        const data = await res.json();
+        document.getElementById("drawer-body").textContent = data.content || data.error || "Empty";
+      } catch (e) {
+        document.getElementById("drawer-body").textContent = "Failed to load document.";
+      }
+    }
+
+    function closeDoc() {
+      document.getElementById("drawer-backdrop").classList.remove("open");
+      document.getElementById("drawer").classList.remove("open");
+    }
+
+    function renderProcess(name, info, isEsp32) {
+      const running = Boolean(info && info.running);
+      const dot = document.getElementById("dot-" + name);
+      const badge = document.getElementById("badge-" + name);
+      const pid = document.getElementById("pid-" + name);
+      const btnStart = document.getElementById("btn-start-" + name);
+      const btnStop = document.getElementById("btn-stop-" + name);
+
+      if (name === "sensor01" && isEsp32) {
+        dot.className = "dot warn";
+        badge.className = "pill warn";
+        badge.textContent = "HARDWARE";
+        pid.textContent = "-";
+        btnStart.disabled = true;
+        btnStop.disabled = true;
+        return;
+      }
+
+      dot.className = "dot " + (running ? "up" : "down");
+      badge.className = "pill " + (running ? "ok" : "err");
+      badge.textContent = running ? "ACTIVE" : "STOPPED";
+      pid.textContent = running ? String(info.pid) : "-";
+      btnStart.disabled = running;
+      btnStop.disabled = !running;
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        const d = await res.json();
+
+        const isEsp32 = d.mode === "esp32";
+        document.getElementById("mode-virtual").classList.toggle("active", !isEsp32);
+        document.getElementById("mode-esp32").classList.toggle("active", isEsp32);
+        document.getElementById("hw-banner").classList.toggle("show", isEsp32);
+
+        renderProcess("sensor01", d.processes.sensor01, isEsp32);
+        renderProcess("sensor02b", d.processes.sensor02b, false);
+        renderProcess("bridge", d.processes.bridge, false);
+
+        for (const s of ["sensor01", "sensor02b"]) {
+          const el = document.getElementById("val-" + s);
+          const t = d.telemetry && d.telemetry[s];
+          if (t) {
+            el.textContent = `${Number(t.temperature).toFixed(1)} C / ${Number(t.hum).toFixed(1)} %`;
+            el.className = "stat";
+          } else {
+            el.textContent = "--.- C / --.- %";
+            el.className = "stat muted";
+          }
+        }
+
+        const br = d.bridge || { forwarded: 0, rejected: 0 };
+        const brEl = document.getElementById("val-bridge");
+        brEl.textContent = `${br.forwarded} fwd / ${br.rejected} rej`;
+        brEl.className = br.forwarded > 0 ? "stat" : "stat muted";
+
+        const infraEl = document.getElementById("infra-list");
+        infraEl.innerHTML = (d.probes || []).map(p => {
+          let dotCls = p.up ? "up" : "down";
+          let pillCls = p.up ? "ok" : "err";
+          let statusText = p.up ? `UP ${p.latency_ms}ms` : "DOWN";
+          if (p.expect_closed) {
+            dotCls = p.up ? "down" : "up";
+            pillCls = p.up ? "err" : "ok";
+            statusText = p.up ? "OPEN (!)" : "CLOSED";
+          }
+          const actionLink = p.url ? `<a class="link-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open</a>` : "";
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">
+                  <span class="dot ${dotCls}"></span>
+                  <span>${esc(p.label)}</span>
+                </div>
+                <div class="row-sub mono">${esc(p.host)}:${esc(p.port)}</div>
+              </div>
+              <div class="row-right">
+                ${actionLink}
+                <span class="pill ${pillCls}">${statusText}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        document.getElementById("git-sha").textContent = `git: ${d.git?.head || "unknown"}`;
+        document.getElementById("sync-ts").textContent = d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : "--:--:--";
+
+        const logBox = document.getElementById("log-box");
+        const lines = d.logs || [];
+        logBox.textContent = lines.length ? lines.join("\n") : "No output yet.";
+        logBox.scrollTop = logBox.scrollHeight;
+      } catch (e) {
+        document.getElementById("sync-ts").textContent = "offline";
+      }
+    }
+
+    poll();
+    setInterval(poll, 2500);
+  </script>
+</body>
+</html>
