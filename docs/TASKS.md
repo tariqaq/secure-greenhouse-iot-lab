@@ -5,7 +5,7 @@ Updated: 16 December 2026 (06:09 +08:00)
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
 | **A — Reproducible Fresh Setup** | `broker-sec` | `scripts/setup-all.ps1` (phased `-Phase`, `-DryRun`, `-SkipExisting`), `docs/REPRODUCIBLE_SETUP.md`, AST/syntax/dry-run & 10/10 unit test verification | `in_progress` |
-| **B — Full Labs 1–7 & Rubric Audit** | `vm-platform` | Audit Labs 1–7, Lab 5A, M1–M12, SR-01–SR-13, Week 13 demo readiness; author `docs/LAB_AUDIT_REPORT.md` & verify live VM health (`3072 MB / 4 cores`) | `in_progress` |
+| **B — Full Labs 1–7 & Rubric Audit** | `vm-platform` | Audit Labs 1–7, Lab 5A, M1–M12, SR-01–SR-13, Week 13 demo readiness; author `docs/LAB_AUDIT_REPORT.md` & verify live VM health (`3072 MB / 4 cores`) | `done` |
 | **C — Updated Greenhouse Proposal** | `monitoring` | Rewrite submission-ready `docs/PROPOSAL_SMART_GREENHOUSE.md` (preserving UniKL MIIT / IIB20804 / lecturer & member metadata) | `in_progress` |
 | **D — M3 Control Panel Overhaul** | `ops-dashboard` | Upgrade `src/control_panel/server.py` & `index.html` (1s non-blocking polling, VM/Host stats, individual live log streams, layered M3 palette, Material motion, Customize Dialog) | `in_progress` |
 | **E — Repo Hygiene, README & Git Sync** | `verifier-docs` | `docs/TASKS.md`, continuous secret-free Git commits/pushes per workstream, lecturer-ready `README.md`, final `STATE.md`/`RESUME.md`/`AGENTS.md` sync | `in_progress` |
