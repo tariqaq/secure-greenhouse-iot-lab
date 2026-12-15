@@ -90,5 +90,5 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 00:53:28 +08:00): Installed Ubuntu SSH/sudo verified; platform bootstrap is downloading prerequisites. Lab7 live acceptance remains pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 00:54:49 +08:00): Ubuntu installed boot and SSH verified; platform prerequisite installation active; nine offline Python tests and monitoring checks pass; live platform acceptance pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->

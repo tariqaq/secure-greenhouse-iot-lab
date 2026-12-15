@@ -20,5 +20,5 @@ Provisioned Grafana panels and datasource load on startup. Set `NODE_RED_ADMIN_U
 Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 00:53:28 +08:00): Installed Ubuntu SSH/sudo verified; platform bootstrap is downloading prerequisites. Lab7 live acceptance remains pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 00:54:49 +08:00): Ubuntu installed boot and SSH verified; platform prerequisite installation active; nine offline Python tests and monitoring checks pass; live platform acceptance pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->

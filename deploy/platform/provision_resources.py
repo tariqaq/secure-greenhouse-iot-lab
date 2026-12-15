@@ -4,6 +4,7 @@ Creates only, retrieves existing resources on 4105, and fails on other status.
 The private superuser origin is read from a protected local file.
 """
 import json
+import argparse
 import uuid
 from pathlib import Path
 import requests
@@ -12,7 +13,10 @@ BASE = 'http://127.0.0.1:7579/Mobius'
 SECRET = Path('/etc/greenhouse/mobius-secret.json')
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--apply-to-baseline', action='store_true', help='attach ACPs to existing resources that have no ACP')
+    args = parser.parse_args(argv)
     origin = json.loads(SECRET.read_text())['superUser']
     session = requests.Session()
     results = []
@@ -34,14 +38,29 @@ def main():
         body = response.json()
         resource = body.get({1:'m2m:acp', 2:'m2m:ae', 3:'m2m:cnt'}[ty], {})
         if expected_aei and resource.get('aei') != expected_aei: raise RuntimeError(f'AE identity drift: {name}')
-        if expected_acpi and set(resource.get('acpi', [])) != set(expected_acpi): raise RuntimeError(f'ACP drift: {name}')
+        if expected_acpi and set(resource.get('acpi', [])) != set(expected_acpi):
+            if not args.apply_to_baseline or resource.get('acpi'):
+                raise RuntimeError(f'ACP drift: {name}')
+            kind = {2:'m2m:ae', 3:'m2m:cnt'}[ty]
+            target = parent+'/'+name
+            updated, code = request('PUT', target, headers={**headers(), 'Content-Type':'application/json'}, json={kind:{'acpi':expected_acpi}})
+            if code != 2004: raise RuntimeError(f'Cannot attach ACP: {name}: {code}')
+            verified, code = request('GET', target, headers=headers())
+            if code != 2000 or set(verified.json().get(kind, {}).get('acpi', [])) != set(expected_acpi):
+                raise RuntimeError(f'ACP verification failed: {name}')
         results.append({'resource':parent.replace(BASE,'')+'/'+name, 'status':status})
+        return resource
     admin_rules = {'acr':[{'acor':[origin, 'Cadmin'], 'acop':63}]}
     shared_rules = {'acr':[{'acor':['Cbridge'], 'acop':1}, {'acor':['Cdashboard'], 'acop':34}, {'acor':[origin, 'Cadmin'], 'acop':63}]}
+    acps = {}
     for name, rules in [('admin-acp',admin_rules), ('telemetry-acp',shared_rules)]:
-        create(BASE, name, 1, {'m2m:acp':{'rn':name,'pv':rules,'pvs':admin_rules}})
-    admin = 'Mobius/admin-acp'
-    shared = 'Mobius/telemetry-acp'
+        acp = create(BASE, name, 1, {'m2m:acp':{'rn':name,'pv':rules,'pvs':admin_rules}})
+        if acp.get('pv') != rules or acp.get('pvs') != admin_rules:
+            raise RuntimeError(f'ACP rule drift: {name}')
+        if not acp.get('ri'): raise RuntimeError(f'Missing ACP resource ID: {name}')
+        acps[name] = acp['ri']
+    admin = acps['admin-acp']
+    shared = acps['telemetry-acp']
     for device in ('sensor01','sensor02','bridge','dashboard'):
         create(BASE, device, 2, {'m2m:ae':{'rn':device,'api':'N.greenhouse.'+device,'rr':False,'srv':['3'],'acpi':[admin]}}, request_origin='C'+device, expected_aei='C'+device, expected_acpi=[admin])
         if device.startswith('sensor'):
@@ -51,3 +70,4 @@ def main():
     print('Provisioning requests completed; verify effective ACPs and negative tests.')
 
 if __name__ == '__main__': main()
+
