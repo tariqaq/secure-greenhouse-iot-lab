@@ -22,7 +22,9 @@ services:
     volumes:
       - nodered-data:/data
       - ./flows.json:/data/flows.json:ro
-    networks: [private]
+      - ./settings.js:/data/settings.js:ro
+      - ${DASHBOARD_PKI_DIR}:/pki:ro
+    networks: [private, egress]
   grafana:
     image: grafana/grafana:11
     restart: unless-stopped
@@ -35,11 +37,15 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     networks: [private]
 networks:
   private:
     internal: true
+  egress: {}
 volumes:
   influx-data:
   nodered-data:
   grafana-data:
+

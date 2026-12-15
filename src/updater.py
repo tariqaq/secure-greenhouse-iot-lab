@@ -1,0 +1,39 @@
+import json
+import os
+import tempfile
+from pathlib import Path
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+
+def apply_update(document, signature, public_key, state_path):
+    data = json.loads(document)
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] < 1:
+        raise ValueError("invalid version")
+    public_key.verify(signature, document, ec.ECDSA(hashes.SHA256()))
+    state_path = Path(state_path)
+    old = json.loads(state_path.read_text())['version'] if state_path.exists() else 0
+    if data['version'] <= old:
+        raise ValueError("rollback or replay")
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=state_path.parent, prefix='.update-')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, state_path)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+    return data
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    for name in ('document', 'signature', 'public_key', 'state'): parser.add_argument(name)
+    args = parser.parse_args()
+    key = serialization.load_pem_public_key(Path(args.public_key).read_bytes())
+    apply_update(Path(args.document).read_bytes(), Path(args.signature).read_bytes(), key, args.state)
+
+if __name__ == '__main__': main()

@@ -1,0 +1,12 @@
+# Certificate common names must exactly match these identities.
+user sensor01
+topic write greenhouse/sensor01/telemetry
+user sensor02
+topic write greenhouse/sensor02/telemetry
+user bridge
+topic read greenhouse/+/telemetry
+user dashboard
+topic read greenhouse/+/telemetry
+topic read secmon/#
+user logshipper
+topic write secmon/windows/events

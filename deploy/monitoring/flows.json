@@ -61,7 +61,7 @@
     "type": "function",
     "z": "tab",
     "name": "Detect and create Influx line protocol",
-    "func": "const e = msg.payload;\nif (!e || typeof e !== 'object' || Array.isArray(e)) return null;\nconst now = Date.now();\nlet alerts = [];\nlet failures = (context.get('failures') || []).filter(t => now-t < 60000);\nif (e.type === 'auth_failure') { failures.push(now); if (failures.length === 5) alerts.push('five_auth_failures_60s'); }\ncontext.set('failures', failures);\nif (e.type === 'acp_change' || (e['m2m:sgn'] && JSON.stringify(e['m2m:sgn']).includes('acp'))) alerts.push('acp_change');\nlet bucket = Math.floor(now/60000), state = context.get('rate') || {bucket, count:0, n:0, mean:0, m2:0};\nif (bucket > state.bucket) {\n const count = state.count, sd = state.n > 1 ? Math.sqrt(state.m2/(state.n-1)) : 0;\n if (state.n >= 10 && count > state.mean + 3*sd && count > state.mean) alerts.push('message_rate_anomaly');\n state.n++; const delta=count-state.mean; state.mean += delta/state.n; state.m2 += delta*(count-state.mean);\n state.bucket=bucket; state.count=0;\n}\nstate.count++; context.set('rate',state);\nconst safe = s => String(s).replace(/[^a-zA-Z0-9_-]/g,'_');\nlet lines = ['security_event,type='+safe(e.type || 'notification')+' count=1i'];\nfor (const a of alerts) lines.push('security_alert,rule='+safe(a)+' count=1i');\nmsg.payload=lines.join('\\n'); msg.headers={'Authorization':'Token '+env.get('INFLUX_TOKEN'),'Content-Type':'text/plain; charset=utf-8'};\nmsg.url='http://influxdb:8086/api/v2/write?org='+encodeURIComponent(env.get('INFLUX_ORG'))+'&bucket='+encodeURIComponent(env.get('INFLUX_BUCKET'))+'&precision=ms';\nreturn msg;",
+    "func": "const e = msg.payload;\nif (!e || typeof e !== \"object\" || Array.isArray(e)) return null;\nconst now = Date.now();\nconst source = String(e.source || e.device || \"unknown\");\nlet alerts = [];\nlet failures = context.get(\"failures\") || {};\nif ([\"auth_failure\", \"tls_failure\", \"acl_denied\"].includes(e.type)) {\n let timestamps = (failures[source] || []).filter(t => now-t < 60000);\n timestamps.push(now); failures[source] = timestamps;\n if (timestamps.length === 5) alerts.push(\"five_auth_failures_60s\");\n}\ncontext.set(\"failures\", failures);\nconst notification = e[\"m2m:sgn\"];\nif (e.type === \"acp_change\" || (notification && !notification.vrq && JSON.stringify(notification).toLowerCase().includes(\"acp\"))) alerts.push(\"acp_change\");\nlet rates = context.get(\"rates\") || {};\nif (msg.topic && msg.topic.startsWith(\"greenhouse/\")) {\n const device = msg.topic.split(\"/\")[1];\n rates[device] = rates[device] || {count:0,n:0,mean:0,m2:0}; rates[device].count++;\n}\nif (msg.tick) {\n for (const [device,s] of Object.entries(rates)) {\n  const sd=s.n>1 ? Math.sqrt(s.m2/(s.n-1)) : 0;\n  if (s.n>=10 && s.count>s.mean+3*sd && s.count>s.mean) alerts.push(\"message_rate_anomaly:\"+device);\n  s.n++; const delta=s.count-s.mean; s.mean+=delta/s.n; s.m2+=delta*(s.count-s.mean); s.count=0;\n }\n}\ncontext.set(\"rates\",rates);\nconst safe=s=>String(s).replace(/[^a-zA-Z0-9_-]/g,\"_\");\nlet lines=[\"security_event,type=\"+safe(e.type || \"notification\")+\",source=\"+safe(source)+\",layer=\"+safe(e.layer || (msg.topic && msg.topic.startsWith(\"greenhouse/\") ? \"device\" : \"platform\"))+\" count=1i\"];\nfor (const alert of alerts) lines.push(\"security_alert,rule=\"+safe(alert.split(\":\")[0])+\",source=\"+safe(alert.split(\":\")[1] || source)+\" count=1i\");\nnode.warn(JSON.stringify({timestamp:new Date(now).toISOString(),source,type:e.type||\"notification\",alerts,details:e}));\nmsg.payload=lines.join(\"\\n\"); msg.headers={Authorization:\"Token \"+env.get(\"INFLUX_TOKEN\"),\"Content-Type\":\"text/plain; charset=utf-8\"};\nmsg.url=\"http://influxdb:8086/api/v2/write?org=\"+encodeURIComponent(env.get(\"INFLUX_ORG\"))+\"&bucket=\"+encodeURIComponent(env.get(\"INFLUX_BUCKET\"))+\"&precision=ms\";\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -116,5 +116,104 @@
     "x": 920,
     "y": 100,
     "wires": []
+  },
+  {
+    "id": "broker",
+    "type": "mqtt-broker",
+    "name": "Windows secure broker",
+    "broker": "192.168.56.1",
+    "port": "8883",
+    "tls": "tls",
+    "clientid": "dashboard-monitoring",
+    "autoConnect": true,
+    "usetls": true,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "tls",
+    "type": "tls-config",
+    "name": "Dashboard certificate",
+    "cert": "/pki/dashboard.crt",
+    "key": "/pki/dashboard.key",
+    "ca": "/pki/ca.crt",
+    "certname": "dashboard.crt",
+    "keyname": "dashboard.key",
+    "caname": "ca.crt",
+    "verifyservercert": true
+  },
+  {
+    "id": "mqtttelemetry",
+    "type": "mqtt in",
+    "z": "tab",
+    "name": "Telemetry",
+    "topic": "greenhouse/+/telemetry",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 260,
+    "wires": [
+      [
+        "process"
+      ]
+    ]
+  },
+  {
+    "id": "mqttevents",
+    "type": "mqtt in",
+    "z": "tab",
+    "name": "Security events",
+    "topic": "secmon/+/events",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 320,
+    "wires": [
+      [
+        "process"
+      ]
+    ]
+  },
+  {
+    "id": "tick",
+    "type": "inject",
+    "z": "tab",
+    "name": "60-second rate tick",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "tick",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "60",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 380,
+    "wires": [
+      [
+        "process"
+      ]
+    ]
   }
 ]

@@ -1,5 +1,6 @@
 import json
 import os
+import random
 import time
 from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
@@ -9,15 +10,27 @@ def main():
     device = os.getenv("DEVICE_ID", "sensor02")
     topic_device = os.getenv("TOPIC_DEVICE", device)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=device)
-    client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"])
-    client.connect(os.getenv("MQTT_HOST", "192.168.56.1"), int(os.getenv("MQTT_PORT", "8883")))
+    baseline = os.getenv("LAB1_BASELINE") == "1"
+    if not baseline:
+        client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"])
+    host = os.getenv("MQTT_HOST", "192.168.56.1")
+    if baseline and host != "192.168.56.1":
+        raise ValueError("Baseline mode is restricted to the isolated host-only broker")
+    client.connect(host, int(os.getenv("MQTT_PORT", "1883" if baseline else "8883")))
     client.loop_start()
+    samples = 0
     while True:
-        payload = {"device": device, "temperature": 25.0, "hum": 65.0, "unit": "C", "ts": time.time()}
+        payload = {"device": device, "temperature": round(random.uniform(22, 34), 1), "hum": round(random.uniform(45, 85), 1), "unit": "C", "ts": time.time()}
         if os.getenv("INVALID_SCHEMA") == "1":
             payload.pop("hum")
-        client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1)
+        client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1).wait_for_publish(timeout=5)
+        print(json.dumps(payload), flush=True)
+        samples += 1
+        if int(os.getenv("MAX_SAMPLES", "0")) and samples >= int(os.environ["MAX_SAMPLES"]):
+            break
         time.sleep(float(os.getenv("INTERVAL_SECONDS", "5")))
+    client.disconnect()
+    client.loop_stop()
 
 
 if __name__ == "__main__":

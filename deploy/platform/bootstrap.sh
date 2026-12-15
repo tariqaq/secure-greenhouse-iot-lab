@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Run as root on the isolated Ubuntu guest. Explicit phases prevent accidental hardening before baseline evidence.
+phase=${1:?usage: bootstrap.sh install|baseline|secure}
+repo=/opt/greenhouse/Mobius
+case "$phase" in
+install)
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y mysql-server nodejs npm nginx python3-venv python3-requests docker.io docker-compose-v2 git ufw
+  id mobius >/dev/null 2>&1 || useradd --system --home /opt/greenhouse --shell /usr/sbin/nologin mobius
+  install -d -m 0750 -o mobius -g mobius /opt/greenhouse /etc/greenhouse
+  test ! -e "$repo" || { echo 'Mobius checkout exists; inspect before retry' >&2; exit 1; }
+  git clone https://github.com/IoTKETI/Mobius.git "$repo"
+  git -C "$repo" checkout --detach cd6aa2ac8f4e1bea0b42e1251bc06285fa995d62
+  chown -R mobius:mobius "$repo"
+  (cd "$repo" && sudo -u mobius npm ci)
+  install -m 0644 /dev/stdin /etc/mysql/mysql.conf.d/greenhouse-bind.cnf <<'CONF'
+[mysqld]
+bind-address=127.0.0.1
+CONF
+  systemctl restart mysql
+  test ! -e /etc/greenhouse/mobius-secret.json || { echo 'Secret exists; refusing reset' >&2; exit 1; }
+  umask 077
+  python3 -c 'import json,secrets; print(json.dumps({"dbpass":secrets.token_hex(32),"superUser":"Cadmin"+secrets.token_hex(16)}))' > /etc/greenhouse/mobius-secret.json
+  password=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mobius-secret.json"))["dbpass"])')
+  mysql --protocol=socket -uroot <<SQL
+ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY '$password';
+CREATE DATABASE IF NOT EXISTS mobiusdb CHARACTER SET utf8mb4;
+SQL
+  MYSQL_PWD="$password" mysql -h 127.0.0.1 -uroot mobiusdb < "$repo/mobius/db/mobiusdb.sql"
+  unset password
+  chown root:mobius /etc/greenhouse/mobius-secret.json
+  chmod 0640 /etc/greenhouse/mobius-secret.json
+  install -m 0644 "$(dirname "$0")/initialize-mobius.cjs" "$repo/initialize-greenhouse.cjs"
+  (cd "$repo" && sudo -u mobius node initialize-greenhouse.cjs)
+  cat > /etc/systemd/system/mobius.service <<'UNIT'
+[Unit]
+Description=Greenhouse Mobius
+After=network.target mysql.service
+Requires=mysql.service
+[Service]
+User=mobius
+Group=mobius
+WorkingDirectory=/opt/greenhouse/Mobius
+ExecStart=/usr/bin/node mobius.js mysql
+Restart=on-failure
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now mobius
+  ;;
+baseline)
+  ufw allow from 192.168.56.1 to any port 22 proto tcp
+  ufw allow from 192.168.56.1 to any port 7579 proto tcp
+  ufw --force enable
+  echo 'Baseline HTTP enabled for host; collect evidence before secure phase.'
+  ;;
+secure)
+  test -f /etc/greenhouse/pki/platform.key
+  ufw delete allow from 192.168.56.1 to any port 7579 proto tcp
+  ufw deny in to any port 7579 proto tcp
+  ufw allow from 192.168.56.1 to any port 8443 proto tcp
+  install -m 0644 "$(dirname "$0")/nginx.conf" /etc/nginx/conf.d/greenhouse.conf
+  nginx -t
+  systemctl reload nginx
+  echo 'Secure firewall and proxy configured; verify access and run provisioning tests.'
+  ;;
+*) echo 'Unknown phase' >&2; exit 2;;
+esac

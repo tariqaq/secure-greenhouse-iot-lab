@@ -1,6 +1,8 @@
+param([string]$IsoPath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $privateDir = Join-Path $root '.local'
+if (!$IsoPath) { $IsoPath = Join-Path $privateDir 'downloads\ubuntu-24.04.5-live-server-amd64.iso' }
 New-Item -ItemType Directory -Path $privateDir -Force | Out-Null
 $passwordFile = Join-Path $privateDir 'ubuntu-password.txt'
 if (!(Test-Path -LiteralPath $passwordFile)) {
@@ -48,5 +50,5 @@ autoinstall:
 '@
 $templatePath = Join-Path $privateDir 'autoinstall-template.yaml'
 [IO.File]::WriteAllText($templatePath, $template.Replace('PUBLIC_KEY_PLACEHOLDER', $pub))
-& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install iot_ubuntu_server '--iso=C:\Users\trq\Downloads\ubuntu-26.04.1-live-server-amd64.iso' '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended-" '--start-vm=headless' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
+& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install iot_ubuntu_server "--iso=$IsoPath" '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended24-" '--start-vm=headless' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
 if ($LASTEXITCODE) { throw 'VirtualBox unattended install failed' }

@@ -5,10 +5,13 @@ Updated: 16 December 2026 (Asia/Kuala_Lumpur).
 ## Objective
 Rebuild Labs 1–7 for a smart greenhouse monitor, with Lab 7 demonstration due in two days according to the user. Host: Windows Mosquitto. Guest: Ubuntu platform/monitoring. All measured results remain pending until executed.
 
+## User resource constraint (latest)
+The user explicitly requires 3072 MB RAM and 4 CPU cores. Restored this allocation and restarted the VM after the user's correction. Keep these values; earlier resource experiments below are history, not current configuration.
+
 ## Observed
 - Existing VM iot_ubuntu_server (UUID 5354decb-1f5a-471f-beae-f0394e922bdd) is powered off and user reports no OS installed.
 - Attached Ubuntu server ISO: C:\Users\trq\Downloads\ubuntu-26.04.1-live-server-amd64.iso.
-- Disk: 25 GB; 4 vCPU. Raised RAM from 2 GB to 8 GB, disabled 3D, selected DVD then disk boot.
+- Disk: 25 GB. Current allocation 4 GB RAM, 2 vCPU; 3D disabled; DVD then disk boot. Initial 8 GB was reduced after observing only 5 GB host memory free.
 - Adapter 1 already NAT. Configured adapter 2 host-only on VirtualBox Host-Only Ethernet Adapter; Windows address 192.168.56.1.
 - Restricted VirtualBox remote-display bind address to 127.0.0.1.
 - GitHub CLI works as tariqaq outside the sandbox. Sandbox credential check gave a misleading authentication failure; use elevated execution for authenticated gh operations.
@@ -22,3 +25,17 @@ Rebuild Labs 1–7 for a smart greenhouse monitor, with Lab 7 demonstration due 
 
 ## Completion gates
 No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor availability/integration is unverified; two simulators alone do not satisfy the final project's physical-node requirement.
+
+## Session progress
+- Public repository created and initial commit pushed: https://github.com/tariqaq/secure-greenhouse-iot-lab (main).
+- User clarified: no hardware available; explicitly requests two random-data Python simulators for now, physical replacement later.
+- Simulator/bridge created; five offline validation tests pass, integration not run. Unix numeric timestamps, schema validation and oneM2M status checks implemented.
+- Monitoring Compose and Node-RED flows scaffolded, not deployed or acceptance-tested.
+- Ubuntu unattended install started with local SSH keys and static guest address 192.168.56.10. Boot hit a kernel soft lockup/stall before installation. Hard powered off blank installer, disabled large pages and paravirtualization, reduced to 2 CPUs and restarted. Installation completion and SSH remain unverified.
+- Initial VirtualBox unattended CLI unexpectedly echoed generated installer password to tool output. Logging now redacts password lines. Rotate guest password after first SSH access; current credentials/install media are ignored under .local. Do not print them.
+- Mosquitto 2.1.4 installed and service running; UAC helper applied host-only baseline configuration. Real anonymous hello publish/subscribe at192.168.56.1:1883 passed (ignored .local/baseline-probe.json).
+- SSH commands to guest require execution outside sandbox; sandbox gives permission denied. Known-host file must remain .local/known_hosts.
+- Downloaded Ubuntu24.04.5 LTS and verified SHA256 against Canonical SHA256SUMS. Retried unattended install; installer password rotated and output now redacted. Current VM: 1vCPU,3072MB,KVM paravirtualization,IOAPIC+x2APIC enabled,HPET on,largepages off. This configuration progressed past the previous essential-drivers stall as of last observation; installation not confirmed complete.
+- VBox log shows Windows Hyper-V/NEM fallback (AMD-V unavailable to VBox), a likely contributor to boot stalls. No host Hyper-V/security settings were disabled.
+- Fresh EC PKI generated under ignored .local/pki, with certificate inventory. .local directory Windows ACL inheritance removed and access granted only current user,SYSTEM,Administrators before key generation.
+- Six offline Python tests pass (validation and signed-update persistent version checks); Node monitoring tests also pass. All live platform/detection acceptance tests still pending.

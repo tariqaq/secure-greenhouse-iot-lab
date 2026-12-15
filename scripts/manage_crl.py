@@ -1,0 +1,26 @@
+"""Create a lab CRL; revoked serials persist locally across invocations."""
+import argparse
+import json
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes,serialization
+
+parser=argparse.ArgumentParser()
+parser.add_argument('--revoke',choices=['sensor01','sensor02','bridge','dashboard','logshipper','admin'])
+args=parser.parse_args()
+folder=Path('.local/pki')
+ca=x509.load_pem_x509_certificate((folder/'ca.crt').read_bytes())
+key=serialization.load_pem_private_key((folder/'ca.key').read_bytes(),password=None)
+state=folder/'revoked.json'
+revoked=json.loads(state.read_text()) if state.exists() else {}
+now=datetime.now(timezone.utc)
+if args.revoke:
+    cert=x509.load_pem_x509_certificate((folder/(args.revoke+'.crt')).read_bytes())
+    revoked.setdefault(str(cert.serial_number),now.isoformat())
+builder=x509.CertificateRevocationListBuilder().issuer_name(ca.subject).last_update(now-timedelta(minutes=1)).next_update(now+timedelta(days=7))
+for serial,when in revoked.items():
+    builder=builder.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(int(serial)).revocation_date(datetime.fromisoformat(when)).build())
+(folder/'revoked.crl').write_bytes(builder.sign(key,hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+state.write_text(json.dumps(revoked,indent=2))
+print('CRL generated; revoked certificates:',len(revoked))
