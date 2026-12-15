@@ -1,12 +1,13 @@
 {
-  "title": "Greenhouse monitoring",
+  "title": "Greenhouse security monitoring",
   "uid": "greenhouse",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
+  "refresh": "10s",
   "panels": [
     {
       "id": 1,
-      "title": "Events by layer",
+      "title": "Auth failures/min by type",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -21,13 +22,13 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_event\" and r._field == \"count\") |> group(columns: [\"layer \"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\" or r.type == \"tls_no_client_cert\" or r.type == \"cse_origin_mismatch\") |> group(columns: [\"type\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
         }
       ]
     },
     {
       "id": 2,
-      "title": "Authentication failures by source",
+      "title": "Access denials by identity",
       "type": "timeseries",
       "gridPos": {
         "x": 12,
@@ -42,14 +43,14 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_event\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\") |> group(columns: [\"source \"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"acl_denied\" or r.type == \"cse_denied\" or r.type == \"cse_origin_mismatch\") |> group(columns: [\"source\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
         }
       ]
     },
     {
       "id": 3,
-      "title": "ACL denials",
-      "type": "timeseries",
+      "title": "Recent alerts",
+      "type": "table",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -63,13 +64,13 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_event\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"acl_denied\") |> group(columns: [\"source \"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"alerts\" and r._field == \"count\") |> group() |> keep(columns: [\"_time\", \"rule\", \"severity\", \"source\", \"_value\"]) |> sort(columns: [\"_time\"], desc: true) |> limit(n: 50)"
         }
       ]
     },
     {
       "id": 4,
-      "title": "Alerts",
+      "title": "Message rate per device",
       "type": "timeseries",
       "gridPos": {
         "x": 12,
@@ -84,14 +85,14 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_alert\" and r._field == \"count\") |> group(columns: [\"rule \"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"rates\" and r._field == \"count\") |> group(columns: [\"device\"]) |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
         }
       ]
     },
     {
       "id": 5,
-      "title": "Telemetry rate per minute",
-      "type": "timeseries",
+      "title": "Device inventory (last seen)",
+      "type": "table",
       "gridPos": {
         "x": 0,
         "y": 16,
@@ -105,19 +106,34 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"telemetry_rate\" and r._field == \"count\") |> group(columns: [\"device\"])"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> group(columns: [\"source\", \"layer\"]) |> last() |> group() |> keep(columns: [\"source\", \"layer\", \"_time\"]) |> sort(columns: [\"_time\"], desc: true)"
         }
       ]
     },
     {
       "id": 6,
-      "title": "Last seen",
-      "type": "timeseries",
+      "title": "Certificate expiry & PKI inventory",
+      "type": "text",
       "gridPos": {
         "x": 12,
         "y": 16,
         "w": 12,
         "h": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### Greenhouse PKI & Certificate Expiry\n\n| Component | Identity / CN | Location |\n| --- | --- | --- |\n| Root CA | `greenhouse-ca` | `/pki/ca.crt` |\n| Monitoring Dashboard | `dashboard-monitoring` | `/pki/dashboard.crt` |\n| MQTT Broker | `192.168.56.1` | Host Mosquitto |\n| Platform Nginx | `192.168.56.10` | `/etc/nginx/certs/` |\n| Sensor Nodes | `sensor-01`, `sensor-02` | Device PKI |\n\n**Verification command (VM):**\n```bash\nopenssl x509 -in /pki/dashboard.crt -noout -subject -dates\n```\nRotate certificates before expiry and revoke compromised leaf certificates via CRL + Mobius ACP removal."
+      }
+    },
+    {
+      "id": 7,
+      "title": "Security events by layer",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 7
       },
       "datasource": {
         "type": "influxdb",
@@ -126,7 +142,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_event\" and r._field == \"count\") |> group(columns: [\"source \"]) |> last()"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> group(columns: [\"layer\"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
         }
       ]
     }

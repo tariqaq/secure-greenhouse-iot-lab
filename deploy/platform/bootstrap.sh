@@ -14,7 +14,7 @@ install)
   git clone https://github.com/IoTKETI/Mobius.git "$repo"
   git -C "$repo" checkout --detach cd6aa2ac8f4e1bea0b42e1251bc06285fa995d62
   chown -R mobius:mobius "$repo"
-  (cd "$repo" && sudo -u mobius npm ci)
+  (cd "$repo" && sudo -u mobius bash -c 'if [ -f package-lock.json ]; then npm ci; else npm install; fi')
   install -m 0644 /dev/stdin /etc/mysql/mysql.conf.d/greenhouse-bind.cnf <<'CONF'
 [mysqld]
 bind-address=127.0.0.1

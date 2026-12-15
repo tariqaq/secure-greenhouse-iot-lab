@@ -9,6 +9,7 @@ services:
       DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD}
       DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG}
       DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
       DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
     volumes:
       - influx-data:/var/lib/influxdb2
@@ -24,6 +25,7 @@ services:
       - ./flows.json:/data/flows.json:ro
       - ./settings.js:/data/settings.js:ro
       - ${DASHBOARD_PKI_DIR}:/pki:ro
+      - /var/log/nginx:/logs/nginx:ro
     networks: [private, egress]
   grafana:
     image: grafana/grafana:11
@@ -33,6 +35,7 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
     ports:
       - "127.0.0.1:3000:3000"
     volumes:

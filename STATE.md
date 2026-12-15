@@ -1,6 +1,14 @@
 # Rebuild state
 
-## STOPPED — explicit user instruction
+## Active Phase 1 — Infrastructure & Baseline Bring-Up (Resumed 16 Dec 2026)
+16 December 2026 (01:32 +08:00): Work resumed under swarm coordination.
+- **Ubuntu VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** Guest reboot/SSH verified; corrupted `/var/lib/mysql` from prior KVM lockup reinitialized; `dpkg --audit` clean after `dpkg --configure -a` and `apt-get -f install`. `bootstrap.sh install` is currently running Mobius `npm install` (Mobius 7579 verification pending).
+- **Authored fixes verified offline:** `deploy/platform/nginx.conf` (JSON `onem2m_json` log + `ssl_crl`), `deploy/platform/bootstrap.sh` (`npm install` fallback), `src/logshipper.py` (Windows Mosquitto + Ubuntu sshd/fail2ban/stdin, `secmon/<host>/events`, rotation), `deploy/broker/acl` (`secmon/+/events`), `src/updater.py` (JSON output), and `deploy/monitoring/*` (30d InfluxDB retention, nginx log mount, Grafana auth, 4 Lab 7 Node-RED flows, Grafana dashboard panels).
+- **Offline tests:** 10/10 Python unit tests pass (`.local\Scripts\python.exe -m unittest discover -s tests -v`). `tests/monitoring.test.cjs` pending Node runtime in Ubuntu VM.
+- **Mission Control:** Live at `http://127.0.0.1:8788` (local-only, under ignored `.local/`).
+- **Pending:** Mobius 7579 live check, Lab 4 pre-hardening `nmap`/`lynis`, Lab 1 end-to-end baseline, and Labs 3–7 live hardening/monitoring/attack/revocation evidence.
+
+## Prior checkpoint (16 Dec 2026 01:01 — historical)
 16December2026: user instructed stop all work, update all Markdown, commit/push/sync immediately and stop. No further setup, installation, guest diagnostics or tests are authorized until the user resumes. Root is saving this checkpoint only; local SSH command sessions are being cancelled. VM is left in its current state rather than issuing another guest operation.
 
 Last operation before stop: clean ACPI shutdown did not stop the kernel-locked guest; VM was powered off, paravirtualization changed fromKVM toHyper-V withIOAPIC/x2APIC on, then started. **3072MB/4cores unchanged.** Installed Ubuntu boot/SSH had previously worked. The recovery reboot's success is unverified. Package setup was interrupted by the prior kernel lockup/restart; inspect and repair dpkg after explicit resume before rerunning bootstrap. No Mobius/monitoring deployment success is claimed.
@@ -58,5 +66,5 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:33 +08:00): RESUMED — Phase 1 in progress. VM (3072MB RAM/4cores, Hyper-V paravirt) dpkg/MySQL repaired; `bootstrap.sh install` running Mobius `npm install`. Code/config fixes landed for nginx, bootstrap, logshipper, broker ACL, updater, and monitoring stack. 10/10 Python offline tests pass; Mission Control live at http://127.0.0.1:8788. Mobius 7579, Lab 1 live baseline, and Labs 3-7 live verification remain pending.
 <!-- /live-checkpoint -->

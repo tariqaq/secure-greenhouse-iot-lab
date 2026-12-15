@@ -30,10 +30,16 @@ def apply_update(document, signature, public_key, state_path):
 
 def main():
     import argparse
+    import sys
     parser = argparse.ArgumentParser()
     for name in ('document', 'signature', 'public_key', 'state'): parser.add_argument(name)
     args = parser.parse_args()
-    key = serialization.load_pem_public_key(Path(args.public_key).read_bytes())
-    apply_update(Path(args.document).read_bytes(), Path(args.signature).read_bytes(), key, args.state)
+    try:
+        key = serialization.load_pem_public_key(Path(args.public_key).read_bytes())
+        data = apply_update(Path(args.document).read_bytes(), Path(args.signature).read_bytes(), key, args.state)
+        print(json.dumps({"status": "applied", "version": data["version"]}))
+    except Exception as exc:
+        print(json.dumps({"status": "rejected", "error": str(exc)}), file=sys.stderr)
+        sys.exit(1)
 
 if __name__ == '__main__': main()

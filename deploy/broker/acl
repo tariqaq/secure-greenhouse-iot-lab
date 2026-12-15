@@ -9,4 +9,4 @@ user dashboard
 topic read greenhouse/+/telemetry
 topic read secmon/#
 user logshipper
-topic write secmon/windows/events
+topic write secmon/+/events

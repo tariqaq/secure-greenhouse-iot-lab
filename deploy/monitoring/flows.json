@@ -4,19 +4,19 @@
     "type": "tab",
     "label": "Greenhouse security monitoring",
     "disabled": false,
-    "info": "Untested lab flow"
+    "info": "Lab 7 security monitoring flows: gateway MQTT, nginx platform logs, Mobius ACP notifications, and telemetry rate/range anomaly detection."
   },
   {
     "id": "http",
     "type": "http in",
     "z": "tab",
-    "name": "JSON event / notification",
+    "name": "JSON event ingest",
     "url": "/events",
     "method": "post",
     "upload": false,
     "swaggerDoc": "",
     "x": 150,
-    "y": 120,
+    "y": 80,
     "wires": [
       [
         "process",
@@ -36,7 +36,7 @@
     "template": "{\"accepted\":true}",
     "output": "json",
     "x": 400,
-    "y": 180,
+    "y": 140,
     "wires": [
       [
         "response"
@@ -53,23 +53,117 @@
       "content-type": "application/json"
     },
     "x": 600,
-    "y": 180,
+    "y": 140,
     "wires": []
   },
   {
-    "id": "process",
+    "id": "http_notify",
+    "type": "http in",
+    "z": "tab",
+    "name": "Mobius oneM2M notify",
+    "url": "/onem2m/notify",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 200,
+    "wires": [
+      [
+        "process",
+        "notify_ack"
+      ]
+    ]
+  },
+  {
+    "id": "notify_ack",
     "type": "function",
     "z": "tab",
-    "name": "Detect and create Influx line protocol",
-    "func": "const e = msg.payload;\nif (!e || typeof e !== \"object\" || Array.isArray(e)) return null;\nconst now = Date.now();\nconst source = String(e.source || e.device || \"unknown\");\nlet alerts = [];\nlet rateLines = [];\nlet failures = context.get(\"failures\") || {};\nif ([\"auth_failure\", \"tls_failure\", \"acl_denied\"].includes(e.type)) {\n let timestamps = (failures[source] || []).filter(t => now-t < 60000);\n timestamps.push(now); failures[source] = timestamps;\n if (timestamps.length === 5) alerts.push(\"five_auth_failures_60s\");\n}\ncontext.set(\"failures\", failures);\nconst notification = e[\"m2m:sgn\"];\nif (e.type === \"acp_change\" || (notification && !notification.vrq && JSON.stringify(notification).toLowerCase().includes(\"acp\"))) alerts.push(\"acp_change\");\nlet rates = context.get(\"rates\") || {};\nif (msg.topic && msg.topic.startsWith(\"greenhouse/\")) {\n const device = msg.topic.split(\"/\")[1];\n rates[device] = rates[device] || {count:0,n:0,mean:0,m2:0}; rates[device].count++;\n}\nif (msg.tick) {\n for (const [device,s] of Object.entries(rates)) {\n  const sd=s.n>1 ? Math.sqrt(s.m2/(s.n-1)) : 0;\n  if (s.n>=10 && s.count>s.mean+3*sd && s.count>s.mean) alerts.push(\"message_rate_anomaly:\"+device);\n  rateLines.push(\"telemetry_rate,device=\"+String(device).replace(/[^a-zA-Z0-9_-]/g,\"_\")+\" count=\"+s.count+\"i\");\n  s.n++; const delta=s.count-s.mean; s.mean+=delta/s.n; s.m2+=delta*(s.count-s.mean); s.count=0;\n }\n}\ncontext.set(\"rates\",rates);\nconst safe=s=>String(s).replace(/[^a-zA-Z0-9_-]/g,\"_\");\nlet lines=[\"security_event,type=\"+safe(e.type || \"notification\")+\",source=\"+safe(source)+\",layer=\"+safe(e.layer || (msg.topic && msg.topic.startsWith(\"greenhouse/\") ? \"device\" : \"platform\"))+\" count=1i\"];\nlines.push(...rateLines);\nfor (const alert of alerts) lines.push(\"security_alert,rule=\"+safe(alert.split(\":\")[0])+\",source=\"+safe(alert.split(\":\")[1] || source)+\" count=1i\");\nnode.warn(JSON.stringify({timestamp:new Date(now).toISOString(),source,type:e.type||\"notification\",alerts,details:e}));\nmsg.payload=lines.join(\"\\n\"); msg.headers={Authorization:\"Token \"+env.get(\"INFLUX_TOKEN\"),\"Content-Type\":\"text/plain; charset=utf-8\"};\nmsg.url=\"http://influxdb:8086/api/v2/write?org=\"+encodeURIComponent(env.get(\"INFLUX_ORG\"))+\"&bucket=\"+encodeURIComponent(env.get(\"INFLUX_BUCKET\"))+\"&precision=ms\";\nreturn msg;",
+    "name": "oneM2M X-M2M-Rsc 2000",
+    "func": "msg.statusCode = 200;\nmsg.headers = {\n  \"Content-Type\": \"application/json\",\n  \"X-M2M-Rsc\": \"2000\"\n};\nmsg.payload = { \"m2m:rsp\": { rsc: 2000 } };\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 430,
-    "y": 100,
+    "x": 420,
+    "y": 240,
+    "wires": [
+      [
+        "notify_response"
+      ]
+    ]
+  },
+  {
+    "id": "notify_response",
+    "type": "http response",
+    "z": "tab",
+    "name": "oneM2M HTTP 200",
+    "statusCode": "200",
+    "headers": {},
+    "x": 650,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "nginx_poll",
+    "type": "inject",
+    "z": "tab",
+    "name": "Poll nginx JSON log (2s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 460,
+    "wires": [
+      [
+        "nginx_tail"
+      ]
+    ]
+  },
+  {
+    "id": "nginx_tail",
+    "type": "function",
+    "z": "tab",
+    "name": "Tail and classify /logs/nginx/onem2m.json",
+    "func": "const fs = global.get(\"fs\");\nif (!fs) return null;\nconst logPath = \"/logs/nginx/onem2m.json\";\nif (!fs.existsSync(logPath)) return null;\nlet stat;\ntry {\n  stat = fs.statSync(logPath);\n} catch (err) {\n  return null;\n}\nlet offset = context.get(\"offset\") || 0;\nlet remainder = context.get(\"remainder\") || \"\";\nif (stat.size < offset) {\n  offset = 0;\n  remainder = \"\";\n}\nif (stat.size === offset) return null;\nconst len = stat.size - offset;\nconst buf = Buffer.alloc(len);\nlet fd;\ntry {\n  fd = fs.openSync(logPath, \"r\");\n  fs.readSync(fd, buf, 0, len, offset);\n} catch (err) {\n  return null;\n} finally {\n  if (fd !== undefined) fs.closeSync(fd);\n}\ncontext.set(\"offset\", stat.size);\nconst chunk = remainder + buf.toString(\"utf8\");\nconst lines = chunk.split(/\\r?\\n/);\ncontext.set(\"remainder\", lines.pop() || \"\");\nconst out = [];\nfor (const raw of lines) {\n  const line = raw.trim();\n  if (!line) continue;\n  let entry;\n  try {\n    entry = JSON.parse(line);\n  } catch (err) {\n    continue;\n  }\n  const verify = String(entry.ssl_client_verify || \"\");\n  const status = Number(entry.status || 0);\n  const rsc = String(entry.m2m_rsc || entry.upstream_http_x_m2m_rsc || entry.rsc || \"\");\n  const method = String(entry.method || entry.request_method || \"\").toUpperCase();\n  const uri = String(entry.uri || entry.request_uri || \"\");\n  const source = String(entry.x_m2m_origin || entry.origin || entry.ssl_client_s_dn || entry.remote_addr || \"unknown\");\n  let type = null;\n  if ((verify && verify !== \"SUCCESS\" && verify !== \"-\") || status === 495 || status === 496) {\n    type = \"tls_no_client_cert\";\n  } else if (status === 403 || entry.origin_mismatch === true) {\n    type = \"cse_origin_mismatch\";\n  } else if (rsc === \"4103\") {\n    type = \"cse_denied\";\n  } else if (uri.toLowerCase().includes(\"acp\") && [\"POST\", \"PUT\", \"DELETE\"].includes(method)) {\n    type = \"cse_acp_change\";\n  } else if (method === \"DELETE\") {\n    type = \"cse_delete\";\n  }\n  if (type) {\n    out.push({\n      payload: {\n        type,\n        source,\n        layer: \"platform\",\n        status,\n        method,\n        uri,\n        m2m_rsc: rsc\n      }\n    });\n  }\n}\nif (out.length === 0) return null;\nreturn [out];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 460,
+    "wires": [
+      [
+        "process"
+      ]
+    ]
+  },
+  {
+    "id": "process",
+    "type": "function",
+    "z": "tab",
+    "name": "Detect and create Influx line protocol",
+    "func": "const e = msg.payload;\nif (!e || typeof e !== \"object\" || Array.isArray(e)) return null;\nconst now = Date.now();\nconst safe = s => String(s).replace(/[^a-zA-Z0-9_-]/g, \"_\");\nconst isTelemetry = Boolean(msg.topic && msg.topic.startsWith(\"greenhouse/\"));\nconst isGatewayEvent = Boolean(msg.topic && msg.topic.startsWith(\"secmon/\"));\nconst telemetryDevice = isTelemetry ? msg.topic.split(\"/\")[1] : null;\nconst source = String(e.source || e.device || telemetryDevice || \"unknown\");\nconst layer = String(e.layer || (isTelemetry ? \"device\" : (isGatewayEvent ? \"gateway\" : \"platform\")));\nlet alerts = [];\nlet rateLines = [];\n\n// Brute-force rule: 5 auth/TLS/denial failures per source within 60s\nlet failures = context.get(\"failures\") || {};\nconst authFailTypes = [\n  \"auth_failure\",\n  \"tls_failure\",\n  \"acl_denied\",\n  \"tls_no_client_cert\",\n  \"cse_origin_mismatch\",\n  \"cse_denied\"\n];\nif (authFailTypes.includes(e.type)) {\n  let timestamps = (failures[source] || []).filter(t => now - t < 60000);\n  timestamps.push(now);\n  failures[source] = timestamps;\n  if (timestamps.length === 5) {\n    alerts.push({ rule: \"brute-force\", legacy: \"five_auth_failures_60s\", severity: \"high\", source });\n  }\n}\ncontext.set(\"failures\", failures);\n\n// Flow 3: Mobius oneM2M ACP change notification or nginx cse_acp_change\nconst notification = e[\"m2m:sgn\"];\nconst isAcpNotify = Boolean(\n  notification &&\n  !notification.vrq &&\n  JSON.stringify(notification).toLowerCase().includes(\"acp\")\n);\nif (e.type === \"acp_change\" || e.type === \"cse_acp_change\" || isAcpNotify) {\n  alerts.push({ rule: \"acp-changed\", legacy: \"acp_change\", severity: \"critical\", source });\n}\n\n// Flow 4: Telemetry message rate (Welford z-score) + implausible temperature check\nlet rates = context.get(\"rates\") || {};\nif (isTelemetry && telemetryDevice) {\n  rates[telemetryDevice] = rates[telemetryDevice] || { count: 0, n: 0, mean: 0, m2: 0 };\n  rates[telemetryDevice].count++;\n  const temp = e.temperature !== undefined ? e.temperature : (e.temp !== undefined ? e.temp : e.t);\n  if (typeof temp === \"number\" && !Number.isNaN(temp) && (temp < -10 || temp > 60)) {\n    alerts.push({ rule: \"implausible-value\", legacy: \"implausible_value\", severity: \"high\", source: telemetryDevice });\n  }\n}\nif (msg.tick) {\n  for (const [device, s] of Object.entries(rates)) {\n    const sd = s.n > 1 ? Math.sqrt(s.m2 / (s.n - 1)) : 0;\n    if (s.n >= 10 && s.count > s.mean + 3 * sd && s.count > s.mean) {\n      alerts.push({ rule: \"rate-anomaly\", legacy: \"message_rate_anomaly\", severity: \"medium\", source: device });\n    }\n    const devTag = safe(device);\n    rateLines.push(\"rates,device=\" + devTag + \" count=\" + s.count + \"i\");\n    rateLines.push(\"telemetry_rate,device=\" + devTag + \" count=\" + s.count + \"i\");\n    s.n++;\n    const delta = s.count - s.mean;\n    s.mean += delta / s.n;\n    s.m2 += delta * (s.count - s.mean);\n    s.count = 0;\n  }\n}\ncontext.set(\"rates\", rates);\n\nconst eventType = safe(e.type || (isTelemetry ? \"telemetry\" : (msg.tick ? \"rate_tick\" : \"notification\")));\nlet lines = [\n  \"secevents,type=\" + eventType + \",source=\" + safe(source) + \",layer=\" + safe(layer) + \" count=1i\",\n  \"security_event,type=\" + eventType + \",source=\" + safe(source) + \",layer=\" + safe(layer) + \" count=1i\"\n];\nlines.push(...rateLines);\nfor (const a of alerts) {\n  lines.push(\"alerts,rule=\" + safe(a.rule) + \",severity=\" + safe(a.severity) + \",source=\" + safe(a.source) + \" count=1i\");\n  lines.push(\"security_alert,rule=\" + safe(a.legacy) + \",source=\" + safe(a.source) + \" count=1i\");\n}\nnode.warn(JSON.stringify({ timestamp: new Date(now).toISOString(), source, layer, type: eventType, alerts }));\nmsg.payload = lines.join(\"\\n\");\nmsg.headers = {\n  Authorization: \"Token \" + env.get(\"INFLUX_TOKEN\"),\n  \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg.url = \"http://influxdb:8086/api/v2/write?org=\" + encodeURIComponent(env.get(\"INFLUX_ORG\")) + \"&bucket=\" + encodeURIComponent(env.get(\"INFLUX_BUCKET\")) + \"&precision=ms\";\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 320,
     "wires": [
       [
         "influx"
@@ -92,8 +186,8 @@
     "authType": "",
     "senderr": false,
     "headers": [],
-    "x": 700,
-    "y": 100,
+    "x": 740,
+    "y": 320,
     "wires": [
       [
         "debug"
@@ -113,8 +207,8 @@
     "targetType": "msg",
     "statusVal": "",
     "statusType": "auto",
-    "x": 920,
-    "y": 100,
+    "x": 940,
+    "y": 320,
     "wires": []
   },
   {
@@ -158,7 +252,7 @@
     "rh": 0,
     "inputs": 0,
     "x": 150,
-    "y": 260,
+    "y": 280,
     "wires": [
       [
         "process"
@@ -179,7 +273,7 @@
     "rh": 0,
     "inputs": 0,
     "x": 150,
-    "y": 320,
+    "y": 340,
     "wires": [
       [
         "process"
@@ -209,7 +303,7 @@
     "payload": "{}",
     "payloadType": "json",
     "x": 150,
-    "y": 380,
+    "y": 400,
     "wires": [
       [
         "process"
