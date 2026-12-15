@@ -42,10 +42,6 @@ Group SR numbers follow the documented project mapping (`SR-01`–`SR-13`). Evid
 | — Dual-sensor disagreement | SR-13 | Two Python random-data simulators authorized for current rebuild; physical ESP32 + dual-DHT22 hardware integration remains pending hardware availability. | **Pending (hardware)** |
 
 
-## Checkpoint — 16 December 2026
-
-Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
-
 <!-- live-checkpoint -->
 Current checkpoint (2026-12-16 01:53 +08:00): SR-01 through SR-12 COMPLETE & VERIFIED with live evidence across Labs 1–7 (`SR-13` physical ESP32 hardware remains documented as pending hardware availability).
 <!-- /live-checkpoint -->

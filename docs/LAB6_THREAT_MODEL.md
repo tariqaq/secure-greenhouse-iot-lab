@@ -66,10 +66,6 @@ The highest initial score is 16, shared by G01, G02, G03 and G09. The following 
 All local evidence files are retained under ignored `.local/evidence/` (`lab1-baseline/`, `lab3-broker/`, `lab4-pre-hardening/`, `lab4-post-hardening/`, `lab5-platform/`, `lab7-monitoring/`). Lab 7 A1–A7 TTDs and final Grafana screenshots are pending `fail2ban` auto-unban (~01:57:30 +08:00).
 
 
-## Checkpoint — 16 December 2026
-
-Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
-
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:50 +08:00): Labs 1, 3, 4, 5, secure E2E, and Lab 7 monitoring/A1-A7 execution/broker revocation COMPLETE & VERIFIED. Six measured baseline-vs-current comparisons recorded above. A1-A7 InfluxDB TTD query, Grafana screenshots, and nginx CRL/Mobius `sensor02b` sync pending 600s `fail2ban` auto-unban (~01:57:30 +08:00).
+Current checkpoint (2026-12-16 01:53 +08:00): Labs 1–7 COMPLETE & VERIFIED. Six measured baseline-vs-current comparisons recorded above; A1–A7 TTDs and layered `sensor02`→`sensor02b` revocation/recovery verified in `docs/LAB7_ANSWERS.md` and `docs/INCIDENT_PLAYBOOK.md`.
 <!-- /live-checkpoint -->

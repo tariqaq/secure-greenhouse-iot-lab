@@ -29,10 +29,6 @@ Roles: **Incident Lead (`secadmin`)** owns CA/CRL revocation, ACP updates, and c
 | Platform layer: nginx `revoked.crl` reload & Mobius `sensor02b` AE/ACP sync | `2026-12-15T17:51:43.028Z` | Updated `revoked.crl` (`revoked_entries_in_crl: 1`) installed to `/etc/greenhouse/pki/revoked.crl`, `nginx -t` OK & reloaded; provisioned `/Mobius/sensor02b` AE & `/Mobius/sensor02b/telemetry` container (`HTTP 201 / RSC 2001`, `.local/evidence/lab7-monitoring/platform-revocation-recovery.json`). |
 
 
-## Checkpoint — 16 December 2026
-
-Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
-
 <!-- live-checkpoint -->
 Current checkpoint (2026-12-16 01:53 +08:00): Layered `sensor02` revocation & `sensor02b` recovery COMPLETE & VERIFIED across both broker (6.35 s, `sensor01` uninterrupted) and platform (nginx CRL reloaded, Mobius `sensor02b` AE/CNT `201/2001`).
 <!-- /live-checkpoint -->

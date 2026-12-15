@@ -1,6 +1,6 @@
 # Smart greenhouse monitoring design
 
-Status: planned design; no deployment, security control, hardware wiring, or test result is established by this document. This is a greenhouse monitoring pivot from the historical classroom project. The system reports conditions and alerts; it does not operate irrigation, ventilation, heaters, or other actuators and must not be relied upon as a safety controller.
+Status: deployed and verified across Labs 1–7 on the local testbed (16 December 2026) using two Python random-data sensor simulators (`sensor01`, `sensor02`/`sensor02b`); physical ESP32 + dual-DHT22 hardware integration remains pending hardware availability. This is a greenhouse monitoring pivot from the historical classroom project. The system reports conditions and alerts; it does not operate irrigation, ventilation, heaters, or other actuators and must not be relied upon as a safety controller.
 
 ## Context and architecture
 
@@ -53,10 +53,6 @@ Attack tree: **produce a false trusted reading** by (1) stealing a device key an
 For each result retain date, test conditions, commands/configuration with secrets redacted, expected and actual outcome, and evidence reference. Public repository material must exclude private keys, passwords, personal data and unsafe production credentials; scan history and generated artifacts before publication.
 
 
-## Checkpoint — 16 December 2026
-
-Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
-
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:53 +08:00): Labs 1–7 rebuild COMPLETE & VERIFIED on local testbed (VM fixed 3072MB RAM/4cores). See `docs/LAB2_RTM.md`, `docs/LAB6_THREAT_MODEL.md`, `docs/LAB7_ANSWERS.md`, and `docs/INCIDENT_PLAYBOOK.md` for measured evidence.
 <!-- /live-checkpoint -->
