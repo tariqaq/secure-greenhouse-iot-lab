@@ -8,7 +8,9 @@
 - **Offline tests:** 10/10 Python unit tests pass (`.local\Scripts\python.exe`). `tests/monitoring.test.cjs` pending VM Node runtime.
 - **Mission Control:** Live at `http://127.0.0.1:8788`.
 - **Lab 3 live broker mTLS/ACL/PSK/updater (verified):** Windows Mosquitto switched to mTLS `8883` + per-device ACL + CRL (`1883` closed). `scripts/verify-mqtt.py` 7/7 PASS (`plaintext_1883_closed`, `tls_8883_reachable`, `no_certificate_rejected`, `wrong_ca_rejected`, `own_topic_delivered`, `cross_topic_absent`, `cross_topic_broker_denial_observed`). TLS-PSK 8884 comparison completed and 8884 closed. `src/updater.py` 5/5 live accept/tamper/replay/rollback checks PASS across restarts. Evidence under `.local/evidence/lab3-broker/`.
-- **Next:** Lab 4 VM hardening & Lab 5 nginx 8443 + Mobius ACPs (in progress), Lab 7 monitoring deploy, A1–A7 attacks, and `sensor02` revocation drill.
+- **Lab 4 VM hardening (verified):** Named RBAC accounts (`secadmin`, `operator`, `auditor`; `labadmin` key login preserved), SSH hardened (`PermitRootLogin no`, `PasswordAuthentication no`), `fail2ban` sshd jail active, UFW allowing `22/tcp` & `8443/tcp` from `192.168.56.1` only (`7579/tcp` denied externally, MySQL `3306` loopback-only). Lynis hardening index improved **59 -> 61** (`.local/evidence/lab4-post-hardening/`).
+- **Lab 5 nginx 8443 + Mobius ACPs (verified):** Re-signed `.local/pki/*.crt` with SKI/AKI (keys untouched); deployed `/etc/greenhouse/pki/` + `nginx.conf` (structured JSON `/var/log/nginx/onem2m.json`); provisioned per-device/app AEs & explicit ACPs (`provision_resources.py`); `scripts/verify-platform.py` **7/7 PASS** (dashboard retrieve 200/2000, bridge create 201/2001, dashboard create denied 403/4103, bridge delete denied 403/4103, origin spoof denied 403, no client cert 400, external 7579 timeout). Evidence under `.local/evidence/lab5-platform/`.
+- **Next:** Lab 7 monitoring stack deploy (in progress), end-to-end secure telemetry, A1–A7 attacks with measured TTD, `sensor02` revocation/recovery drill, and final Lab 2/6/7 docs.
 
 ## Prior checkpoint (16 Dec 2026 01:01 — historical)
 16December2026: user instructed stop all work, update all Markdown, commit/push/sync immediately and stop. No further setup, installation, guest diagnostics or tests are authorized until the user resumes. Root is saving this checkpoint only; local SSH command sessions are being cancelled. VM is left in its current state rather than issuing another guest operation.
@@ -68,5 +70,5 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:41 +08:00): Lab 3 COMPLETE (Mosquitto mTLS 8883 + ACL + CRL live, 1883 closed, 7/7 verify-mqtt PASS, PSK 8884 compared & closed, 5/5 live signed updater PASS in `.local/evidence/lab3-broker/`). Lab 4/5 hardening & Lab 7 monitoring deployment in progress.
+Current checkpoint (2026-12-16 01:44 +08:00): Labs 1, 3, 4, and 5 COMPLETE & VERIFIED (Mosquitto mTLS 8883 7/7 PASS, updater 5/5 PASS, VM hardened Lynis 59->61, nginx 8443 + Mobius ACPs 7/7 PASS, 10/10 Python unit tests PASS). Lab 7 monitoring deployment, A1-A7 attacks, and revocation drill in progress.
 <!-- /live-checkpoint -->

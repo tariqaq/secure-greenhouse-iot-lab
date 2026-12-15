@@ -6,7 +6,8 @@
 - **Lab 4 pre-hardening baseline (verified):** `nmap` + `lynis` (Hardening index: 59) captured in `.local/evidence/lab4-pre-hardening/`.
 - **Mission Control:** Live at `http://127.0.0.1:8788`.
 - **Lab 3 (verified):** Mosquitto mTLS `8883` + ACL + CRL active (`1883` closed), 7/7 `verify-mqtt.py` PASS, PSK 8884 compared & closed, 5/5 live `updater.py` PASS (`.local/evidence/lab3-broker/`).
-- **Next:** Lab 4 VM hardening & Lab 5 nginx 8443 + Mobius ACPs (in progress), Lab 7 monitoring deploy, A1–A7 attacks, and revocation drill.
+- **Lab 4 & Lab 5 (verified):** VM hardened (named RBAC `secadmin`/`operator`/`auditor`, SSH hardened, `fail2ban` active, UFW `22`/`8443` from `192.168.56.1` only, `7579` denied externally, Lynis **59 -> 61**); nginx `8443` + Mobius explicit ACPs live with `verify-platform.py` **7/7 PASS** and `/var/log/nginx/onem2m.json` active (`.local/evidence/lab4-post-hardening/`, `.local/evidence/lab5-platform/`).
+- **Next:** Lab 7 monitoring stack deploy (in progress), A1–A7 attacks with measured TTD, `sensor02` revocation/recovery drill, and final Lab 2/6/7 docs.
 
 *Prior stopped checkpoint (01:01 +08:00, historical):* User explicitly requested no further operations beyond documentation and Git sync. Wait for explicit resume. Last guest change: switched paravirtualization KVM→Hyper-V, IOAPIC/x2APIC on, restarted after ACPI shutdown failed to stop a kernel-locked guest. Resource allocation remains3072MB/4cores. Recovery boot/SSH and package integrity have NOT been verified. Installation log remains `/home/labadmin/platform-install.log`; original bootstrap SSH sessions are cancelled during stop. Check `dpkg --audit` before resuming installation. Lab7 remains incomplete.
 
@@ -102,5 +103,5 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:41 +08:00): Lab 3 COMPLETE (Mosquitto mTLS 8883 + ACL + CRL live, 1883 closed, 7/7 verify-mqtt PASS, PSK 8884 compared & closed, 5/5 live signed updater PASS in `.local/evidence/lab3-broker/`). Lab 4/5 hardening & Lab 7 monitoring deployment in progress.
+Current checkpoint (2026-12-16 01:44 +08:00): Labs 1, 3, 4, and 5 COMPLETE & VERIFIED (Mosquitto mTLS 8883 7/7 PASS, updater 5/5 PASS, VM hardened Lynis 59->61, nginx 8443 + Mobius ACPs 7/7 PASS, 10/10 Python unit tests PASS). Lab 7 monitoring deployment, A1-A7 attacks, and revocation drill in progress.
 <!-- /live-checkpoint -->
