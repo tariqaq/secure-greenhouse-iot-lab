@@ -51,3 +51,9 @@ Attack tree: **produce a false trusted reading** by (1) stealing a device key an
 7. Collect events from at least two layers, implement at least three alert rules including a statistical rule, measure at least five attack detections, and rehearse incident response, certificate revocation and recovery. Record timings and failures rather than asserting targets were met.
 
 For each result retain date, test conditions, commands/configuration with secrets redacted, expected and actual outcome, and evidence reference. Public repository material must exclude private keys, passwords, personal data and unsafe production credentials; scan history and generated artifacts before publication.
+
+
+## Checkpoint — 16 December 2026
+
+Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
+

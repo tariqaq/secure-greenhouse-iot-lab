@@ -3,7 +3,7 @@ import math
 import os
 import re
 import ssl
-from datetime import datetime
+from datetime import datetime,timedelta,timezone
 from urllib.parse import quote
 import paho.mqtt.client as mqtt
 import requests
@@ -38,6 +38,7 @@ def validate_payload(topic, raw, allowed_devices):
 def main():
     allowed = set(os.environ["ALLOWED_DEVICES"].split(","))
     session = requests.Session()
+    session.trust_env = False
     session.cert = (os.environ["CSE_CERT"], os.environ["CSE_KEY"])
     session.verify = os.environ["CSE_CA"]
     base = os.getenv("CSE_BASE", "https://192.168.56.10:8443/Mobius").rstrip("/")
@@ -45,7 +46,8 @@ def main():
         try:
             data = validate_payload(message.topic, message.payload, allowed)
             url = f'{base}/{quote(data["device"], safe="")}/telemetry'
-            response = session.post(url, json={"m2m:cin": {"con": json.dumps(data)}}, headers={"X-M2M-Origin": "Cbridge", "X-M2M-RVI": "3", "X-M2M-RI": os.urandom(12).hex(), "Content-Type": "application/json;ty=4"}, timeout=10)
+            expiry=(datetime.now(timezone.utc)+timedelta(days=30)).strftime('%Y%m%dT%H%M%S')
+            response = session.post(url, json={"m2m:cin": {"con": json.dumps(data),"et":expiry}}, headers={"X-M2M-Origin": "Cbridge", "X-M2M-RVI": "3", "X-M2M-RI": os.urandom(12).hex(), "Content-Type": "application/json;ty=4"}, timeout=10)
             response.raise_for_status()
             if response.headers.get("X-M2M-RSC") != "2001":
                 raise ValueError("unexpected oneM2M response status")

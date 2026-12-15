@@ -12,4 +12,3 @@ const result = store.create({db:'mysql', dbpass:secret.dbpass, cseBase:'Mobius',
 if (!result.ok) throw new Error(JSON.stringify(result.errors));
 const settings = store.update({acpiAttachPolicy:'creator', defaultAccessPolicy:'disable', acpObserveMode:'off', acpDiscoveryFilter:'on', acpDenyLog:'all'});
 if (!settings.ok) throw new Error(JSON.stringify(settings.errors));
-

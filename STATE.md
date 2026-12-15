@@ -1,5 +1,7 @@
 # Rebuild state
 
+**LATEST CHECKPOINT — 16 December 2026:** Read [RESUME.md](RESUME.md) first. User requires **3072 MB RAM / 4 cores**; restored and verified. Ubuntu24.04.5 installer over SSH last reported **`curtin: Installation finished.`** Installed reboot/login not yet verified; live installer still had `/target` mounted. All platform, monitoring and Lab7 live acceptance work remains pending. Older resource experiments below are history. GitHub checkpoint is being synced at the user's explicit request.
+
 Updated: 16 December 2026 (Asia/Kuala_Lumpur).
 
 ## Objective
@@ -39,3 +41,7 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - VBox log shows Windows Hyper-V/NEM fallback (AMD-V unavailable to VBox), a likely contributor to boot stalls. No host Hyper-V/security settings were disabled.
 - Fresh EC PKI generated under ignored .local/pki, with certificate inventory. .local directory Windows ACL inheritance removed and access granted only current user,SYSTEM,Administrators before key generation.
 - Six offline Python tests pass (validation and signed-update persistent version checks); Node monitoring tests also pass. All live platform/detection acceptance tests still pending.
+- Latest: eight offline Python tests pass and Node monitoring tests pass after provisioning test additions.
+- Actual two-node baseline probe passed: six random readings received at five-second intervals from sensor01 and sensor02. Raw local record .local/simulator-baseline.json. This does not yet establish forwarding to Mobius.
+- Four-core Ubuntu boot progressed after pause/resume (no allocation change). SSH to live installer ubuntu-server@192.168.56.10 established with .local/lab-admin key; cloud-init done; installer logs show successful partitioning and active image extraction to /target. Do not interrupt disk installation. Installed labadmin login remains pending.
+- Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.

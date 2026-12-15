@@ -48,4 +48,3 @@ volumes:
   influx-data:
   nodered-data:
   grafana-data:
-

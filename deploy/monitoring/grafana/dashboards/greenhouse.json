@@ -90,7 +90,7 @@
     },
     {
       "id": 5,
-      "title": "Event rates",
+      "title": "Telemetry rate per minute",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -105,7 +105,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"security_event\" and r._field == \"count\") |> group(columns: [\"source \"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"telemetry_rate\" and r._field == \"count\") |> group(columns: [\"device\"])"
         }
       ]
     },

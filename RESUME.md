@@ -1,0 +1,86 @@
+# Resume here — current checkpoint
+
+Saved 16 December 2026, Asia/Kuala_Lumpur, at the user's request because quota is low. This is the current status; historical handoffs and earlier STATE entries do not override it.
+
+## Objective and fixed user instructions
+
+- Pivot to **smart greenhouse temperature/humidity monitoring**. Rebuild prerequisites through Lab7; user says deadline in two days. Exact deadline not checked.
+- Windows Mosquitto; Ubuntu VirtualBox platform/bridge/monitoring. SSH, installs and isolated security testing authorized.
+- **VM MUST stay 3072 MB RAM and 4 cores.** User explicitly objected to changes; restored and verified running. Do not change allocation again.
+- No hardware now: user explicitly requests two Python random-data simulators. Replace one with ESP32 later.
+- Public GitHub publication and frequent commit/push/state updates explicitly authorized. User requested GPT-6.1 Terra agents; two have finished independent authoring tasks. Root owns deployment/Git/secrets.
+
+## Repository and publication boundaries
+
+Public: https://github.com/tariqaq/secure-greenhouse-iot-lab , branch main. Run `git log -1` and `git status` to see this checkpoint's exact revision. Earlier pushed revisions:6f010fd and553dcd8; newer checkpoint follows.
+
+Only authored source, tests and sanitized docs are public. `.gitignore` excludes original `mainfiles/`, `project_context/`, root handoffs, PROJECT_CONTEXT.md, `.local/`, keys, credentials and raw evidence. Never indiscriminately stage all workspace files. Git/gh authenticated operations and SSH need execution outside sandbox; sandbox gh gave a misleading invalid-token error, while outside sandbox authenticated `tariqaq` works. Git identity is Tariq/GitHub noreply.
+
+## VM / network / installation
+
+- Name `iot_ubuntu_server`, UUID5354decb-1f5a-471f-beae-f0394e922bdd. Disk25GB. **3072MB/4cores**.
+- Adapter1 NAT internet. Adapter2 host-only `VirtualBox Host-Only Ethernet Adapter`, cable on. Windows192.168.56.1; guest192.168.56.10/24 on enp0s8; enp0s3 NAT DHCP10.0.2.15.
+- Other current settings: KVM paravirtualization, IOAPIC/x2APIC on, HPET on, largepages off,3D off. Remote display bound127.0.0.1.
+- VBox path `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`. VirtualBox MCP works.
+- Original26.04.1 ISO stalled. Downloaded24.04.5 LTS to `.local/downloads/ubuntu-24.04.5-live-server-amd64.iso`; SHA256 verified against Canonical SHA256SUMS. Auxiliary `.local/unattended24-aux-iso.viso` attached IDE0:0, DVD then disk boot.
+- VBox log reports Hyper-V/NEM fallback, AMD-V unavailable to VBox. No host Hyper-V/VBS/security settings disabled. **Pause then resume via MCP cleared essential-drivers stalls with4cores**, without allocation changes.
+- Latest SSH observation: **`curtin: Installation finished.`** Live environment still mounted `/target`. Final reboot and installed login are NOT verified. Do not interrupt disk writes; inspect first.
+- Subsequent observation: installer is running post-install `unattended-upgrades` in `/target`. Installed ED25519 public host-key fingerprint, verified from live target: `SHA256:bSUy0FGkosUakmzet+qwue9CUSZze1I8K84sMy8/KuM`. Compare this after reboot before replacing the live-installer known-host entry.
+- Live installer user `ubuntu-server`; target user `labadmin`, hostname greenhouse. Key-based login configured; random password stored locally. Installer set to automatic reboot.
+
+Working live SSH command (outside sandbox):
+
+```powershell
+ssh -i .local/lab-admin -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.local/known_hosts -o ConnectTimeout=10 ubuntu-server@192.168.56.10 'sudo -n tail -n 8 /var/log/installer/curtin-install.log'
+```
+
+After reboot use labadmin. Installed SSH host key may differ: verify using VM console/target public key before updating `.local/known_hosts`; do not disable verification globally. A prior pre-install restart left empty optical drive/no bootable disk; reattaching auxiliary VISO restored installation. Do not reinstall blindly if installation is now complete.
+
+## Local secrets — locations only
+
+- `.local/lab-admin` and `.pub`: SSH key pair. `.local/known_hosts`: VM public host keys.
+- `.local/ubuntu-password.txt`: current installer password. VBox initially echoed an OLD credential unexpectedly; it was rotated before24.04 install and output now redacts credential lines. Never print user-data/password files.
+- `.local/pki/`: fresh EC P-256 CA and unique broker/platform/sensor01/sensor02/bridge/dashboard/logshipper/admin certs/keys, inventory.json, revoked.crl and revoked.json (currently0revoked).
+- `.local` Windows ACL inheritance removed; only current user,SYSTEM,Administrators granted access before generating keys. POSIX modes alone do not protect Windows files.
+- Never copy CA private key into guest/containers. Transfer only each service's leaf key/cert and public CA, with appropriate ownership.
+- Future guest Mobius secret path `/etc/greenhouse/mobius-secret.json`; generated by bootstrap, not deployed yet. Keep secrets out of command arguments/logs.
+
+## Actually completed / observed
+
+1. Windows Mosquitto2.1.4 installed from official site; service running.
+2. Active config is **insecure baseline** `deploy/broker/baseline.conf`, bound192.168.56.1:1883 only. UAC helper required for actual service control. Backup original config/log directory `C:\ProgramData\greenhouse-lab`; binaries `C:\Program Files\mosquitto`.
+3. Firewall rule GreenhouseLab-MQTT-HostOnly limits1883 to host-only localIP/subnet.
+4. Actual anonymous hello probe passed: `.local/baseline-probe.json`.
+5. Actual two-simulator run passed:6 random readings at5s from sensor01/sensor02; `.local/simulator-baseline.json`. **Mobius forwarding not yet demonstrated.**
+6. Fresh certificates and empty signed CRL generated. Secure broker config NOT applied.
+7. Eight offline Python tests passed; Node monitoring function checks passed. This includes payload validation, log parser, mocked provisioning and update tamper/replay/rollback across process restart. These are not live acceptance evidence.
+8. GitHub public repository created and pushed; documentation and code checkpoint follows this file.
+
+## Authored files and material limits
+
+- `src/simulator.py`: random readings, Unix timestamps,5s default, secure MQTT default; explicit isolated baseline mode and finite sample option. `check-simulators.py` ran it successfully.
+- `src/baseline_bridge.py`: isolated intentionally insecure Lab1 forwarding; NOT RUN.
+- `src/bridge.py`: validates fields/topic/device/finite values, strips extra fields, mTLS MQTT, client-cert HTTPS/Cbridge, RVI3 and RSC2001 check,30-day cin expiry. NOT DEPLOYED.
+- `src/updater.py`: ECDSA SHA256 and atomic persistent version state; protected single-writer state assumed, no hardware antirollback claim.
+- `src/logshipper.py`: broker log parsing + MQTT events; offline tests pass. No running service, rotation or durable queue yet.
+- `scripts/generate_pki.py`, `manage_crl.py`: already run. Do not rerun PKI over existing keys; generator refuses overwrite.
+- `deploy/broker/secure.conf`, acl: target8883mTLS/CN ACL/CRL; copy only broker leaf key/cert,CA,CRL into ProgramData with service-readable ACLs before applying. Change scoped firewall port and close1883 only after baseline collection.
+- `.local/Mobius`: inspection clone tag3.0.1, resolved commit **cd6aa2ac8f4e1bea0b42e1251bc06285fa995d62**. Pin this. Upstream uses ConfStore.create/update+secret sealing; MySQL adapter uses root.
+- `deploy/platform/bootstrap.sh`: install/baseline/secure phases, not run. Installs MySQL/Node/nginx/Docker/inspection tools, generates private guest credentials, imports schema, configures Mobius/systemd. Review live errors. MySQL loopback; Mobius wildcard backend requires verified firewall isolation.
+- `initialize-mobius.cjs`: uses actual ConfStore API. `provision_resources.py`: per-AE origin, scoped ACPs, structured acpi, Cadmin+private superuser admin, identity/acpi drift checks. Existing ACP rule drift and actual Mobius behavior still need live checks.
+- nginx config root fixed invalid CN variable to regex DN extraction; still NOT nginx-tested/deployed.
+- `install-bridge.sh`: requires env/key/source provisioning, enables service but does not start until configured.
+- `deploy/monitoring/`: Compose Node-RED/InfluxDB2.7/Grafana, per-source failure rule, ACP notification rule, per-device ticked Welford rate rule, MQTTTLS, editor authentication and dashboard provisioning. NOT DEPLOYED. Generate real env credentials/bcrypt, set30-day retention and verify actual log formats/Flux/dashboard/alerts. Detector state resets at restart. Loopback dashboards need SSH forwarding.
+- `verify-mqtt.py` and `verify-platform.py`: live harnesses authored, NOT RUN. `check-baseline.py` and `check-simulators.py`: live probes already passed.
+- `.gitattributes` enforces LF for guest scripts/configs. Clone Git repo in Ubuntu or verify LF before executing transferred scripts.
+- Docs: greenhouse design, LAB2_RTM, LAB6_THREAT_MODEL (14risks/DFD/tree), LAB7_REQUIREMENTS, LAB7_ANSWERS and INCIDENT_PLAYBOOK. Live comparison/detection/revocation results pending; update reflections from real measurements.
+
+## Resume sequence
+
+1. Verify installer final reboot and labadmin SSH/sudo/network/clock/disk. Keep3GB/4cores. Pause/resume boot workaround if necessary. Verify host key; eject installer only after successful installed boot, then snapshot base.
+2. Deploy latest public repo to guest and run reviewed platform install phase. Provision required leaf keys/env safely. Use swap if needed rather than changing allocation.
+3. Complete real Lab1 baseline end-to-end: simulators→broker→baseline bridge→Mobius, pcaps/scans, injection/spoofing and screenshots before hardening.
+4. Secure broker/platform/bridge/ACPs and run live MQTT/platform positive/negative tests. Capture real evidence, signed updates and PSK comparison.
+5. Deploy monitoring, prove gateway+platform ingestion, warm statistical detector, detect≥5attacks with measuredTTD, execute layered sensor02revocation/replacement while sensor01continues; measure recovery.
+6. Complete backup/retention checks, exports, final RTM/Lab7 answers. **Labs1–7 and Lab7 are NOT complete at this checkpoint.**
+7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.

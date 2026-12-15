@@ -7,7 +7,7 @@ case "$phase" in
 install)
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y mysql-server nodejs npm nginx python3-venv python3-requests docker.io docker-compose-v2 git ufw
+  apt-get install -y mysql-server nodejs npm nginx python3-venv python3-requests docker.io docker-compose-v2 git ufw build-essential tcpdump nmap lynis fail2ban
   id mobius >/dev/null 2>&1 || useradd --system --home /opt/greenhouse --shell /usr/sbin/nologin mobius
   install -d -m 0750 -o mobius -g mobius /opt/greenhouse /etc/greenhouse
   test ! -e "$repo" || { echo 'Mobius checkout exists; inspect before retry' >&2; exit 1; }

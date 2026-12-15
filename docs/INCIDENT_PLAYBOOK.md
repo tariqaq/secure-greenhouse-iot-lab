@@ -15,3 +15,9 @@ Status: planned, not executed. Use a controlled lab, obtain the device certifica
 | ACP and network containment | | |
 | Replacement provisioned | | |
 | Old denied, replacement and sensor01 verified | | |
+
+
+## Checkpoint — 16 December 2026
+
+Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
+

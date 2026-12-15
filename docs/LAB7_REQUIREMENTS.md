@@ -36,3 +36,9 @@ Minimum architecture: at least two sensor nodes, one potentially simulated; gate
 - [ ] Evidence is captured only on the team's own testbed and identifies environment, time, expected result and observed result. No lab action or result is assumed complete by this document.
 
 Final demo additionally calls for normal secure operation, three blocked attacks, two detected within 60 seconds, and revocation/recovery. Two days may not suffice for every mandatory control; report actual coverage and gaps rather than treating this checklist as proof.
+
+
+## Checkpoint — 16 December 2026
+
+Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
+
