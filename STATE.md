@@ -1,5 +1,10 @@
 # Rebuild state
 
+## STOPPED — explicit user instruction
+16December2026: user instructed stop all work, update all Markdown, commit/push/sync immediately and stop. No further setup, installation, guest diagnostics or tests are authorized until the user resumes. Root is saving this checkpoint only; local SSH command sessions are being cancelled. VM is left in its current state rather than issuing another guest operation.
+
+Last operation before stop: clean ACPI shutdown did not stop the kernel-locked guest; VM was powered off, paravirtualization changed fromKVM toHyper-V withIOAPIC/x2APIC on, then started. **3072MB/4cores unchanged.** Installed Ubuntu boot/SSH had previously worked. The recovery reboot's success is unverified. Package setup was interrupted by the prior kernel lockup/restart; inspect and repair dpkg after explicit resume before rerunning bootstrap. No Mobius/monitoring deployment success is claimed.
+
 ## Current blocker — guest kernel soft lockups
 During platform prerequisite package setup, Ubuntu console showed watchdog soft lockups on CPUs0–3, including mysqld and swapper. SSH sessions23918 and61580 stopped responding. Last successful log showed apt unpacking hundreds of prerequisites; install completion is NOT established. Pause/resume did not restore sustained responsiveness. Keep3072MB/4cores. Next attempt: change only paravirtualization/clock provider toHyper-V and restart guest, then inspect/repair dpkg before resuming bootstrap. No host Hyper-V/VBS changes authorized by this step.
 
@@ -53,5 +58,5 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:00:29 +08:00): Guest kernel soft lockups during MySQL prerequisite setup; SSH unresponsive. Fixed3072MB/4cores preserved; guest-only virtualization recovery next; Lab7 pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->
