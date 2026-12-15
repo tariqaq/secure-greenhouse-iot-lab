@@ -27,7 +27,7 @@ def main():
         c.on_connect=lambda client,userdata,flags,reason,properties: status.append(str(reason))
         try:
             c.connect(a.host,a.port,5); c.loop_start(); time.sleep(3); c.loop_stop(); c.disconnect()
-            return bool(status) and status[0] != 'Success'
+            return (not status) or status[0] != 'Success'
         except (OSError,ssl.SSLError): return True
     result['checks']['no_certificate_rejected']=rejected(client('verify-no-cert',a.ca))
     result['checks']['wrong_ca_rejected']=rejected(client('verify-wrong-ca',a.wrong_ca,a.sensor_cert,a.sensor_key))

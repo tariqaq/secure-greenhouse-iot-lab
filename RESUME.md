@@ -5,7 +5,8 @@
 - **Lab 1 live baseline (verified):** End-to-end telemetry (`sensor01`/`sensor02` -> Mosquitto `192.168.56.1:1883` -> `baseline_bridge.py` -> Mobius `192.168.56.10:7579`) and all 3 baseline attacks (plaintext wildcard sniff, anonymous injection, cross-topic/origin spoofing) captured in `.local/evidence/lab1-baseline/`.
 - **Lab 4 pre-hardening baseline (verified):** `nmap` + `lynis` (Hardening index: 59) captured in `.local/evidence/lab4-pre-hardening/`.
 - **Mission Control:** Live at `http://127.0.0.1:8788`.
-- **Next:** Switch to Phase 2 — Lab 3 (Mosquitto mTLS 8883, ACLs, close 1883, signed updater), Lab 4 VM hardening, Lab 5 nginx 8443 + Mobius ACPs, then Lab 7 monitoring, A1–A7 attacks, and revocation drill.
+- **Lab 3 (verified):** Mosquitto mTLS `8883` + ACL + CRL active (`1883` closed), 7/7 `verify-mqtt.py` PASS, PSK 8884 compared & closed, 5/5 live `updater.py` PASS (`.local/evidence/lab3-broker/`).
+- **Next:** Lab 4 VM hardening & Lab 5 nginx 8443 + Mobius ACPs (in progress), Lab 7 monitoring deploy, A1–A7 attacks, and revocation drill.
 
 *Prior stopped checkpoint (01:01 +08:00, historical):* User explicitly requested no further operations beyond documentation and Git sync. Wait for explicit resume. Last guest change: switched paravirtualization KVM→Hyper-V, IOAPIC/x2APIC on, restarted after ACPI shutdown failed to stop a kernel-locked guest. Resource allocation remains3072MB/4cores. Recovery boot/SSH and package integrity have NOT been verified. Installation log remains `/home/labadmin/platform-install.log`; original bootstrap SSH sessions are cancelled during stop. Check `dpkg --audit` before resuming installation. Lab7 remains incomplete.
 
@@ -101,5 +102,5 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:39 +08:00): Phase 1 & Lab 1 live baseline COMPLETE. VM (3072MB RAM/4cores, Hyper-V) Mobius 3.0.1 active on 7579; Lab 1 end-to-end baseline + 3 baseline attacks verified in `.local/evidence/lab1-baseline/`; Lab 4 pre-hardening nmap + lynis (index 59) captured in `.local/evidence/lab4-pre-hardening/`. Ready for Phase 2 (Labs 3-5 hardening & Lab 7 monitoring/attacks/revocation).
+Current checkpoint (2026-12-16 01:41 +08:00): Lab 3 COMPLETE (Mosquitto mTLS 8883 + ACL + CRL live, 1883 closed, 7/7 verify-mqtt PASS, PSK 8884 compared & closed, 5/5 live signed updater PASS in `.local/evidence/lab3-broker/`). Lab 4/5 hardening & Lab 7 monitoring deployment in progress.
 <!-- /live-checkpoint -->
