@@ -1,5 +1,7 @@
 # Resume here — current checkpoint
 
+**Current blocker:** platform dependency setup triggered kernel watchdog soft lockups on all4vCPUs during MySQL startup. SSH unresponsive; console proves guest kernel issue. Keep3072MB/4cores. Guest-only paravirtualization/clock-provider restart is next; inspect `dpkg --audit`, `dpkg --configure -a` and actual install state after recovery. Do not rerun install bootstrap blindly if checkout/secrets exist. Previous installed-SSH milestone remains valid but guest currently unstable.
+
 **Latest milestone:** installed Ubuntu boot and labadmin SSH/sudo verified on16December2026; static192.168.56.10 and3072MB/4cores preserved. Use SSH options `-o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts`. Platform bootstrap starting from guest checkout `/home/labadmin/greenhouse-project`; log `/home/labadmin/platform-install.log`. Earlier installer-pending paragraphs below are historical.
 
 Current installed SSH public fingerprint is `SHA256:cMiGyg6aoGMg3iynlUUDk4FbJHee3EiTJj3z8lQHydU`, read from `/etc/ssh/ssh_host_ed25519_key.pub` after boot; target's earlier pre-first-boot key was regenerated. This matches the installed alias entry. Root started platform install; apt package downloads are observed, completion pending. Process session23918 captures install completion; if session is gone, inspect guest log and services before retrying (bootstrap install refuses an existing checkout/secret).
@@ -90,5 +92,5 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 00:57:03 +08:00): Ubuntu installed and verified; guest packages now unpacking; ten offline Python tests pass. Baseline-to-secure transition is explicitly tested offline; live platform work pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:00:29 +08:00): Guest kernel soft lockups during MySQL prerequisite setup; SSH unresponsive. Fixed3072MB/4cores preserved; guest-only virtualization recovery next; Lab7 pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->

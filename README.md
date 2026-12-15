@@ -9,5 +9,5 @@ See [Lab 7 acceptance requirements](docs/LAB7_REQUIREMENTS.md), [greenhouse desi
 Original course documents and all credentials remain local and are excluded from this public repository.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 00:57:03 +08:00): Ubuntu installed and verified; guest packages now unpacking; ten offline Python tests pass. Baseline-to-secure transition is explicitly tested offline; live platform work pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:00:29 +08:00): Guest kernel soft lockups during MySQL prerequisite setup; SSH unresponsive. Fixed3072MB/4cores preserved; guest-only virtualization recovery next; Lab7 pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->

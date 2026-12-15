@@ -1,5 +1,8 @@
 # Rebuild state
 
+## Current blocker — guest kernel soft lockups
+During platform prerequisite package setup, Ubuntu console showed watchdog soft lockups on CPUs0–3, including mysqld and swapper. SSH sessions23918 and61580 stopped responding. Last successful log showed apt unpacking hundreds of prerequisites; install completion is NOT established. Pause/resume did not restore sustained responsiveness. Keep3072MB/4cores. Next attempt: change only paravirtualization/clock provider toHyper-V and restart guest, then inspect/repair dpkg before resuming bootstrap. No host Hyper-V/VBS changes authorized by this step.
+
 ## Live milestone — installed Ubuntu verified
 16 December2026: Installed disk boot confirmed (hostname greenhouse), labadmin key-based SSH and passwordless sudo pass, static192.168.56.10 correct. VM remains3072MB/4cores. About2.5GB RAM available, existing2.9GB swap,17GB free disk. Installed SSH alias greenhouse-installed in.local/known_hosts; public fingerprint expected SHA256:bSUy0FGkosUakmzet+qwue9CUSZze1I8K84sMy8/KuM. Pause/resume was needed once for initial SSH responsiveness. Platform bootstrap installation now starting; completion not yet verified.
 
@@ -50,5 +53,5 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 00:57:03 +08:00): Ubuntu installed and verified; guest packages now unpacking; ten offline Python tests pass. Baseline-to-secure transition is explicitly tested offline; live platform work pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:00:29 +08:00): Guest kernel soft lockups during MySQL prerequisite setup; SSH unresponsive. Fixed3072MB/4cores preserved; guest-only virtualization recovery next; Lab7 pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
 <!-- /live-checkpoint -->
