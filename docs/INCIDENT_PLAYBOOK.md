@@ -26,7 +26,7 @@ Roles: **Incident Lead (`secadmin`)** owns CA/CRL revocation, ACP updates, and c
 |---|---|---|
 | Broker CRL revocation & `sensor02` denial verified | `2026-12-15T17:47:14.314Z` | `sensor02` revoked in `.local/pki/revoked.crl`, Mosquitto 8883 reloaded; `old_sensor02_denied: true`, `sensor01_uninterrupted: true` (`.local/evidence/lab7-monitoring/revocation-drill.json`). |
 | Replacement `sensor02b` issued, ACL updated & telemetry recovered | `2026-12-15T17:47:20.664Z` | `sensor02b` cert issued (SKI/AKI), added to `deploy/broker/acl`, `sensor02b_telemetry_delivered: true` (2/2 msgs received; broker recovery time **6.35 s** vs 10-min objective). |
-| Platform layer: nginx `revoked.crl` reload & Mobius `sensor02b` AE/ACP sync | *Pending (~17:57:30Z)* | Queued for `vm-platform` immediately after 600s `fail2ban` sshd auto-unban from A7. |
+| Platform layer: nginx `revoked.crl` reload & Mobius `sensor02b` AE/ACP sync | `2026-12-15T17:51:43.028Z` | Updated `revoked.crl` (`revoked_entries_in_crl: 1`) installed to `/etc/greenhouse/pki/revoked.crl`, `nginx -t` OK & reloaded; provisioned `/Mobius/sensor02b` AE & `/Mobius/sensor02b/telemetry` container (`HTTP 201 / RSC 2001`, `.local/evidence/lab7-monitoring/platform-revocation-recovery.json`). |
 
 
 ## Checkpoint — 16 December 2026
@@ -34,5 +34,5 @@ Roles: **Incident Lead (`secadmin`)** owns CA/CRL revocation, ACP updates, and c
 Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:50 +08:00): Broker-layer `sensor02` revocation & `sensor02b` recovery COMPLETE & VERIFIED (6.35 s broker recovery, `sensor01` uninterrupted). Platform-layer nginx CRL reload & Mobius `sensor02b` sync pending 600s `fail2ban` auto-unban (~01:57:30 +08:00).
+Current checkpoint (2026-12-16 01:53 +08:00): Layered `sensor02` revocation & `sensor02b` recovery COMPLETE & VERIFIED across both broker (6.35 s, `sensor01` uninterrupted) and platform (nginx CRL reloaded, Mobius `sensor02b` AE/CNT `201/2001`).
 <!-- /live-checkpoint -->
