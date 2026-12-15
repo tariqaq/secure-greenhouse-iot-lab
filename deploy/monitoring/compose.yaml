@@ -15,7 +15,7 @@ services:
       - influx-data:/var/lib/influxdb2
     networks: [private]
   nodered:
-    image: nodered/node-red:4
+    image: nodered/node-red:latest
     restart: unless-stopped
     env_file: .env
     ports:
@@ -28,7 +28,7 @@ services:
       - /var/log/nginx:/logs/nginx:ro
     networks: [private, egress]
   grafana:
-    image: grafana/grafana:11
+    image: grafana/grafana:11.4.0
     restart: unless-stopped
     env_file: .env
     environment:
@@ -42,7 +42,7 @@ services:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-    networks: [private]
+    networks: [private, egress]
 networks:
   private:
     internal: true
