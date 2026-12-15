@@ -42,6 +42,42 @@ class ProvisionTests(unittest.TestCase):
         rules=calls[1][2]['m2m:acp']['pv']['acr']
         self.assertIn({'acor':['Cbridge'],'acop':1},rules)
         self.assertIn({'acor':['Cdashboard'],'acop':34},rules)
+    def test_baseline_transition_requires_opt_in(self):
+        def run(allow):
+            attached = {}
+            calls = []
+            def request(method, url, **kw):
+                calls.append((method, url, kw))
+                if method == 'POST':
+                    body = kw['json']; kind = next(iter(body)); obj = dict(body[kind])
+                    if kind == 'm2m:acp':
+                        obj['ri'] = 'ri-' + obj['rn']
+                        return Response({kind:obj})
+                    return Response({}, 4105)
+                if method == 'PUT':
+                    kind = next(iter(kw['json']))
+                    attached[url] = kw['json'][kind]['acpi']
+                    return Response({}, 2004)
+                name = url.rsplit('/', 1)[-1]
+                kind = 'm2m:cnt' if name == 'telemetry' else 'm2m:ae'
+                obj = {'acpi': attached.get(url, [])}
+                if kind == 'm2m:ae': obj['aei'] = 'C' + name
+                return Response({kind:obj}, 2000)
+            with tempfile.TemporaryDirectory() as d:
+                secret=Path(d)/'secret'; secret.write_text(json.dumps({'superUser':'secret-admin'}))
+                with patch.object(p,'SECRET',secret), patch.object(p.requests.Session,'request',side_effect=request), patch.object(p.Path,'mkdir'), patch.object(p.Path,'write_text'):
+                    if allow: p.main(['--apply-to-baseline'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'ACP drift'): p.main([])
+            return calls
+        self.assertFalse(any(method == 'PUT' for method, _, _ in run(False)))
+        puts = [(url, kw['json']) for method, url, kw in run(True) if method == 'PUT']
+        self.assertEqual(len(puts), 6)
+        for url, body in puts:
+            kind = next(iter(body))
+            expected = 'ri-telemetry-acp' if url.endswith('/telemetry') else 'ri-admin-acp'
+            self.assertEqual(body[kind]['acpi'], [expected])
+
     def test_drift_rejected(self):
         for drift in ('rules','identity','acpi'):
             with self.subTest(drift=drift), self.assertRaises(RuntimeError): self.exercise(drift)

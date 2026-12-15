@@ -1,0 +1,25 @@
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+$dataDir='C:\ProgramData\greenhouse-lab'
+$pkiDir=Join-Path $dataDir 'pki'
+New-Item -ItemType Directory -Path $pkiDir -Force | Out-Null
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls $pkiDir /inheritance:r /grant:r ($identity+':(OI)(CI)F') 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
+if($LASTEXITCODE){throw 'Could not restrict broker key directory'}
+foreach($name in @('ca.crt','broker.crt','broker.key','revoked.crl')){
+    $source=Join-Path $root ('.local\pki\'+$name)
+    if(!(Test-Path -LiteralPath $source)){throw ('Missing broker PKI file: '+$name)}
+    Copy-Item -LiteralPath $source -Destination (Join-Path $pkiDir $name)
+}
+Copy-Item -LiteralPath (Join-Path $root 'deploy\broker\acl') -Destination (Join-Path $dataDir 'acl')
+$serviceAccount=(Get-CimInstance Win32_Service -Filter "Name='mosquitto'").StartName
+if($serviceAccount -notin @('LocalSystem','NT AUTHORITY\SYSTEM')){
+    icacls $pkiDir /grant ($serviceAccount+':(OI)(CI)RX') | Out-Null
+    if($LASTEXITCODE){throw 'Could not grant broker service key access'}
+}
+Stop-Service mosquitto
+Copy-Item -LiteralPath (Join-Path $root 'deploy\broker\secure.conf') -Destination 'C:\Program Files\mosquitto\mosquitto.conf'
+Get-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 8883 | Out-Null
+Start-Service mosquitto
+Get-Service mosquitto | Select-Object Name,Status
+Write-Output 'Secure broker configured; run live MQTT verification before claiming success.'
