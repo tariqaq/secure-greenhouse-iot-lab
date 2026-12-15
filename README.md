@@ -60,13 +60,21 @@ flowchart LR
 
 | Document | Purpose |
 |---|---|
+| [docs/PROPOSAL_SMART_GREENHOUSE.md](docs/PROPOSAL_SMART_GREENHOUSE.md) | Rewritten Smart Greenhouse project proposal (UniKL MIIT / IIB20804, MTSFB TC GXXX:2026) |
+| [docs/LAB_AUDIT_REPORT.md](docs/LAB_AUDIT_REPORT.md) | Full Labs 1–7, Lab 5A, `M1`–`M12`, `SR-01`–`SR-13` & Week 13 demo rubric audit |
+| [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) | Fresh Windows 11 + VirtualBox reproducible setup guide (`scripts/setup-all.ps1`) |
 | [docs/GREENHOUSE_DESIGN.md](docs/GREENHOUSE_DESIGN.md) | System architecture, trust boundaries, schema, and STRIDE register |
 | [docs/LAB2_RTM.md](docs/LAB2_RTM.md) | Requirements Traceability Matrix (`SR-01`–`SR-13`) with verified evidence |
 | [docs/LAB6_THREAT_MODEL.md](docs/LAB6_THREAT_MODEL.md) | Greenhouse DFD, 14 rated threats, attack tree, and 6 measured comparisons |
 | [docs/LAB7_REQUIREMENTS.md](docs/LAB7_REQUIREMENTS.md) | Lab 7 submission requirements and completed acceptance checklist |
 | [docs/LAB7_ANSWERS.md](docs/LAB7_ANSWERS.md) | Measured A1–A7 attack table (TTDs) and Lab 7 reflection answers |
 | [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | 1-page NIST SP 800-61 / MTSFB Control 20 playbook & `sensor02` revocation timeline |
-| [STATE.md](STATE.md) / [RESUME.md](RESUME.md) | Operational checkpoint and testbed runbook |
+| [STATE.md](STATE.md) / [RESUME.md](RESUME.md) / [docs/TASKS.md](docs/TASKS.md) | Operational checkpoint, runbook, and mission task tracker |
+
+## Quick Start (Control Panel & Reproducible Setup)
+
+- **Local Control Panel (Material Design 3):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (live 1s VM/Host telemetry, `sensor01`/`sensor02b`/`bridge` controls, individual live log streams, Customize Dashboard dialog, and formatted Markdown doc viewer).
+- **Reproduce on Fresh Windows 11 + VirtualBox:** `powershell -ExecutionPolicy Bypass -File scripts/setup-all.ps1 -Phase all -DryRun` (see [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) for phased execution).
 
 ## Repository Layout
 

@@ -9,27 +9,29 @@
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20,500,0,0&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --md-surface: #111412;
-      --md-surface-container-low: #191d1a;
-      --md-surface-container: #1d211e;
-      --md-surface-container-high: #272b28;
-      --md-surface-container-highest: #323633;
-      --md-on-surface: #e1e3df;
-      --md-on-surface-variant: #c1c9c0;
-      --md-primary: #8cd7a3;
-      --md-on-primary: #00391c;
-      --md-primary-container: #00522b;
-      --md-on-primary-container: #a8f4be;
-      --md-secondary-container: #394b3e;
-      --md-on-secondary-container: #d4e8d7;
-      --md-tertiary: #e9c16c;
-      --md-tertiary-container: #544400;
-      --md-on-tertiary-container: #ffdf9a;
-      --md-error: #ffb4ab;
-      --md-error-container: #93000a;
-      --md-on-error-container: #ffdad6;
-      --md-outline: #8b938b;
-      --md-outline-variant: #414942;
+      --md-surface: #0f1315;
+      --md-surface-container-low: #151a1d;
+      --md-surface-container: #1a2024;
+      --md-surface-container-high: #22292e;
+      --md-surface-container-highest: #2b3339;
+      --md-on-surface: #e3e8eb;
+      --md-on-surface-variant: #a8b4bc;
+      --md-primary: #86d1a4;
+      --md-on-primary: #003820;
+      --md-primary-container: #0c4f31;
+      --md-on-primary-container: #a8f0c2;
+      --md-secondary: #82c4d4;
+      --md-secondary-container: #243c44;
+      --md-on-secondary-container: #c4e8f2;
+      --md-tertiary: #e8b96a;
+      --md-tertiary-container: #4d3910;
+      --md-on-tertiary-container: #ffe0a8;
+      --md-error: #f29a94;
+      --md-error-container: #632220;
+      --md-on-error-container: #ffd8d5;
+      --md-outline: #7c8991;
+      --md-outline-variant: #364047;
+      --ease-std: cubic-bezier(0.2, 0, 0, 1);
       --sans: "Roboto", -apple-system, "Segoe UI", sans-serif;
       --mono: "Roboto Mono", Consolas, ui-monospace, monospace;
     }
@@ -51,6 +53,7 @@
       vertical-align: middle;
       user-select: none;
     }
+    .hidden { display: none !important; }
 
     /* M3 Top App Bar (64px) */
     .top-app-bar {
@@ -71,7 +74,7 @@
       color: var(--md-on-primary-container);
       display: inline-flex; align-items: center; justify-content: center;
     }
-    .brand h1 { font-size: 18px; font-weight: 500; letter-spacing: 0; }
+    .brand h1 { font-size: 18px; font-weight: 500; }
     .chip-tag {
       font-family: var(--mono);
       font-size: 11px;
@@ -103,6 +106,7 @@
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      transition: background 180ms var(--ease-std), color 180ms var(--ease-std);
     }
     .m3-seg button + button { border-left: 1px solid var(--md-outline); }
     .m3-seg button .seg-check { display: none; font-size: 16px; }
@@ -111,11 +115,6 @@
       color: var(--md-on-secondary-container);
     }
     .m3-seg button.active .seg-check { display: inline-block; }
-    .m3-seg button:hover::after {
-      content: ""; position: absolute; inset: 0;
-      background: rgba(225, 227, 223, 0.08);
-      pointer-events: none;
-    }
 
     /* M3 Pill Buttons */
     .m3-btn {
@@ -133,40 +132,28 @@
       cursor: pointer;
       border: 1px solid transparent;
       overflow: hidden;
+      transition: background 160ms var(--ease-std), border-color 160ms var(--ease-std);
     }
     .m3-btn::after {
       content: ""; position: absolute; inset: 0;
       background: transparent;
       pointer-events: none;
-      transition: background 120ms ease;
+      transition: background 140ms var(--ease-std);
     }
-    .m3-btn:hover:not(:disabled)::after { background: rgba(225, 227, 223, 0.08); }
-    .m3-btn:active:not(:disabled)::after { background: rgba(225, 227, 223, 0.14); }
+    .m3-btn:hover:not(:disabled)::after { background: rgba(227, 232, 235, 0.08); }
+    .m3-btn:active:not(:disabled)::after { background: rgba(227, 232, 235, 0.14); }
     .m3-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
-    .m3-btn-filled {
-      background: var(--md-primary);
-      color: var(--md-on-primary);
-    }
-    .m3-btn-tonal {
-      background: var(--md-secondary-container);
-      color: var(--md-on-secondary-container);
-    }
-    .m3-btn-error {
-      background: var(--md-error-container);
-      color: var(--md-on-error-container);
-    }
-    .m3-btn-outlined {
-      background: transparent;
-      border-color: var(--md-outline-variant);
-      color: var(--md-on-surface);
-    }
-    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .m3-btn-filled { background: var(--md-primary); color: var(--md-on-primary); }
+    .m3-btn-tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+    .m3-btn-error { background: var(--md-error-container); color: var(--md-on-error-container); }
+    .m3-btn-outlined { background: transparent; border-color: var(--md-outline-variant); color: var(--md-on-surface); }
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
     /* Layout */
-    .wrap { max-width: 1320px; margin: 0 auto; padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
-    .grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
-    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 18px 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
 
     /* M3 Cards */
     .m3-card {
@@ -176,32 +163,31 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: border-color 200ms var(--ease-std);
     }
     .card-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--md-outline-variant);
     }
-    .card-head h2 {
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--md-on-surface-variant);
-      letter-spacing: 0.01em;
-    }
+    .card-head h2 { font-size: 14px; font-weight: 500; color: var(--md-on-surface-variant); }
     .card-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
     .btn-row { display: flex; gap: 8px; }
 
-    /* Inner Item Rows */
+    /* Rows */
     .item-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 11px 14px;
       background: var(--md-surface-container-high);
       border-radius: 14px;
+      transition: background 180ms var(--ease-std);
     }
     .item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .item-title { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
@@ -209,9 +195,13 @@
     .item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-    .dot.up { background: var(--md-primary); }
+    .dot.up { background: var(--md-primary); animation: livePulse 2.4s var(--ease-std) infinite; }
     .dot.warn { background: var(--md-tertiary); }
     .dot.down { background: var(--md-error); }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
 
     .stat { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--md-on-surface); margin-right: 4px; }
     .stat.muted { color: var(--md-on-surface-variant); }
@@ -226,6 +216,7 @@
       color: var(--md-on-surface-variant);
     }
     .badge.ok { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+    .badge.sec { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
     .badge.warn { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
     .badge.err { background: var(--md-error-container); color: var(--md-on-error-container); }
 
@@ -238,6 +229,26 @@
       font-size: 12.5px;
     }
     .hw-banner.show { display: block; }
+
+    /* System Stats Grid */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 720px) { .stats-grid { grid-template-columns: 1fr; } }
+    .stat-panel {
+      background: var(--md-surface-container-high);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stat-panel-head { display: flex; align-items: center; justify-content: space-between; font-weight: 500; font-size: 13px; }
+    .kv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kv { background: var(--md-surface-container); border-radius: 10px; padding: 8px 10px; }
+    .kv-label { font-size: 11px; color: var(--md-on-surface-variant); }
+    .kv-val { font-family: var(--mono); font-size: 13px; font-weight: 500; margin-top: 2px; }
+    .bar-track { height: 6px; border-radius: 9999px; background: var(--md-surface-container-highest); overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--md-secondary); border-radius: 9999px; transition: width 300ms var(--ease-std); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 
     /* Verified Strip */
     .strip {
@@ -259,7 +270,24 @@
     }
     .strip-chip.ok { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 
-    /* Live Output Log */
+    /* Individual Live Log Streams */
+    .log-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--md-outline-variant); background: var(--md-surface-container-low); }
+    .log-tab {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      border: 1px solid var(--md-outline-variant);
+      background: transparent;
+      color: var(--md-on-surface-variant);
+      cursor: pointer;
+      transition: background 150ms var(--ease-std), color 150ms var(--ease-std);
+    }
+    .log-tab.active {
+      background: var(--md-secondary-container);
+      border-color: var(--md-secondary);
+      color: var(--md-on-secondary-container);
+    }
     .log-box {
       font-family: var(--mono);
       font-size: 12px;
@@ -267,21 +295,25 @@
       background: var(--md-surface-container-low);
       color: var(--md-on-surface-variant);
       padding: 12px 18px;
-      max-height: 155px;
+      max-height: 190px;
+      min-height: 110px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-word;
     }
 
-    /* M3 Modal Side Sheet */
-    .sheet-scrim {
-      display: none;
+    /* Scrim + M3 Modal Side Sheet */
+    .scrim {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.56);
       z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms var(--ease-std);
     }
-    .sheet-scrim.open { display: block; }
+    .scrim.open { opacity: 1; pointer-events: auto; }
+
     .side-sheet {
       position: fixed;
       top: 0;
@@ -292,11 +324,13 @@
       border-left: 1px solid var(--md-outline-variant);
       border-radius: 28px 0 0 28px;
       z-index: 50;
-      display: none;
+      display: flex;
       flex-direction: column;
       overflow: hidden;
+      transform: translateX(100%);
+      transition: transform 260ms var(--ease-std);
     }
-    .side-sheet.open { display: flex; }
+    .side-sheet.open { transform: translateX(0); }
     .sheet-head {
       display: flex;
       align-items: center;
@@ -305,18 +339,68 @@
       border-bottom: 1px solid var(--md-outline-variant);
       background: var(--md-surface-container);
     }
-    .sheet-title { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--md-on-surface); }
-    .sheet-body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 20px 24px 32px;
+    .sheet-title { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+    .sheet-body { flex: 1; overflow-y: auto; padding: 20px 24px 32px; }
+
+    /* M3 Customize Dialog */
+    .m3-dialog {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -48%) scale(0.96);
+      width: min(500px, 92vw);
+      max-height: 86vh;
+      background: var(--md-surface-container-high);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: 28px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms var(--ease-std), transform 220ms var(--ease-std);
+    }
+    .m3-dialog.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+    .dialog-head { padding: 20px 24px 12px; display: flex; align-items: center; justify-content: space-between; }
+    .dialog-head h3 { font-size: 18px; font-weight: 500; }
+    .dialog-body { padding: 6px 24px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .dialog-section { font-size: 12px; font-weight: 500; color: var(--md-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--md-surface-container); border-radius: 12px;
+    }
+    .dialog-foot { padding: 12px 24px 18px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--md-outline-variant); }
+
+    /* M3 Switch */
+    .m3-switch { position: relative; width: 46px; height: 26px; display: inline-block; }
+    .m3-switch input { opacity: 0; width: 0; height: 0; }
+    .m3-slider {
+      position: absolute; inset: 0; cursor: pointer;
+      background: var(--md-surface-container-highest);
+      border: 2px solid var(--md-outline);
+      border-radius: 9999px;
+      transition: background 180ms var(--ease-std), border-color 180ms var(--ease-std);
+    }
+    .m3-slider::before {
+      content: ""; position: absolute; width: 14px; height: 14px; left: 4px; top: 4px;
+      border-radius: 50%; background: var(--md-outline);
+      transition: transform 180ms var(--ease-std), background 180ms var(--ease-std);
+    }
+    .m3-switch input:checked + .m3-slider {
+      background: var(--md-primary);
+      border-color: var(--md-primary);
+    }
+    .m3-switch input:checked + .m3-slider::before {
+      transform: translateX(20px);
+      background: var(--md-on-primary);
     }
 
     /* Formatted Markdown Styles inside M3 Side Sheet */
     .md-body { color: var(--md-on-surface); font-size: 14px; line-height: 1.6; }
     .md-body h1 { font-size: 22px; font-weight: 700; margin: 4px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--md-outline-variant); color: var(--md-primary); }
     .md-body h2 { font-size: 17px; font-weight: 600; margin: 22px 0 10px; color: var(--md-on-surface); }
-    .md-body h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; color: var(--md-on-primary-container); }
+    .md-body h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; color: var(--md-on-secondary-container); }
     .md-body h4 { font-size: 14px; font-weight: 500; margin: 14px 0 6px; color: var(--md-on-surface-variant); }
     .md-body p { margin: 8px 0 12px; }
     .md-body ul, .md-body ol { margin: 8px 0 12px 22px; }
@@ -346,7 +430,7 @@
     }
     .md-body pre code { background: transparent; padding: 0; color: var(--md-on-surface); font-size: 12.5px; }
     .md-body blockquote {
-      border-left: 3px solid var(--md-primary);
+      border-left: 3px solid var(--md-secondary);
       background: var(--md-surface-container);
       padding: 8px 14px;
       border-radius: 0 10px 10px 0;
@@ -354,7 +438,7 @@
       color: var(--md-on-surface-variant);
     }
     .md-body hr { border: none; border-top: 1px solid var(--md-outline-variant); margin: 18px 0; }
-    .md-body a { color: var(--md-primary); text-decoration: none; }
+    .md-body a { color: var(--md-secondary); text-decoration: none; }
     .md-body a:hover { text-decoration: underline; }
     .md-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--md-outline-variant); border-radius: 12px; }
     .md-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -385,12 +469,10 @@
 
     <div class="m3-seg" role="group" aria-label="Sensor Mode">
       <button id="mode-virtual" class="active" onclick="setMode('virtual')">
-        <span class="ms seg-check">check</span>
-        <span>Virtual Simulators</span>
+        <span class="ms seg-check">check</span><span>Virtual Simulators</span>
       </button>
       <button id="mode-esp32" onclick="setMode('esp32')">
-        <span class="ms seg-check">check</span>
-        <span>ESP32 Hardware</span>
+        <span class="ms seg-check">check</span><span>ESP32 Hardware</span>
       </button>
     </div>
 
@@ -401,16 +483,20 @@
       <a class="m3-btn m3-btn-outlined" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">
         <span class="ms">code</span><span>GitHub</span>
       </a>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB7_ANSWERS.md')">Lab 7 Answers</button>
+      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/PROPOSAL_SMART_GREENHOUSE.md')">Proposal</button>
+      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB_AUDIT_REPORT.md')">Audit</button>
+      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB7_ANSWERS.md')">Lab 7</button>
       <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/INCIDENT_PLAYBOOK.md')">Playbook</button>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB2_RTM.md')">RTM</button>
+      <button class="m3-btn m3-btn-outlined" onclick="openCustomize()">
+        <span class="ms">tune</span><span>Customize</span>
+      </button>
     </nav>
   </header>
 
   <div class="wrap">
     <main class="grid">
-      <!-- Left: Sensor & Bridge Controls -->
-      <section class="m3-card">
+      <!-- Sensors & Bridge -->
+      <section class="m3-card" id="widget-sensors_bridge">
         <div class="card-head">
           <h2>Sensors &amp; Bridge</h2>
           <div class="btn-row">
@@ -477,11 +563,11 @@
         </div>
       </section>
 
-      <!-- Right: Live Infrastructure -->
-      <section class="m3-card">
+      <!-- Live Infrastructure -->
+      <section class="m3-card" id="widget-infra_probes">
         <div class="card-head">
           <h2>Live Infrastructure</h2>
-          <span class="mono" style="font-size:12px;color:var(--md-on-surface-variant)" id="sync-ts">--:--:--</span>
+          <span class="mono" style="font-size:12px;color:var(--md-on-surface-variant)" id="sync-ts">1s live</span>
         </div>
         <div class="card-body" id="infra-list"></div>
         <div class="strip">
@@ -500,24 +586,66 @@
       </section>
     </main>
 
-    <!-- Bottom: Activity Log -->
-    <section class="m3-card">
+    <!-- Ubuntu VM & Windows Host Live Stats -->
+    <section class="m3-card" id="widget-system_stats">
       <div class="card-head">
-        <h2>Live Output</h2>
+        <h2>Ubuntu VM (192.168.56.10) &amp; Windows Host Stats</h2>
+        <span class="badge sec" id="vm-uptime">VM uptime: --</span>
+      </div>
+      <div class="card-body">
+        <div class="stats-grid">
+          <div class="stat-panel">
+            <div class="stat-panel-head">
+              <span>Ubuntu Server 24.04 VM (3072 MB / 4 vCPU)</span>
+              <span class="badge" id="vm-online-badge">PROBING</span>
+            </div>
+            <div class="kv-grid">
+              <div class="kv"><div class="kv-label">CPU / Load</div><div class="kv-val" id="vm-cpu">--</div></div>
+              <div class="kv"><div class="kv-label">RAM Used</div><div class="kv-val" id="vm-ram">-- / 3072 MB</div></div>
+              <div class="kv"><div class="kv-label">Disk /</div><div class="kv-val" id="vm-disk">--%</div></div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" id="vm-ram-bar" style="width:0%"></div></div>
+            <div class="chip-row" id="vm-services"></div>
+          </div>
+
+          <div class="stat-panel">
+            <div class="stat-panel-head">
+              <span>Windows 11 Host (192.168.56.1)</span>
+              <span class="badge" id="host-mosq-badge">Mosquitto: --</span>
+            </div>
+            <div class="kv-grid">
+              <div class="kv"><div class="kv-label">Host RAM</div><div class="kv-val" id="host-ram">--</div></div>
+              <div class="kv"><div class="kv-label">RAM Load</div><div class="kv-val" id="host-ram-pct">--%</div></div>
+              <div class="kv"><div class="kv-label">Docker Stack</div><div class="kv-val" id="vm-docker-cnt">--</div></div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" id="host-ram-bar" style="width:0%"></div></div>
+            <div class="chip-row" id="vm-docker-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Individual Live Log Streams -->
+    <section class="m3-card" id="widget-live_logs">
+      <div class="card-head">
+        <h2>Individual Live Log Streams</h2>
         <button class="m3-btn m3-btn-outlined" onclick="clearLogs()">
           <span class="ms">delete_sweep</span><span>Clear</span>
         </button>
       </div>
+      <div class="log-tabs" id="log-tabs"></div>
       <div class="log-box" id="log-box">Waiting for activity...</div>
     </section>
   </div>
 
+  <!-- Scrim -->
+  <div class="scrim" id="scrim" onclick="closeAllModals()"></div>
+
   <!-- M3 Modal Side Sheet for Docs -->
-  <div class="sheet-scrim" id="sheet-scrim" onclick="closeDoc()"></div>
   <aside class="side-sheet" id="side-sheet" role="dialog" aria-modal="true">
     <div class="sheet-head">
       <span class="sheet-title" id="sheet-title">Document</span>
-      <button class="m3-btn m3-btn-tonal" onclick="closeDoc()">
+      <button class="m3-btn m3-btn-tonal" onclick="closeAllModals()">
         <span class="ms">close</span><span>Close</span>
       </button>
     </div>
@@ -526,12 +654,150 @@
     </div>
   </aside>
 
+  <!-- M3 Customize Dashboard Dialog -->
+  <div class="m3-dialog" id="customize-dialog" role="dialog" aria-modal="true">
+    <div class="dialog-head">
+      <h3>Customize Dashboard</h3>
+      <button class="m3-btn m3-btn-outlined" onclick="closeAllModals()"><span class="ms">close</span></button>
+    </div>
+    <div class="dialog-body">
+      <div>
+        <div class="dialog-section">Dashboard Widgets</div>
+        <div id="pref-widgets" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+      <div>
+        <div class="dialog-section">Individual Log Streams</div>
+        <div id="pref-streams" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="m3-btn m3-btn-outlined" onclick="resetPrefs()">Reset Defaults</button>
+      <button class="m3-btn m3-btn-filled" onclick="closeAllModals()">Done</button>
+    </div>
+  </div>
+
   <script>
+    const WIDGET_META = [
+      { id: "sensors_bridge", label: "Sensors & Bridge Controls" },
+      { id: "infra_probes", label: "Live Infrastructure Probes" },
+      { id: "system_stats", label: "Ubuntu VM & Windows Host Stats" },
+      { id: "live_logs", label: "Individual Live Log Streams" },
+    ];
+    const STREAM_META = [
+      { id: "sensor01", label: "sensor01" },
+      { id: "sensor02b", label: "sensor02b" },
+      { id: "bridge", label: "bridge" },
+      { id: "mosquitto", label: "mosquitto" },
+      { id: "nginx_onem2m", label: "nginx_onem2m" },
+      { id: "ubuntu_auth", label: "ubuntu_auth" },
+      { id: "docker_monitoring", label: "docker_monitoring" },
+    ];
+
+    const DEFAULT_PREFS = {
+      widgets: { sensors_bridge: true, infra_probes: true, system_stats: true, live_logs: true },
+      streams: { sensor01: true, sensor02b: true, bridge: true, mosquitto: true, nginx_onem2m: true, ubuntu_auth: true, docker_monitoring: true },
+      activeStream: "sensor01",
+    };
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem("gh_panel_prefs_v2");
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_PREFS));
+        const p = JSON.parse(raw);
+        return {
+          widgets: Object.assign({}, DEFAULT_PREFS.widgets, p.widgets || {}),
+          streams: Object.assign({}, DEFAULT_PREFS.streams, p.streams || {}),
+          activeStream: p.activeStream || "sensor01",
+        };
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_PREFS));
+      }
+    }
+
+    let PREFS = loadPrefs();
+    let LAST_STREAMS = {};
+
+    function savePrefs() {
+      try { localStorage.setItem("gh_panel_prefs_v2", JSON.stringify(PREFS)); } catch {}
+    }
+
+    function applyPrefs() {
+      for (const w of WIDGET_META) {
+        const el = document.getElementById("widget-" + w.id);
+        if (el) el.classList.toggle("hidden", !PREFS.widgets[w.id]);
+      }
+      const enabledStreams = STREAM_META.filter(s => PREFS.streams[s.id]);
+      if (enabledStreams.length && !PREFS.streams[PREFS.activeStream]) {
+        PREFS.activeStream = enabledStreams[0].id;
+      }
+      const tabsEl = document.getElementById("log-tabs");
+      tabsEl.innerHTML = enabledStreams.map(s => `
+        <button class="log-tab ${PREFS.activeStream === s.id ? "active" : ""}" onclick="selectStream('${s.id}')">${esc(s.label)}</button>
+      `).join("");
+      renderActiveLog();
+    }
+
+    function selectStream(id) {
+      PREFS.activeStream = id;
+      savePrefs();
+      applyPrefs();
+    }
+
+    function renderActiveLog() {
+      const box = document.getElementById("log-box");
+      const lines = LAST_STREAMS[PREFS.activeStream] || [];
+      box.textContent = lines.length ? lines.join("\n") : `No lines in ${PREFS.activeStream} yet.`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function openCustomize() {
+      document.getElementById("pref-widgets").innerHTML = WIDGET_META.map(w => `
+        <div class="switch-row">
+          <span>${esc(w.label)}</span>
+          <label class="m3-switch">
+            <input type="checkbox" ${PREFS.widgets[w.id] ? "checked" : ""} onchange="togglePref('widgets','${w.id}',this.checked)" />
+            <span class="m3-slider"></span>
+          </label>
+        </div>
+      `).join("");
+      document.getElementById("pref-streams").innerHTML = STREAM_META.map(s => `
+        <div class="switch-row">
+          <span class="mono">${esc(s.label)}</span>
+          <label class="m3-switch">
+            <input type="checkbox" ${PREFS.streams[s.id] ? "checked" : ""} onchange="togglePref('streams','${s.id}',this.checked)" />
+            <span class="m3-slider"></span>
+          </label>
+        </div>
+      `).join("");
+      document.getElementById("scrim").classList.add("open");
+      document.getElementById("customize-dialog").classList.add("open");
+    }
+
+    function togglePref(group, key, val) {
+      PREFS[group][key] = val;
+      savePrefs();
+      applyPrefs();
+    }
+
+    function resetPrefs() {
+      PREFS = JSON.parse(JSON.stringify(DEFAULT_PREFS));
+      savePrefs();
+      applyPrefs();
+      openCustomize();
+    }
+
+    function closeAllModals() {
+      document.getElementById("scrim").classList.remove("open");
+      document.getElementById("side-sheet").classList.remove("open");
+      document.getElementById("customize-dialog").classList.remove("open");
+    }
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeAllModals(); });
+
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
-    /* Self-contained GFM Markdown -> HTML renderer (zero CDN dependencies) */
+    /* Self-contained GFM Markdown -> HTML renderer */
     function renderInline(text) {
       let s = esc(text);
       const codeSpans = [];
@@ -555,71 +821,34 @@
       const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
       const out = [];
       let i = 0;
-
       const isTableSep = line => /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line);
       const splitCells = line => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
 
       while (i < lines.length) {
         const line = lines[i];
-
         if (!line.trim()) { i++; continue; }
-
-        // Fenced code block
         if (/^\s*```/.test(line)) {
-          const codeLines = [];
-          i++;
-          while (i < lines.length && !/^\s*```/.test(lines[i])) {
-            codeLines.push(esc(lines[i]));
-            i++;
-          }
-          i++; // skip closing fence
-          out.push(`<pre><code>${codeLines.join("\n")}</code></pre>`);
-          continue;
+          const codeLines = []; i++;
+          while (i < lines.length && !/^\s*```/.test(lines[i])) { codeLines.push(esc(lines[i])); i++; }
+          i++; out.push(`<pre><code>${codeLines.join("\n")}</code></pre>`); continue;
         }
-
-        // Horizontal rule
-        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-          out.push("<hr />");
-          i++;
-          continue;
-        }
-
-        // Headings # - ####
+        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push("<hr />"); i++; continue; }
         const hm = line.match(/^(#{1,4})\s+(.*)$/);
-        if (hm) {
-          const lvl = hm[1].length;
-          out.push(`<h${lvl}>${renderInline(hm[2].trim())}</h${lvl}>`);
-          i++;
-          continue;
-        }
-
-        // GFM Pipe Table
+        if (hm) { out.push(`<h${hm[1].length}>${renderInline(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
         if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
-          const headers = splitCells(line);
-          i += 2;
+          const headers = splitCells(line); i += 2;
           const rows = [];
-          while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
-            rows.push(splitCells(lines[i]));
-            i++;
-          }
+          while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(splitCells(lines[i])); i++; }
           const thead = `<thead><tr>${headers.map(h => `<th>${renderInline(h)}</th>`).join("")}</tr></thead>`;
           const tbody = `<tbody>${rows.map(r => `<tr>${headers.map((_, idx) => `<td>${renderInline(r[idx] || "")}</td>`).join("")}</tr>`).join("")}</tbody>`;
           out.push(`<div class="md-table-wrap"><table>${thead}${tbody}</table></div>`);
           continue;
         }
-
-        // Blockquote
         if (/^\s*>\s?/.test(line)) {
           const bq = [];
-          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
-            bq.push(renderInline(lines[i].replace(/^\s*>\s?/, "")));
-            i++;
-          }
-          out.push(`<blockquote>${bq.join("<br />")}</blockquote>`);
-          continue;
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) { bq.push(renderInline(lines[i].replace(/^\s*>\s?/, ""))); i++; }
+          out.push(`<blockquote>${bq.join("<br />")}</blockquote>`); continue;
         }
-
-        // Unordered / Task list
         if (/^\s*[-*+]\s+/.test(line)) {
           const items = [];
           while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
@@ -628,85 +857,53 @@
             if (tm) {
               const checked = tm[1].toLowerCase() === "x";
               items.push(`<li class="task-item"><span class="task-box ${checked ? "checked" : ""}">${checked ? "&#10003;" : ""}</span><span>${renderInline(tm[2])}</span></li>`);
-            } else {
-              items.push(`<li>${renderInline(raw)}</li>`);
-            }
+            } else { items.push(`<li>${renderInline(raw)}</li>`); }
             i++;
           }
-          out.push(`<ul>${items.join("")}</ul>`);
-          continue;
+          out.push(`<ul>${items.join("")}</ul>`); continue;
         }
-
-        // Ordered list
         if (/^\s*\d+\.\s+/.test(line)) {
           const items = [];
-          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-            items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
-            i++;
-          }
-          out.push(`<ol>${items.join("")}</ol>`);
-          continue;
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
+          out.push(`<ol>${items.join("")}</ol>`); continue;
         }
-
-        // Paragraph
         const para = [];
-        while (
-          i < lines.length &&
-          lines[i].trim() &&
-          !/^\s*(```|#{1,4}\s|>\s?|[-*+]\s|\d+\.\s|-{3,}\s*$)/.test(lines[i]) &&
-          !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))
-        ) {
-          para.push(renderInline(lines[i].trim()));
-          i++;
+        while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|>\s?|[-*+]\s|\d+\.\s|-{3,}\s*$)/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))) {
+          para.push(renderInline(lines[i].trim())); i++;
         }
         out.push(`<p>${para.join(" ")}</p>`);
       }
       return out.join("\n");
     }
 
-    async function control(target, action) {
-      await fetch("/api/control", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target, action })
-      });
-      await poll();
-    }
-
-    async function setMode(mode) {
-      await fetch("/api/mode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode })
-      });
-      await poll();
-    }
-
-    async function clearLogs() {
-      await fetch("/api/logs/clear", { method: "POST" });
-      await poll();
-    }
-
     async function openDoc(name) {
       document.getElementById("sheet-title").textContent = name;
       document.getElementById("sheet-body").innerHTML = "<p>Loading...</p>";
-      document.getElementById("sheet-scrim").classList.add("open");
+      document.getElementById("scrim").classList.add("open");
       document.getElementById("side-sheet").classList.add("open");
       try {
         const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
         const data = await res.json();
-        document.getElementById("sheet-body").innerHTML = renderMarkdown(data.content || data.error || "Empty");
-      } catch (e) {
+        document.getElementById("sheet-body").innerHTML = renderMarkdown(data.content || data.error || "Not yet generated.");
+      } catch {
         document.getElementById("sheet-body").innerHTML = "<p>Failed to load document.</p>";
       }
     }
 
-    function closeDoc() {
-      document.getElementById("sheet-scrim").classList.remove("open");
-      document.getElementById("side-sheet").classList.remove("open");
+    async function control(target, action) {
+      await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target, action }) });
+      await poll();
     }
 
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDoc(); });
+    async function setMode(mode) {
+      await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
+      await poll();
+    }
+
+    async function clearLogs() {
+      await fetch("/api/logs/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream: PREFS.activeStream }) });
+      await poll();
+    }
 
     function renderProcess(name, info, isEsp32) {
       const running = Boolean(info && info.running);
@@ -717,21 +914,14 @@
       const btnStop = document.getElementById("btn-stop-" + name);
 
       if (name === "sensor01" && isEsp32) {
-        dot.className = "dot warn";
-        badge.className = "badge warn";
-        badge.textContent = "HARDWARE";
-        pid.textContent = "-";
-        btnStart.disabled = true;
-        btnStop.disabled = true;
-        return;
+        dot.className = "dot warn"; badge.className = "badge warn"; badge.textContent = "HARDWARE";
+        pid.textContent = "-"; btnStart.disabled = true; btnStop.disabled = true; return;
       }
-
       dot.className = "dot " + (running ? "up" : "down");
       badge.className = "badge " + (running ? "ok" : "err");
       badge.textContent = running ? "ACTIVE" : "STOPPED";
       pid.textContent = running ? String(info.pid) : "-";
-      btnStart.disabled = running;
-      btnStop.disabled = !running;
+      btnStart.disabled = running; btnStop.disabled = !running;
     }
 
     async function poll() {
@@ -751,13 +941,8 @@
         for (const s of ["sensor01", "sensor02b"]) {
           const el = document.getElementById("val-" + s);
           const t = d.telemetry && d.telemetry[s];
-          if (t) {
-            el.textContent = `${Number(t.temperature).toFixed(1)} C / ${Number(t.hum).toFixed(1)} %`;
-            el.className = "stat";
-          } else {
-            el.textContent = "--.- C / --.- %";
-            el.className = "stat muted";
-          }
+          if (t) { el.textContent = `${Number(t.temperature).toFixed(1)} C / ${Number(t.hum).toFixed(1)} %`; el.className = "stat"; }
+          else { el.textContent = "--.- C / --.- %"; el.className = "stat muted"; }
         }
 
         const br = d.bridge || { forwarded: 0, rejected: 0 };
@@ -765,48 +950,56 @@
         brEl.textContent = `${br.forwarded} fwd / ${br.rejected} rej`;
         brEl.className = br.forwarded > 0 ? "stat" : "stat muted";
 
-        const infraEl = document.getElementById("infra-list");
-        infraEl.innerHTML = (d.probes || []).map(p => {
-          let dotCls = p.up ? "up" : "down";
-          let badgeCls = p.up ? "ok" : "err";
-          let statusText = p.up ? `UP ${p.latency_ms}ms` : "DOWN";
-          if (p.expect_closed) {
-            dotCls = p.up ? "down" : "up";
-            badgeCls = p.up ? "err" : "ok";
-            statusText = p.up ? "OPEN (!)" : "CLOSED";
-          }
+        document.getElementById("infra-list").innerHTML = (d.probes || []).map(p => {
+          let dotCls = p.up ? "up" : "down", badgeCls = p.up ? "ok" : "err", statusText = p.up ? `UP ${p.latency_ms}ms` : "DOWN";
+          if (p.expect_closed) { dotCls = p.up ? "down" : "up"; badgeCls = p.up ? "err" : "ok"; statusText = p.up ? "OPEN (!)" : "CLOSED"; }
           const actionLink = p.url ? `<a class="m3-btn m3-btn-tonal" style="height:28px;padding:0 12px;font-size:12px" href="${esc(p.url)}" target="_blank" rel="noopener">Open</a>` : "";
-          return `
-            <div class="item-row">
-              <div class="item-main">
-                <div class="item-title">
-                  <span class="dot ${dotCls}"></span>
-                  <span>${esc(p.label)}</span>
-                </div>
-                <div class="item-sub mono">${esc(p.host)}:${esc(p.port)}</div>
-              </div>
-              <div class="item-right">
-                ${actionLink}
-                <span class="badge ${badgeCls}">${statusText}</span>
-              </div>
-            </div>
-          `;
+          return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="dot ${dotCls}"></span><span>${esc(p.label)}</span></div><div class="item-sub mono">${esc(p.host)}:${esc(p.port)}</div></div><div class="item-right">${actionLink}<span class="badge ${badgeCls}">${statusText}</span></div></div>`;
+        }).join("");
+
+        // VM & Host Stats
+        const vm = d.vm_stats || {};
+        const vmBadge = document.getElementById("vm-online-badge");
+        vmBadge.textContent = vm.online ? "ONLINE" : "OFFLINE";
+        vmBadge.className = "badge " + (vm.online ? "ok" : "err");
+        document.getElementById("vm-uptime").textContent = vm.online ? `VM uptime: ${vm.uptime}` : "VM offline";
+        document.getElementById("vm-cpu").textContent = vm.online ? `${vm.cpu_pct}% (${vm.load_avg.split(" ")[0]})` : "--";
+        document.getElementById("vm-ram").textContent = vm.online ? `${vm.ram_used_mb} / ${vm.ram_total_mb} MB` : "-- / 3072 MB";
+        document.getElementById("vm-disk").textContent = vm.online ? `${vm.disk_pct}%` : "--%";
+        const vmRamPct = vm.online && vm.ram_total_mb ? Math.min(100, Math.round(vm.ram_used_mb * 100 / vm.ram_total_mb)) : 0;
+        document.getElementById("vm-ram-bar").style.width = vmRamPct + "%";
+        document.getElementById("vm-services").innerHTML = Object.entries(vm.services || {}).map(([k, v]) =>
+          `<span class="badge ${v === "active" ? "ok" : "err"}">${esc(k)}: ${esc(v)}</span>`
+        ).join("");
+
+        const host = d.host_stats || {};
+        document.getElementById("host-ram").textContent = `${host.ram_used_gb || 0} / ${host.ram_total_gb || 0} GB`;
+        document.getElementById("host-ram-pct").textContent = `${host.ram_pct || 0}%`;
+        document.getElementById("host-ram-bar").style.width = `${host.ram_pct || 0}%`;
+        const hm = document.getElementById("host-mosq-badge");
+        hm.textContent = `Mosquitto: ${host.mosquitto_service || "unknown"}`;
+        hm.className = "badge " + (host.mosquitto_service === "running" ? "ok" : "warn");
+
+        const dk = vm.docker || [];
+        document.getElementById("vm-docker-cnt").textContent = `${dk.length} running`;
+        document.getElementById("vm-docker-list").innerHTML = dk.map(x => {
+          const [name] = x.split("|");
+          return `<span class="badge sec">${esc(name)}</span>`;
         }).join("");
 
         document.getElementById("git-sha").textContent = `git: ${d.git?.head || "unknown"}`;
         document.getElementById("sync-ts").textContent = d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : "--:--:--";
 
-        const logBox = document.getElementById("log-box");
-        const lines = d.logs || [];
-        logBox.textContent = lines.length ? lines.join("\n") : "No output yet.";
-        logBox.scrollTop = logBox.scrollHeight;
-      } catch (e) {
+        LAST_STREAMS = d.log_streams || {};
+        renderActiveLog();
+      } catch {
         document.getElementById("sync-ts").textContent = "offline";
       }
     }
 
+    applyPrefs();
     poll();
-    setInterval(poll, 2500);
+    setInterval(poll, 1000);
   </script>
 </body>
 </html>

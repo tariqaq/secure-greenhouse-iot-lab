@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Smart Greenhouse Control Panel — local stdlib HTTP server."""
+"""Smart Greenhouse Control Panel — non-blocking stdlib HTTP server."""
 
 from collections import deque
+import base64
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -21,12 +23,16 @@ BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
 INDEX_FILE = BASE_DIR / "index.html"
 PKI_DIR = REPO_ROOT / ".local" / "pki"
+SSH_KEY = REPO_ROOT / ".local" / "lab-admin"
 
 VENV_PYTHON = REPO_ROOT / ".local" / "Scripts" / "python.exe"
 PYTHON_BIN = str(VENV_PYTHON if VENV_PYTHON.exists() else Path(sys.executable))
 
 ALLOWED_DOCS = {
     "README.md": REPO_ROOT / "README.md",
+    "docs/PROPOSAL_SMART_GREENHOUSE.md": REPO_ROOT / "docs" / "PROPOSAL_SMART_GREENHOUSE.md",
+    "docs/LAB_AUDIT_REPORT.md": REPO_ROOT / "docs" / "LAB_AUDIT_REPORT.md",
+    "docs/REPRODUCIBLE_SETUP.md": REPO_ROOT / "docs" / "REPRODUCIBLE_SETUP.md",
     "docs/LAB7_ANSWERS.md": REPO_ROOT / "docs" / "LAB7_ANSWERS.md",
     "docs/INCIDENT_PLAYBOOK.md": REPO_ROOT / "docs" / "INCIDENT_PLAYBOOK.md",
     "docs/LAB2_RTM.md": REPO_ROOT / "docs" / "LAB2_RTM.md",
@@ -43,27 +49,97 @@ PROBES = [
     {"id": "nodered_1880", "label": "Node-RED", "host": "127.0.0.1", "port": 1880},
 ]
 
+MOSQUITTO_LOG_CANDIDATES = [
+    Path(r"C:\ProgramData\mosquitto\log\mosquitto.log"),
+    Path(r"C:\Program Files\mosquitto\mosquitto.log"),
+    Path(r"C:\mosquitto\log\mosquitto.log"),
+    REPO_ROOT / ".local" / "evidence" / "lab3-broker" / "mosquitto-tail.log",
+]
+
+VM_COLLECT_PY = """
+import json, shutil, subprocess
+up = open('/proc/uptime').read().split()[0]
+la = open('/proc/loadavg').read().split()[:3]
+mi = {}
+for l in open('/proc/meminfo'):
+    if ':' in l:
+        mi[l.split(':')[0]] = int(l.split()[1])
+tot = round(mi.get('MemTotal', 0) / 1024)
+avail = round(mi.get('MemAvailable', 0) / 1024)
+used = max(0, tot - avail)
+du = shutil.disk_usage('/')
+disk_pct = round(du.used * 100 / du.total, 1)
+def cmd(a):
+    try:
+        return subprocess.check_output(a, stderr=subprocess.DEVNULL, text=True, timeout=2).strip()
+    except Exception:
+        return ''
+svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban')}
+dk = [l for l in cmd(['docker', 'ps', '--format', '{{.Names}}|{{.Status}}']).splitlines() if l]
+def tail(p, n=20):
+    try:
+        with open(p, 'r', errors='replace') as f:
+            return [x.rstrip() for x in f.readlines()[-n:]]
+    except Exception:
+        return []
+ng = tail('/var/log/nginx/access.log', 15) + tail('/var/log/nginx/error.log', 8)
+au = tail('/var/log/auth.log', 20) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '15', '--no-pager']).splitlines() if l]
+dm = [l for l in cmd(['docker', 'logs', '--tail', '15', 'monitoring-nodered-1']).splitlines() if l] or dk
+print(json.dumps({
+    'uptime_s': int(float(up)), 'load_avg': la, 'ram_used_mb': used, 'ram_total_mb': tot,
+    'disk_pct': disk_pct, 'services': svcs, 'docker': dk,
+    'logs': {'nginx_onem2m': ng[-20:], 'ubuntu_auth': au[-20:], 'docker_monitoring': dm[-20:]}
+}))
+""".strip()
+
 
 def utc_now_hms() -> str:
     return datetime.now(timezone.utc).strftime("%H:%M:%S")
 
 
+class MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", ctypes.c_ulong),
+        ("dwMemoryLoad", ctypes.c_ulong),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
 class ProcessManager:
     def __init__(self):
         self.lock = threading.Lock()
-        self.mode = "virtual"  # "virtual" | "esp32"
+        self.mode = "virtual"
         self.procs = {"sensor01": None, "sensor02b": None, "bridge": None}
         self.telemetry = {"sensor01": None, "sensor02b": None}
         self.bridge_stats = {"forwarded": 0, "rejected": 0, "last_device": None, "last_ts": None}
         self.logs = deque(maxlen=30)
+        self.stream_logs = {
+            "sensor01": deque(maxlen=30),
+            "sensor02b": deque(maxlen=30),
+            "bridge": deque(maxlen=30),
+        }
         self._log("system", "Control panel initialized")
 
     def _log(self, source: str, message: str):
-        self.logs.append(f"{utc_now_hms()} [{source}] {message}")
+        entry = f"{utc_now_hms()} [{source}] {message}"
+        self.logs.append(entry)
+        if source in self.stream_logs:
+            self.stream_logs[source].append(entry)
 
-    def clear_logs(self):
+    def clear_logs(self, stream: str = "all"):
         with self.lock:
-            self.logs.clear()
+            if stream == "all":
+                self.logs.clear()
+                for q in self.stream_logs.values():
+                    q.clear()
+            elif stream in self.stream_logs:
+                self.stream_logs[stream].clear()
 
     def _build_cmd_and_env(self, target: str):
         env = os.environ.copy()
@@ -225,69 +301,218 @@ class ProcessManager:
                 "telemetry": dict(self.telemetry),
                 "bridge": dict(self.bridge_stats),
                 "logs": list(self.logs),
+                "proc_streams": {k: list(v) for k, v in self.stream_logs.items()},
+            }
+
+
+class TelemetryCache:
+    """Non-blocking background collector so GET /api/state stays <20ms."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.data = {
+            "probes": [dict(p, up=False, latency_ms=None) for p in PROBES],
+            "git": {"head": "unknown", "branch": "main"},
+            "vm_stats": {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []},
+            "host_stats": {"ram_pct": 0, "ram_used_gb": 0, "ram_total_gb": 0, "mosquitto_service": "unknown"},
+            "ext_logs": {
+                "mosquitto": [],
+                "nginx_onem2m": [],
+                "ubuntu_auth": [],
+                "docker_monitoring": [],
+            },
+            "collected_at": None,
+        }
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def _probe_tcp(self, item: dict, timeout: float = 0.35) -> dict:
+        start = time.perf_counter()
+        ok = False
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        try:
+            sock.connect((item["host"], item["port"]))
+            ok = True
+        except OSError:
+            ok = False
+        finally:
+            sock.close()
+        return {
+            "id": item["id"],
+            "label": item["label"],
+            "host": item["host"],
+            "port": item["port"],
+            "up": ok,
+            "expect_closed": bool(item.get("expect_closed", False)),
+            "url": item.get("url"),
+            "latency_ms": round((time.perf_counter() - start) * 1000, 1) if ok else None,
+        }
+
+    def _probe_git(self) -> dict:
+        try:
+            head = subprocess.run(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=1.5, check=False,
+            ).stdout.strip() or "unknown"
+            branch = subprocess.run(
+                ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=1.5, check=False,
+            ).stdout.strip() or "main"
+            return {"head": head, "branch": branch}
+        except Exception:
+            return {"head": "unknown", "branch": "main"}
+
+    def _collect_host_stats(self) -> dict:
+        ram_pct, used_gb, total_gb = 0, 0.0, 0.0
+        try:
+            mem = MEMORYSTATUSEX()
+            mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+                ram_pct = int(mem.dwMemoryLoad)
+                total_gb = round(mem.ullTotalPhys / (1024 ** 3), 1)
+                used_gb = round((mem.ullTotalPhys - mem.ullAvailPhys) / (1024 ** 3), 1)
+        except Exception:
+            pass
+
+        mosq_svc = "unknown"
+        try:
+            res = subprocess.run(
+                ["sc", "query", "mosquitto"],
+                capture_output=True, text=True, timeout=1.5, check=False,
+            )
+            if "RUNNING" in res.stdout:
+                mosq_svc = "running"
+            elif "STOPPED" in res.stdout:
+                mosq_svc = "stopped"
+        except Exception:
+            pass
+
+        return {
+            "ram_pct": ram_pct,
+            "ram_used_gb": used_gb,
+            "ram_total_gb": total_gb,
+            "mosquitto_service": mosq_svc,
+        }
+
+    def _collect_mosquitto_log(self) -> list:
+        for path in MOSQUITTO_LOG_CANDIDATES:
+            if path.exists():
+                try:
+                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    return lines[-25:]
+                except OSError:
+                    continue
+        return []
+
+    def _collect_vm(self) -> tuple:
+        if not SSH_KEY.exists():
+            return {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []}, {}
+        try:
+            b64 = base64.b64encode(VM_COLLECT_PY.encode("utf-8")).decode("ascii")
+            res = subprocess.run(
+                [
+                    "ssh", "-i", str(SSH_KEY),
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=NUL",
+                    "-o", "BatchMode=yes",
+                    "-o", "ConnectTimeout=2",
+                    "labadmin@192.168.56.10",
+                    f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\"",
+                ],
+                capture_output=True, text=True, timeout=4.5, check=False,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                payload = json.loads(res.stdout.strip().splitlines()[-1])
+                up_s = int(payload.get("uptime_s", 0))
+                hrs, rem = divmod(up_s, 3600)
+                mins = rem // 60
+                load_vals = payload.get("load_avg") or ["0", "0", "0"]
+                cpu_est = min(100.0, round(float(load_vals[0]) * 25.0, 1))
+                vm_stats = {
+                    "online": True,
+                    "cpu_pct": cpu_est,
+                    "ram_used_mb": payload.get("ram_used_mb", 0),
+                    "ram_total_mb": payload.get("ram_total_mb", 3072),
+                    "load_avg": " ".join(load_vals),
+                    "disk_pct": payload.get("disk_pct", 0),
+                    "uptime": f"{hrs}h {mins}m",
+                    "services": payload.get("services", {}),
+                    "docker": payload.get("docker", []),
+                }
+                return vm_stats, payload.get("logs", {})
+        except Exception:
+            pass
+        return {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []}, {}
+
+    def _loop(self):
+        tick = 0
+        while not self._stop.is_set():
+            with ThreadPoolExecutor(max_workers=len(PROBES) + 2) as pool:
+                probe_futs = [pool.submit(self._probe_tcp, p, 0.35) for p in PROBES]
+                git_fut = pool.submit(self._probe_git)
+                host_fut = pool.submit(self._collect_host_stats)
+                probes = [f.result() for f in probe_futs]
+                git_info = git_fut.result()
+                host_stats = host_fut.result()
+
+            mosq_log = self._collect_mosquitto_log()
+            vm_stats = None
+            vm_logs = None
+            if tick % 2 == 0:
+                vm_stats, vm_logs = self._collect_vm()
+
+            with self.lock:
+                self.data["probes"] = probes
+                self.data["git"] = git_info
+                self.data["host_stats"] = host_stats
+                self.data["ext_logs"]["mosquitto"] = mosq_log
+                if vm_stats is not None:
+                    self.data["vm_stats"] = vm_stats
+                if vm_logs:
+                    for key in ("nginx_onem2m", "ubuntu_auth", "docker_monitoring"):
+                        if key in vm_logs:
+                            self.data["ext_logs"][key] = vm_logs[key]
+                self.data["collected_at"] = datetime.now(timezone.utc).isoformat()
+
+            tick += 1
+            self._stop.wait(1.5)
+
+    def get(self) -> dict:
+        with self.lock:
+            return {
+                "probes": list(self.data["probes"]),
+                "git": dict(self.data["git"]),
+                "vm_stats": dict(self.data["vm_stats"]),
+                "host_stats": dict(self.data["host_stats"]),
+                "ext_logs": {k: list(v) for k, v in self.data["ext_logs"].items()},
+                "collected_at": self.data["collected_at"],
             }
 
 
 MANAGER = ProcessManager()
-
-
-def probe_tcp(item: dict, timeout: float = 0.4) -> dict:
-    start = time.perf_counter()
-    ok = False
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(timeout)
-    try:
-        sock.connect((item["host"], item["port"]))
-        ok = True
-    except OSError:
-        ok = False
-    finally:
-        sock.close()
-    latency_ms = round((time.perf_counter() - start) * 1000, 1) if ok else None
-    return {
-        "id": item["id"],
-        "label": item["label"],
-        "host": item["host"],
-        "port": item["port"],
-        "up": ok,
-        "expect_closed": bool(item.get("expect_closed", False)),
-        "url": item.get("url"),
-        "latency_ms": latency_ms,
-    }
-
-
-def probe_git() -> dict:
-    try:
-        head = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-            check=False,
-        ).stdout.strip() or "unknown"
-        branch = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-            check=False,
-        ).stdout.strip() or "main"
-        return {"head": head, "branch": branch}
-    except Exception:
-        return {"head": "unknown", "branch": "main"}
+CACHE = TelemetryCache()
 
 
 def build_state() -> dict:
     snap = MANAGER.snapshot()
-    with ThreadPoolExecutor(max_workers=len(PROBES) + 1) as pool:
-        git_fut = pool.submit(probe_git)
-        probe_futs = [pool.submit(probe_tcp, p, 0.4) for p in PROBES]
-        probes = [f.result() for f in probe_futs]
-        git_info = git_fut.result()
-    snap["probes"] = probes
-    snap["git"] = git_info
+    cached = CACHE.get()
+    proc_streams = snap.pop("proc_streams")
+    log_streams = {
+        "sensor01": proc_streams.get("sensor01", []),
+        "sensor02b": proc_streams.get("sensor02b", []),
+        "bridge": proc_streams.get("bridge", []),
+        "mosquitto": cached["ext_logs"].get("mosquitto", []),
+        "nginx_onem2m": cached["ext_logs"].get("nginx_onem2m", []),
+        "ubuntu_auth": cached["ext_logs"].get("ubuntu_auth", []),
+        "docker_monitoring": cached["ext_logs"].get("docker_monitoring", []),
+    }
+    snap["probes"] = cached["probes"]
+    snap["git"] = cached["git"]
+    snap["vm_stats"] = cached["vm_stats"]
+    snap["host_stats"] = cached["host_stats"]
+    snap["log_streams"] = log_streams
     snap["timestamp"] = datetime.now(timezone.utc).isoformat()
     return snap
 
@@ -311,8 +536,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0") or "0")
         if length <= 0 or length > 65536:
             return {}
-        raw = self.rfile.read(length)
-        return json.loads(raw.decode("utf-8"))
+        return json.loads(self.rfile.read(length).decode("utf-8"))
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -353,7 +577,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             res = MANAGER.set_mode(body.get("mode", ""))
             self._send_json(200 if res.get("ok") else 400, res)
         elif parsed.path == "/api/logs/clear":
-            MANAGER.clear_logs()
+            MANAGER.clear_logs(body.get("stream", "all"))
             self._send_json(200, {"ok": True})
         else:
             self._send_json(404, {"error": "Not found"})
