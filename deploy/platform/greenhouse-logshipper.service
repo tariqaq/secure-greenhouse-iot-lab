@@ -1,0 +1,21 @@
+[Unit]
+Description=Greenhouse Host Security Log Shipper
+After=network-online.target ssh.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=logshipper
+Group=logshipper
+SupplementaryGroups=adm systemd-journal
+ExecStart=/opt/greenhouse-logshipper/venv/bin/python /opt/greenhouse-logshipper/logshipper.py --log /var/log/auth.log --host 192.168.56.1 --port 8883 --topic-host greenhouse --layer host --ca /etc/greenhouse/pki/ca.crt --cert /etc/greenhouse/pki/logshipper.crt --key /etc/greenhouse/pki/logshipper.key
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

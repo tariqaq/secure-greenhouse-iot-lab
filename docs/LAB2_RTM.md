@@ -20,26 +20,26 @@ Observed baseline: Windows Mosquitto 2.1.4 on the host-only network accepted ano
 | Dashboards and security logs | Operational visibility and detection | Tampering, excessive access, outage |
 | Update verification key and version state | Authenticity and rollback resistance | Key substitution or state rollback |
 
-## Mandatory control traceability
+## Mandatory control traceability (Updated 16 December 2026)
 
-All security controls below are **pending deployment and integration verification**. Existing local code or offline tests are preparatory evidence only. Group SR numbers follow the documented project mapping and should be reviewed for the revised use case.
+Group SR numbers follow the documented project mapping (`SR-01`–`SR-13`). Evidence paths under `.local/evidence/` are retained locally (excluded from public Git per publication rules).
 
-| Mandatory | Group SR | Planned verification and acceptance evidence | Status |
+| Mandatory | Group SR | Verification & Observed Evidence (16 Dec 2026) | Status |
 | --- | --- | --- | --- |
-| M1 unique X.509 identities | SR-01 | Public certificate inventory, unique subjects/keys and certificate authentication checks | Pending |
-| M2 MQTT mTLS, plaintext closed | SR-02 | Valid certificate connects on 8883; missing/untrusted certificate and plaintext 1883 rejected; capture and logs | Pending; insecure baseline 1883 observed |
-| M3 topic ACLs | SR-03 | Each node publishes own topic; cross-device publish denied with broker evidence | Pending |
-| M4 signed updates and rollback protection | SR-09 | New signed version accepted; tampering, replay and rollback rejected after restart; document state protection limits | Pending integration; offline test exists |
-| M5 gateway hardening and segmentation | SR-08 | Before/after port/service and hardening measurements; firewall boundary tests | Pending |
-| M6 named roles for people and services | SR-04 | Demonstrate permitted and denied operations using distinct identities | Pending |
-| M7 ACPs and default deny | SR-05 | ACP inventory for every AE/container; authorised access succeeds and unauthorised access returns 4103 | Pending |
-| M8 CSE TLS and certificate-origin binding | SR-02, SR-05 | HTTPS client certificate succeeds, spoofed origin and missing certificate fail; backend externally inaccessible | Pending |
-| M9 STRIDE and risk model | SR-11 | Greenhouse DFD and boundaries, at least 12 rated threats, attack tree and validation comparisons | Pending |
-| M10 monitoring | SR-10 | Events from at least two layers, at least three alert rules including statistical rule, measured detection times | Pending |
-| M11 incident response and revocation | SR-12 | Playbook, recorded certificate/authorisation revocation, replacement and recovery timeline | Pending |
-| M12 minimisation and retention when personal data processed | SR-06 | Identify any personal data, justify minimisation and retention, verify configured deletion where applicable | Pending applicability and implementation review |
-
-Additional project requirements: SR-07 secrets handling and SR-13 dual-sensor disagreement remain pending. Confirm SR-13 applicability and threshold for the revised physical greenhouse node. Retain evidence identifiers and actual results in this matrix as work proceeds; do not convert planned tests into passes.
+| M1 unique X.509 identities | SR-01 | Fresh EC P-256 CA + unique SKI/AKI leaf certs (`broker`, `platform`, `sensor01`, `sensor02`, `sensor02b`, `bridge`, `dashboard`, `logshipper`, `admin`) in `.local/pki/inventory.json`. | **Verified** |
+| M2 MQTT mTLS, plaintext closed | SR-02 | `scripts/verify-mqtt.py` **7/7 PASS** (`plaintext_1883_closed`, `tls_8883_reachable`, `no_certificate_rejected`, `wrong_ca_rejected`); TLS-PSK 8884 compared & closed (`.local/evidence/lab3-broker/`). | **Verified** |
+| M3 topic ACLs & payload validation | SR-03 | `verify-mqtt.json` (`own_topic_delivered`, `cross_topic_absent`, broker `Denied PUBLISH` log); 5/5 `test_bridge.py` + live secure E2E (`.local/evidence/lab5-platform/secure-e2e.json`). | **Verified** |
+| M4 signed updates & rollback protection | SR-09 | Live `src/updater.py` ECDSA SHA-256 across restarts: accept v2, reject tampered v3, reject replay v2, reject rollback v1, accept v3 (**5/5 PASS**, `.local/evidence/lab3-broker/updater-live.json`). | **Verified** |
+| M5 gateway hardening & segmentation | SR-08 | Pre/post `nmap` + `lynis` (**59 → 61**), SSH hardened, `fail2ban` sshd jail live-verified on A7, UFW `22`/`8443` from `192.168.56.1` only, `7579` denied externally, MySQL `3306` loopback (`.local/evidence/lab4-post-hardening/`). | **Verified** |
+| M6 named roles for people & services | SR-04 | VM RBAC (`secadmin`, `operator`, `auditor` verified in `controls-post.txt`); Grafana 11.4.0 RBAC (`secadmin` Admin, `operator` Viewer read `200`/edit `403`, `auditor` Viewer); Node-RED `adminAuth` (`401` unauth). | **Verified** |
+| M7 ACPs & default deny | SR-05 | Explicit `/admin-acp` & `/telemetry-acp` provisioned (`provision.json`); `verify-platform.json` **7/7 PASS** (`dashboard` create `403/4103`, `bridge` delete `403/4103`, permitted ops `200/2000` & `201/2001`). | **Verified** |
+| M8 CSE TLS & cert-origin binding | SR-02, SR-05 | nginx `8443` mTLS enforces CN-to-`X-M2M-Origin` binding (`origin spoof denied` `403`, `no client certificate` `400`, `external backend inaccessible` TimeoutError; `/var/log/nginx/onem2m.json`). | **Verified** |
+| M9 STRIDE & risk model | SR-11 | Greenhouse DFD, 14 rated threats (`G01`–`G14`), G01 attack tree, and 6 measured baseline-vs-current comparisons in `docs/LAB6_THREAT_MODEL.md`. | **Verified** |
+| M10 monitoring & alerting | SR-10 | Multi-layer ingestion (Windows Mosquitto + Ubuntu `greenhouse-logshipper.service` + nginx `onem2m.json` + Mobius ACP subs) into Node-RED 4 / InfluxDB 2.7 / Grafana 11.4.0; `node tests/monitoring.test.cjs` PASS; A1–A7 executed (`attack-starts.json`). **Pending:** InfluxDB TTD table (`attacks-a1-a7.json`) & Grafana screenshots after `fail2ban` auto-unban. | **In Progress** |
+| M11 incident response & revocation | SR-12 | 1-page playbook in `docs/INCIDENT_PLAYBOOK.md`; broker-layer `sensor02` CRL revocation & `sensor02b` recovery **PASS** (6.35 s, `sensor01` uninterrupted, `revocation-drill.json`). **Pending:** nginx CRL reload & Mobius `sensor02b` sync after `fail2ban` auto-unban. | **In Progress** |
+| M12 minimisation & retention | SR-06 | InfluxDB `security` bucket retention verified `720h0m0s` (30 days); telemetry contains no personal identifiers; named accounts/logs restricted to `secadmin`/`auditor`. | **Verified** |
+| — Secrets handling | SR-07 | Fresh credentials/keys under ignored `.local/` (Windows ACL-restricted) and VM `/etc/greenhouse/` (`0640`); CA key never copied to VM/containers; zero secrets in Git. | **Verified** |
+| — Dual-sensor disagreement | SR-13 | Two Python random-data simulators authorized for current rebuild; physical ESP32 + dual-DHT22 hardware integration remains pending hardware availability. | **Pending (hardware)** |
 
 
 ## Checkpoint — 16 December 2026
@@ -47,5 +47,5 @@ Additional project requirements: SR-07 secrets handling and SR-13 dual-sensor di
 Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:50 +08:00): SR-01 through SR-09, SR-11 verified with live evidence; SR-10 (A1-A7 TTDs & Grafana screenshots) and SR-12 (nginx CRL / Mobius `sensor02b` sync) pending 600s `fail2ban` auto-unban (~01:57:30 +08:00); SR-13 pending physical ESP32 hardware.
 <!-- /live-checkpoint -->

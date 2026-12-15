@@ -1,20 +1,32 @@
-# Device revocation rehearsal playbook
+# Compromised / stolen sensor incident response playbook (NIST SP 800-61 / MTSFB Control 20)
 
-Status: planned, not executed. Use a controlled lab, obtain the device certificate serial and verify the intended identity is sensor02. Record timestamps from a synchronized clock, commands and redacted results. Keep sensor01 operating and observe its telemetry throughout. Protect CA keys, backups and evidence.
+Scope: Smart greenhouse temperature/humidity monitoring (`sensor01`, `sensor02` -> Windows Mosquitto `192.168.56.1:8883` -> Ubuntu bridge -> Mobius `192.168.56.10:8443` -> InfluxDB/Grafana).
+Roles: **Incident Lead (`secadmin`)** owns CA/CRL revocation, ACP updates, and containment sign-off; **Operator (`operator`)** restarts `mosquitto`/`nginx`/`bridge` and monitors `sensor01` continuity; **Auditor (`auditor`)** preserves logs and compiles the incident timeline.
 
-1. Record the incident start, symptom, affected device, baseline sensor01/sensor02 message arrival, certificate serial and current ACL/ACP/network state. Preserve relevant broker, bridge and platform logs.
-2. Contain sensor02: revoke its certificate through the issuing CA, regenerate and publish a valid CRL, install it on the broker and reload or restart Mosquitto according to its documented behavior. Disconnect the existing sensor02 session: CRL checks on new connections alone do not necessarily terminate an established session. Verify reconnection is denied while sensor01 still publishes.
-3. Revoke the sensor02 platform identity and access in the applicable ACPs; test that sensor02 operations are denied and sensor01 operations still succeed. Remove the sensor02 broker ACL authorization if appropriate. Apply a narrowly scoped network block where an independently identifiable source permits it; do not block the shared host or sensor01. Record each layer and its observed result.
-4. Investigate and remediate the suspected compromise. Issue a new unique identity and key for replacement sensor02, authorize only its own topic and required platform resources, and securely provision it. Verify old credentials remain denied, replacement telemetry succeeds and sensor01 remains operational. Never reuse the revoked private key.
-5. Record detection time, containment time, replacement and recovery time, evidence references, unsuccessful steps and follow-up owner. Compare observed recovery with the planned 10-minute objective; do not claim it was met without measurement. Preserve relevant logs under the retention policy.
+## 1. Preparation & Detection
+- **Triggers**: Grafana / Node-RED alerts (`brute-force`, `rate-anomaly`, `implausible-value`, `acp-changed`), Mosquitto ACL/TLS denials (`secmon/windows/events`), nginx `onem2m.json` `403`/`4103` denials, or physical tamper report.
+- **Triage**: Record UTC incident start, affected device CN (`sensor02`), certificate serial from `.local/pki/inventory.json`, and confirm `sensor01` baseline telemetry is healthy. Preserve Mosquitto, nginx, and InfluxDB logs.
 
-| Event | Timestamp | Evidence / result |
+## 2. Containment (Layered)
+1. **PKI & Broker**: Revoke `sensor02` via `scripts/manage_crl.py`, regenerate `.local/pki/revoked.crl`, deploy CRL to Windows Mosquitto, reload Mosquitto, and disconnect any active `sensor02` session. Verify `sensor02` reconnect is denied while `sensor01` continues publishing.
+2. **Platform & Proxy**: Copy updated `revoked.crl` to `/etc/greenhouse/pki/revoked.crl`, reload `nginx`, and remove `sensor02` from Mobius ACPs. Verify `sensor02` requests fail while `sensor01` succeeds.
+3. **Network**: Apply a narrowly scoped firewall block only if the device has a dedicated IP (do not block shared host `192.168.56.1` or `sensor01`).
+
+## 3. Eradication & Recovery
+1. Investigate root cause (stolen key, compromised host, or rogue client). Never reuse the revoked private key.
+2. Issue a new unique EC P-256 identity (`sensor02b`, SKI/AKI) from the existing CA, add `sensor02b` to `deploy/broker/acl` (own topic only) and Mobius AE/container/ACP, and provision `sensor02b`.
+3. Verify old `sensor02` remains denied, `sensor02b` telemetry flows end to end, and `sensor01` was uninterrupted.
+
+## 4. Post-Incident / Lessons Learned
+- Measure detection, containment, and recovery times against the 10-minute recovery objective; retain logs under the 30-day retention policy (`720h0m0s` InfluxDB bucket).
+
+## Rehearsal timeline — `sensor02` revocation & `sensor02b` recovery (16 December 2026)
+
+| Phase / Event | UTC Timestamp | Observed Evidence / Result |
 |---|---|---|
-| Incident begins / detected | | |
-| Broker revocation and disconnect | | |
-| ACP and network containment | | |
-| Replacement provisioned | | |
-| Old denied, replacement and sensor01 verified | | |
+| Broker CRL revocation & `sensor02` denial verified | `2026-12-15T17:47:14.314Z` | `sensor02` revoked in `.local/pki/revoked.crl`, Mosquitto 8883 reloaded; `old_sensor02_denied: true`, `sensor01_uninterrupted: true` (`.local/evidence/lab7-monitoring/revocation-drill.json`). |
+| Replacement `sensor02b` issued, ACL updated & telemetry recovered | `2026-12-15T17:47:20.664Z` | `sensor02b` cert issued (SKI/AKI), added to `deploy/broker/acl`, `sensor02b_telemetry_delivered: true` (2/2 msgs received; broker recovery time **6.35 s** vs 10-min objective). |
+| Platform layer: nginx `revoked.crl` reload & Mobius `sensor02b` AE/ACP sync | *Pending (~17:57:30Z)* | Queued for `vm-platform` immediately after 600s `fail2ban` sshd auto-unban from A7. |
 
 
 ## Checkpoint — 16 December 2026
@@ -22,5 +34,5 @@ Status: planned, not executed. Use a controlled lab, obtain the device certifica
 Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:50 +08:00): Broker-layer `sensor02` revocation & `sensor02b` recovery COMPLETE & VERIFIED (6.35 s broker recovery, `sensor01` uninterrupted). Platform-layer nginx CRL reload & Mobius `sensor02b` sync pending 600s `fail2ban` auto-unban (~01:57:30 +08:00).
 <!-- /live-checkpoint -->

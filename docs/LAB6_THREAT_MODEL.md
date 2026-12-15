@@ -52,16 +52,18 @@ The source mappings use the supplied [MTSFB course draft](../project_context/ext
 
 The highest initial score is 16, shared by G01, G02, G03 and G09. The following tree examines G01. OR branches: obtain a valid sensor key; exploit anonymous or incorrectly configured broker access; or abuse an overly broad topic ACL with another valid identity. Each leaf should be tested or assessed independently. Protecting keys alone does not resolve misconfiguration or broad ACLs.
 
-## Planned baseline versus current validation
+## Measured baseline versus current validation (16 December 2026)
 
-| Comparison | Baseline observation to capture | Current target test | Status |
+| Comparison | Baseline observation (Lab 1, 16 Dec 2026) | Hardened current observation (Labs 3–5 & 7, 16 Dec 2026) | Status |
 |---|---|---|---|
-| G01 / G07 broker identity | Isolated anonymous plaintext connection and capture | Require client certificate, reject unknown identity, verify 1883 closed and 8883 protected | Pending evidence |
-| G01 topic separation | Publish across device topics in isolated baseline | Sensor01 own-topic delivery succeeds; cross-topic publish absent and broker denial recorded | Pending evidence |
-| G02 platform impersonation | Baseline originator spoof attempt | Mismatched certificate/originator rejected; authorised request succeeds | Pending evidence |
-| G12 platform authorisation | Baseline unauthorised resource access | Explicit ACP blocks forbidden operation, expected 4103; permitted operation succeeds | Pending evidence |
+| G01 / G07 broker identity & plaintext | Isolated Mosquitto `192.168.56.1:1883` allowed anonymous wildcard subscribe (`greenhouse/#`), plaintext JSON capture, and anonymous injection (`temperature: 99.9` stored in Mobius). | Port `1883` closed (`plaintext_1883_closed: true`); `8883` enforces mTLS with EC P-256 SKI/AKI certs; missing cert and wrong CA rejected (`scripts/verify-mqtt.py` **7/7 PASS**). | **Verified** |
+| G01 topic separation | `sensor01` published to `greenhouse/sensor02/telemetry` (`temperature: -40, hum: 150`) and Mobius stored it (`HTTP 200 / RSC 2000`). | Per-device Mosquitto ACL permits own-topic delivery (`own_topic_delivered: true`) and blocks cross-topic publish (`cross_topic_absent: true`, broker log `Denied PUBLISH from verify-sensor01 ... 'greenhouse/sensor02/telemetry'`). | **Verified** |
+| G02 platform impersonation | Direct HTTP POST to `192.168.56.10:7579` with spoofed `X-M2M-Origin: Cattacker` succeeded (`HTTP 201 / RSC 2001`). | `7579/tcp` denied externally by UFW (timeout); nginx `8443` binds client-cert CN to `X-M2M-Origin` — mismatched origin returns `403`, missing client cert returns `400`, logged in `/var/log/nginx/onem2m.json`. | **Verified** |
+| G12 platform authorisation | Unprotected `/Mobius/sensor01/telemetry` allowed anonymous read/write (`HTTP 200 / RSC 2000`). | Explicit ACPs (`/admin-acp`, `/telemetry-acp`) enforce default deny: `dashboard` create denied (`403 / 4103`), `bridge` delete denied (`403 / 4103`), authorised `dashboard` retrieve (`200 / 2000`) & `bridge` create (`201 / 2001`) succeed (`scripts/verify-platform.py` **7/7 PASS**). | **Verified** |
+| G04 firmware/config integrity | Unverified updates in baseline. | Live `src/updater.py` ECDSA SHA-256 verification across process restarts: accept v2, reject tampered v3, reject replay v2, reject rollback v1, accept v3 (**5/5 PASS**). | **Verified** |
+| G05 / G09 host hardening & SSH brute-force | Pre-hardening VM (`nmap` 22/80 open, Lynis hardening index **59**). | Named RBAC (`secadmin`, `operator`, `auditor`), SSH key-only (`PermitRootLogin no`, `PasswordAuthentication no`), UFW `22`/`8443` from `192.168.56.1` only, Lynis **59 → 61**, and `fail2ban` sshd jail live-banned `192.168.56.1` for 600s during A7 SSH brute-force. | **Verified** |
 
-For each test record setup, timestamp, commands, expected and actual results, independent observation and evidence path. Re-rate residual risk only after control verification; document failures and compensating actions. No results above are claimed as completed.
+All local evidence files are retained under ignored `.local/evidence/` (`lab1-baseline/`, `lab3-broker/`, `lab4-pre-hardening/`, `lab4-post-hardening/`, `lab5-platform/`, `lab7-monitoring/`). Lab 7 A1–A7 TTDs and final Grafana screenshots are pending `fail2ban` auto-unban (~01:57:30 +08:00).
 
 
 ## Checkpoint — 16 December 2026
@@ -69,5 +71,5 @@ For each test record setup, timestamp, commands, expected and actual results, in
 Current execution status and exact resume steps are in the repository root RESUME.md and STATE.md. VM allocation is fixed at3072MB RAM and4cores. Two virtual random-data sensors are the authorized current setup. Baseline broker/simulator probes passed; platform and monitoring deployment, live security tests and Lab7 completion remain pending. This document describes plans or analysis unless an observed result is explicitly identified.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:01:39 +08:00): STOPPED by explicit user instruction. Guest reboot after Hyper-V paravirtualization change is unverified; package repair pending. No further operations until user resumes; Lab7 incomplete. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+Current checkpoint (2026-12-16 01:50 +08:00): Labs 1, 3, 4, 5, secure E2E, and Lab 7 monitoring/A1-A7 execution/broker revocation COMPLETE & VERIFIED. Six measured baseline-vs-current comparisons recorded above. A1-A7 InfluxDB TTD query, Grafana screenshots, and nginx CRL/Mobius `sensor02b` sync pending 600s `fail2ban` auto-unban (~01:57:30 +08:00).
 <!-- /live-checkpoint -->

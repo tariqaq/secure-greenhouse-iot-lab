@@ -10,3 +10,6 @@ topic read greenhouse/+/telemetry
 topic read secmon/#
 user logshipper
 topic write secmon/+/events
+
+user sensor02b
+topic write greenhouse/sensor02b/telemetry
