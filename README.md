@@ -4,16 +4,42 @@ End-to-end IoT security testbed for advisory greenhouse temperature and humidity
 
 ## Architecture
 
-```text
-sensor01 / sensor02 (Python simulators)
-   ── MQTT mTLS :8883 (EC P-256 + ACL + CRL) ──▶ Windows Mosquitto (192.168.56.1)
-                                                        │
-   ◀── secmon/+/events (mTLS :8883) ── logshipper.py ───┘
-                                                        │
-                                                        ▼
-Ubuntu VM (192.168.56.10, UFW + fail2ban + RBAC)
-   ├── src/bridge.py ── HTTPS mTLS :8443 (nginx CN↔Origin) ──▶ Mobius 3.0.1 (:7579 local) ──▶ MySQL (:3306 local)
-   └── Monitoring (Docker): Node-RED (:1880) ──▶ InfluxDB 2.7 (30d retention) ──▶ Grafana 11.4.0 (:3000)
+```mermaid
+flowchart LR
+  subgraph Sensors["Sensor Layer"]
+    S1["sensor01 (Python simulator)"]
+    S2["sensor02 / sensor02b (Python simulator)"]
+  end
+
+  subgraph WinHost["Windows Host (192.168.56.1)"]
+    MQ["Mosquitto Broker (mTLS :8883, ACL + CRL)"]
+    WLOG["Windows logshipper.py"]
+  end
+
+  subgraph UbuntuVM["Ubuntu Server VM (192.168.56.10, UFW + fail2ban + RBAC)"]
+    BR["src/bridge.py (Cbridge)"]
+    NGX["nginx Reverse Proxy (HTTPS mTLS :8443, CN-Origin)"]
+    MOB["Mobius 3.0.1 IN-CSE (:7579 local)"]
+    DB[("MySQL (:3306 local)")]
+    ULOG["greenhouse-logshipper.service"]
+    NR["Node-RED 4 (:1880 local)"]
+    INF[("InfluxDB 2.7 (30d retention)")]
+    GF["Grafana 11.4.0 (:3000 local, RBAC)"]
+  end
+
+  S1 -->|"MQTT mTLS :8883"| MQ
+  S2 -->|"MQTT mTLS :8883"| MQ
+  WLOG -->|"secmon/windows/events (mTLS :8883)"| MQ
+  ULOG -->|"secmon/greenhouse/events (mTLS :8883)"| MQ
+  MQ -->|"mTLS :8883"| BR
+  BR -->|"HTTPS mTLS :8443"| NGX
+  NGX -->|"HTTP :7579"| MOB
+  MOB --> DB
+  MQ -->|"secmon/+/events & telemetry"| NR
+  NGX -->|"onem2m.json"| NR
+  MOB -->|"ACP notify :1880"| NR
+  NR --> INF
+  INF --> GF
 ```
 
 ## Labs 1–7 Verification Summary
