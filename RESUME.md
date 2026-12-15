@@ -1,10 +1,11 @@
 # Resume here — current checkpoint
 
-**ACTIVE — Phase 1 Infrastructure & Baseline Bring-Up (16 December 2026, 01:33 +08:00).**
-- **VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** Reboot/SSH verified; `/var/lib/mysql` reinitialized; `dpkg --audit` clean. `bootstrap.sh install` is running Mobius `npm install` on the guest.
-- **Code/config updates ready & offline-tested:** `deploy/platform/nginx.conf`, `deploy/platform/bootstrap.sh`, `src/logshipper.py`, `deploy/broker/acl`, `src/updater.py`, and `deploy/monitoring/*` (compose, settings, flows, Grafana dashboard). 10/10 Python unit tests pass via `.local\Scripts\python.exe`; `tests/monitoring.test.cjs` will run on the VM once Node/containers are up.
+**ACTIVE — Phase 1 & Lab 1 Live Baseline Complete (16 December 2026, 01:39 +08:00).**
+- **VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** `dpkg --audit` clean; MySQL on `127.0.0.1:3306`; Mobius 3.0.1 (`cd6aa2a`) active on `7579`.
+- **Lab 1 live baseline (verified):** End-to-end telemetry (`sensor01`/`sensor02` -> Mosquitto `192.168.56.1:1883` -> `baseline_bridge.py` -> Mobius `192.168.56.10:7579`) and all 3 baseline attacks (plaintext wildcard sniff, anonymous injection, cross-topic/origin spoofing) captured in `.local/evidence/lab1-baseline/`.
+- **Lab 4 pre-hardening baseline (verified):** `nmap` + `lynis` (Hardening index: 59) captured in `.local/evidence/lab4-pre-hardening/`.
 - **Mission Control:** Live at `http://127.0.0.1:8788`.
-- **Next:** Verify Mobius 7579, capture Lab 4 pre-hardening `nmap`/`lynis`, run Lab 1 live baseline, then proceed through Labs 3–7 live verification.
+- **Next:** Switch to Phase 2 — Lab 3 (Mosquitto mTLS 8883, ACLs, close 1883, signed updater), Lab 4 VM hardening, Lab 5 nginx 8443 + Mobius ACPs, then Lab 7 monitoring, A1–A7 attacks, and revocation drill.
 
 *Prior stopped checkpoint (01:01 +08:00, historical):* User explicitly requested no further operations beyond documentation and Git sync. Wait for explicit resume. Last guest change: switched paravirtualization KVM→Hyper-V, IOAPIC/x2APIC on, restarted after ACPI shutdown failed to stop a kernel-locked guest. Resource allocation remains3072MB/4cores. Recovery boot/SSH and package integrity have NOT been verified. Installation log remains `/home/labadmin/platform-install.log`; original bootstrap SSH sessions are cancelled during stop. Check `dpkg --audit` before resuming installation. Lab7 remains incomplete.
 
@@ -100,5 +101,5 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:33 +08:00): RESUMED — Phase 1 in progress. VM (3072MB RAM/4cores, Hyper-V paravirt) dpkg/MySQL repaired; `bootstrap.sh install` running Mobius `npm install`. Code/config fixes landed for nginx, bootstrap, logshipper, broker ACL, updater, and monitoring stack. 10/10 Python offline tests pass; Mission Control live at http://127.0.0.1:8788. Mobius 7579, Lab 1 live baseline, and Labs 3-7 live verification remain pending.
+Current checkpoint (2026-12-16 01:39 +08:00): Phase 1 & Lab 1 live baseline COMPLETE. VM (3072MB RAM/4cores, Hyper-V) Mobius 3.0.1 active on 7579; Lab 1 end-to-end baseline + 3 baseline attacks verified in `.local/evidence/lab1-baseline/`; Lab 4 pre-hardening nmap + lynis (index 59) captured in `.local/evidence/lab4-pre-hardening/`. Ready for Phase 2 (Labs 3-5 hardening & Lab 7 monitoring/attacks/revocation).
 <!-- /live-checkpoint -->

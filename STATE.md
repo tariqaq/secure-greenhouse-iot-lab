@@ -1,12 +1,13 @@
 # Rebuild state
 
-## Active Phase 1 — Infrastructure & Baseline Bring-Up (Resumed 16 Dec 2026)
-16 December 2026 (01:32 +08:00): Work resumed under swarm coordination.
-- **Ubuntu VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** Guest reboot/SSH verified; corrupted `/var/lib/mysql` from prior KVM lockup reinitialized; `dpkg --audit` clean after `dpkg --configure -a` and `apt-get -f install`. `bootstrap.sh install` is currently running Mobius `npm install` (Mobius 7579 verification pending).
-- **Authored fixes verified offline:** `deploy/platform/nginx.conf` (JSON `onem2m_json` log + `ssl_crl`), `deploy/platform/bootstrap.sh` (`npm install` fallback), `src/logshipper.py` (Windows Mosquitto + Ubuntu sshd/fail2ban/stdin, `secmon/<host>/events`, rotation), `deploy/broker/acl` (`secmon/+/events`), `src/updater.py` (JSON output), and `deploy/monitoring/*` (30d InfluxDB retention, nginx log mount, Grafana auth, 4 Lab 7 Node-RED flows, Grafana dashboard panels).
-- **Offline tests:** 10/10 Python unit tests pass (`.local\Scripts\python.exe -m unittest discover -s tests -v`). `tests/monitoring.test.cjs` pending Node runtime in Ubuntu VM.
-- **Mission Control:** Live at `http://127.0.0.1:8788` (local-only, under ignored `.local/`).
-- **Pending:** Mobius 7579 live check, Lab 4 pre-hardening `nmap`/`lynis`, Lab 1 end-to-end baseline, and Labs 3–7 live hardening/monitoring/attack/revocation evidence.
+## Active Phase 1 — Infrastructure & Baseline Bring-Up (Completed 16 Dec 2026)
+16 December 2026 (01:38 +08:00): Phase 1 + Lab 1 live baseline + Lab 4 pre-hardening baseline verified.
+- **Ubuntu VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** Guest reboot/SSH verified; corrupted `/var/lib/mysql` reinitialized; `dpkg --audit` clean. MySQL bound to `127.0.0.1:3306`; Mobius 3.0.1 (`cd6aa2a`) active on `*:7579` with UFW baseline allowing `22/tcp` & `7579/tcp` from `192.168.56.1` only.
+- **Lab 1 live baseline (verified):** End-to-end `sensor01`/`sensor02` -> Mosquitto `192.168.56.1:1883` -> `src/baseline_bridge.py` -> Mobius `192.168.56.10:7579` (`HTTP 200 / RSC 2000` on `/Mobius/sensor01/telemetry` & `/Mobius/sensor02/telemetry`). All 3 baseline attacks captured under ignored `.local/evidence/lab1-baseline/`: plaintext wildcard sniff (`greenhouse/#`), anonymous MQTT injection (`temperature: 99.9`), and cross-topic device/origin spoofing (`sensor01` -> `sensor02`, plus direct `X-M2M-Origin: Cattacker` `HTTP 201 / RSC 2001`).
+- **Lab 4 pre-hardening baseline (verified):** Captured `nmap -sV -Pn 192.168.56.10` (`22/tcp`, `80/tcp` open) and `lynis audit system --quick` (Hardening index: 59, Warnings: 1, Suggestions: 50) under ignored `.local/evidence/lab4-pre-hardening/`.
+- **Offline tests:** 10/10 Python unit tests pass (`.local\Scripts\python.exe`). `tests/monitoring.test.cjs` pending VM Node runtime.
+- **Mission Control:** Live at `http://127.0.0.1:8788`.
+- **Next:** Lab 3 (broker mTLS 8883, ACLs, close 1883, signed updater), Lab 4 VM hardening, Lab 5 nginx 8443 + Mobius ACPs, Lab 7 monitoring/attacks/revocation.
 
 ## Prior checkpoint (16 Dec 2026 01:01 — historical)
 16December2026: user instructed stop all work, update all Markdown, commit/push/sync immediately and stop. No further setup, installation, guest diagnostics or tests are authorized until the user resumes. Root is saving this checkpoint only; local SSH command sessions are being cancelled. VM is left in its current state rather than issuing another guest operation.
@@ -66,5 +67,5 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:33 +08:00): RESUMED — Phase 1 in progress. VM (3072MB RAM/4cores, Hyper-V paravirt) dpkg/MySQL repaired; `bootstrap.sh install` running Mobius `npm install`. Code/config fixes landed for nginx, bootstrap, logshipper, broker ACL, updater, and monitoring stack. 10/10 Python offline tests pass; Mission Control live at http://127.0.0.1:8788. Mobius 7579, Lab 1 live baseline, and Labs 3-7 live verification remain pending.
+Current checkpoint (2026-12-16 01:39 +08:00): Phase 1 & Lab 1 live baseline COMPLETE. VM (3072MB RAM/4cores, Hyper-V) Mobius 3.0.1 active on 7579; Lab 1 end-to-end baseline + 3 baseline attacks verified in `.local/evidence/lab1-baseline/`; Lab 4 pre-hardening nmap + lynis (index 59) captured in `.local/evidence/lab4-pre-hardening/`. Ready for Phase 2 (Labs 3-5 hardening & Lab 7 monitoring/attacks/revocation).
 <!-- /live-checkpoint -->
