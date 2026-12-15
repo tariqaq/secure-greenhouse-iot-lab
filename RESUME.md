@@ -1,5 +1,9 @@
 # Resume here — current checkpoint
 
+**Latest milestone:** installed Ubuntu boot and labadmin SSH/sudo verified on16December2026; static192.168.56.10 and3072MB/4cores preserved. Use SSH options `-o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts`. Platform bootstrap starting from guest checkout `/home/labadmin/greenhouse-project`; log `/home/labadmin/platform-install.log`. Earlier installer-pending paragraphs below are historical.
+
+Current installed SSH public fingerprint is `SHA256:cMiGyg6aoGMg3iynlUUDk4FbJHee3EiTJj3z8lQHydU`, read from `/etc/ssh/ssh_host_ed25519_key.pub` after boot; target's earlier pre-first-boot key was regenerated. This matches the installed alias entry. Root started platform install; apt package downloads are observed, completion pending. Process session23918 captures install completion; if session is gone, inspect guest log and services before retrying (bootstrap install refuses an existing checkout/secret).
+
 Saved 16 December 2026, Asia/Kuala_Lumpur, at the user's request because quota is low. This is the current status; historical handoffs and earlier STATE entries do not override it.
 
 ## Objective and fixed user instructions
@@ -84,3 +88,7 @@ After reboot use labadmin. Installed SSH host key may differ: verify using VM co
 5. Deploy monitoring, prove gateway+platform ingestion, warm statistical detector, detect≥5attacks with measuredTTD, execute layered sensor02revocation/replacement while sensor01continues; measure recovery.
 6. Complete backup/retention checks, exports, final RTM/Lab7 answers. **Labs1–7 and Lab7 are NOT complete at this checkpoint.**
 7. Update STATE/RESUME/docs and commit/push after meaningful stages. Never imply background work continues after ending the turn.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-16 00:53:28 +08:00): Installed Ubuntu SSH/sudo verified; platform bootstrap is downloading prerequisites. Lab7 live acceptance remains pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+<!-- /live-checkpoint -->

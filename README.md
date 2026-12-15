@@ -7,3 +7,7 @@ Work is in progress. **Resume from [RESUME.md](RESUME.md)**, then [state](STATE.
 See [Lab 7 acceptance requirements](docs/LAB7_REQUIREMENTS.md), [greenhouse design](docs/GREENHOUSE_DESIGN.md), [RTM](docs/LAB2_RTM.md), [threat model](docs/LAB6_THREAT_MODEL.md), [provisional Lab7 answers](docs/LAB7_ANSWERS.md) and [incident playbook](docs/INCIDENT_PLAYBOOK.md). Planned controls are not claimed as tested.
 
 Original course documents and all credentials remain local and are excluded from this public repository.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-16 00:53:28 +08:00): Installed Ubuntu SSH/sudo verified; platform bootstrap is downloading prerequisites. Lab7 live acceptance remains pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+<!-- /live-checkpoint -->

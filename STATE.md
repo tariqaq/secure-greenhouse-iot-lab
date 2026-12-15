@@ -1,5 +1,8 @@
 # Rebuild state
 
+## Live milestone — installed Ubuntu verified
+16 December2026: Installed disk boot confirmed (hostname greenhouse), labadmin key-based SSH and passwordless sudo pass, static192.168.56.10 correct. VM remains3072MB/4cores. About2.5GB RAM available, existing2.9GB swap,17GB free disk. Installed SSH alias greenhouse-installed in.local/known_hosts; public fingerprint expected SHA256:bSUy0FGkosUakmzet+qwue9CUSZze1I8K84sMy8/KuM. Pause/resume was needed once for initial SSH responsiveness. Platform bootstrap installation now starting; completion not yet verified.
+
 **LATEST CHECKPOINT — 16 December 2026:** Read [RESUME.md](RESUME.md) first. User requires **3072 MB RAM / 4 cores**; restored and verified. Ubuntu24.04.5 installer over SSH last reported **`curtin: Installation finished.`** Installed reboot/login not yet verified; live installer still had `/target` mounted. All platform, monitoring and Lab7 live acceptance work remains pending. Older resource experiments below are history. GitHub checkpoint is being synced at the user's explicit request.
 
 Updated: 16 December 2026 (Asia/Kuala_Lumpur).
@@ -45,3 +48,7 @@ No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor 
 - Actual two-node baseline probe passed: six random readings received at five-second intervals from sensor01 and sensor02. Raw local record .local/simulator-baseline.json. This does not yet establish forwarding to Mobius.
 - Four-core Ubuntu boot progressed after pause/resume (no allocation change). SSH to live installer ubuntu-server@192.168.56.10 established with .local/lab-admin key; cloud-init done; installer logs show successful partitioning and active image extraction to /target. Do not interrupt disk installation. Installed labadmin login remains pending.
 - Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-16 00:53:28 +08:00): Installed Ubuntu SSH/sudo verified; platform bootstrap is downloading prerequisites. Lab7 live acceptance remains pending. See root STATE.md and RESUME.md for detailed observed results, pending work and continuation commands. VM allocation remains3072MB RAM/4cores. Planned controls are not verified results.
+<!-- /live-checkpoint -->
