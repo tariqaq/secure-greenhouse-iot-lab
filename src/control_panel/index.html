@@ -6,649 +6,280 @@
   <title>Greenhouse Monitor — IIB20804</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20,500,0,0&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --md-surface: #0f1315;
-      --md-surface-container-low: #151a1d;
-      --md-surface-container: #1a2024;
-      --md-surface-container-high: #22292e;
-      --md-surface-container-highest: #2b3339;
-      --md-on-surface: #e3e8eb;
-      --md-on-surface-variant: #a8b4bc;
-      --md-primary: #86d1a4;
-      --md-on-primary: #003820;
-      --md-primary-container: #0c4f31;
-      --md-on-primary-container: #a8f0c2;
-      --md-secondary: #82c4d4;
-      --md-secondary-container: #243c44;
-      --md-on-secondary-container: #c4e8f2;
-      --md-tertiary: #e8b96a;
-      --md-tertiary-container: #4d3910;
-      --md-on-tertiary-container: #ffe0a8;
-      --md-error: #f29a94;
-      --md-error-container: #632220;
-      --md-on-error-container: #ffd8d5;
-      --md-outline: #7c8991;
-      --md-outline-variant: #364047;
-      --ease-std: cubic-bezier(0.2, 0, 0, 1);
-      --sans: "Roboto", -apple-system, "Segoe UI", sans-serif;
-      --mono: "Roboto Mono", Consolas, ui-monospace, monospace;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--sans);
-      background: var(--md-surface);
-      color: var(--md-on-surface);
-      font-size: 14px;
-      line-height: 1.45;
-      min-height: 100vh;
-    }
-    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    .ms {
-      font-family: "Material Symbols Rounded", sans-serif;
-      font-size: 18px;
-      line-height: 1;
-      vertical-align: middle;
-      user-select: none;
-    }
-    .hidden { display: none !important; }
-
-    /* M3 Top App Bar (64px) */
-    .top-app-bar {
-      min-height: 64px;
-      background: var(--md-surface-container-low);
-      border-bottom: 1px solid var(--md-outline-variant);
-      padding: 8px 24px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-icon {
-      width: 36px; height: 36px; border-radius: 12px;
-      background: var(--md-primary-container);
-      color: var(--md-on-primary-container);
-      display: inline-flex; align-items: center; justify-content: center;
-    }
-    .brand h1 { font-size: 18px; font-weight: 500; }
-    .chip-tag {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--md-on-secondary-container);
-      background: var(--md-secondary-container);
-      padding: 4px 10px;
-      border-radius: 8px;
-    }
-
-    /* M3 Segmented Button */
-    .m3-seg {
-      display: inline-flex;
-      border: 1px solid var(--md-outline);
-      border-radius: 9999px;
-      overflow: hidden;
-      height: 36px;
-    }
-    .m3-seg button {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 0 16px;
-      background: transparent;
-      border: none;
-      color: var(--md-on-surface);
-      font-family: var(--sans);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 180ms var(--ease-std), color 180ms var(--ease-std);
-    }
-    .m3-seg button + button { border-left: 1px solid var(--md-outline); }
-    .m3-seg button .seg-check { display: none; font-size: 16px; }
-    .m3-seg button.active {
-      background: var(--md-secondary-container);
-      color: var(--md-on-secondary-container);
-    }
-    .m3-seg button.active .seg-check { display: inline-block; }
-
-    /* M3 Pill Buttons */
-    .m3-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 34px;
-      padding: 0 14px;
-      border-radius: 9999px;
-      font-family: var(--sans);
-      font-size: 13px;
-      font-weight: 500;
-      text-decoration: none;
-      cursor: pointer;
-      border: 1px solid transparent;
-      overflow: hidden;
-      transition: background 160ms var(--ease-std), border-color 160ms var(--ease-std);
-    }
-    .m3-btn::after {
-      content: ""; position: absolute; inset: 0;
-      background: transparent;
-      pointer-events: none;
-      transition: background 140ms var(--ease-std);
-    }
-    .m3-btn:hover:not(:disabled)::after { background: rgba(227, 232, 235, 0.08); }
-    .m3-btn:active:not(:disabled)::after { background: rgba(227, 232, 235, 0.14); }
-    .m3-btn:disabled { opacity: 0.38; cursor: not-allowed; }
-
-    .m3-btn-filled { background: var(--md-primary); color: var(--md-on-primary); }
-    .m3-btn-tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-    .m3-btn-error { background: var(--md-error-container); color: var(--md-on-error-container); }
-    .m3-btn-outlined { background: transparent; border-color: var(--md-outline-variant); color: var(--md-on-surface); }
-    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-
-    /* Layout */
-    .wrap { max-width: 1360px; margin: 0 auto; padding: 18px 24px 28px; display: flex; flex-direction: column; gap: 16px; }
-    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
-
-    /* M3 Cards */
-    .m3-card {
-      background: var(--md-surface-container);
-      border: 1px solid var(--md-outline-variant);
-      border-radius: 20px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      transition: border-color 200ms var(--ease-std);
-    }
-    .card-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--md-outline-variant);
-    }
-    .card-head h2 { font-size: 14px; font-weight: 500; color: var(--md-on-surface-variant); }
-    .card-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
-    .btn-row { display: flex; gap: 8px; }
-
-    /* Rows */
-    .item-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 11px 14px;
-      background: var(--md-surface-container-high);
-      border-radius: 14px;
-      transition: background 180ms var(--ease-std);
-    }
-    .item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-    .item-title { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
-    .item-sub { color: var(--md-on-surface-variant); font-size: 12px; }
-    .item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-    .dot.up { background: var(--md-primary); animation: livePulse 2.4s var(--ease-std) infinite; }
-    .dot.warn { background: var(--md-tertiary); }
-    .dot.down { background: var(--md-error); }
-    @keyframes livePulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.45; }
-    }
-
-    .stat { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--md-on-surface); margin-right: 4px; }
-    .stat.muted { color: var(--md-on-surface-variant); }
-
-    .badge {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 500;
-      padding: 2px 9px;
-      border-radius: 9999px;
-      background: var(--md-surface-container-highest);
-      color: var(--md-on-surface-variant);
-    }
-    .badge.ok { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-    .badge.sec { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-    .badge.warn { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-    .badge.err { background: var(--md-error-container); color: var(--md-on-error-container); }
-
-    .hw-banner {
-      display: none;
-      padding: 10px 14px;
-      background: var(--md-tertiary-container);
-      color: var(--md-on-tertiary-container);
-      border-radius: 12px;
-      font-size: 12.5px;
-    }
-    .hw-banner.show { display: block; }
-
-    /* System Stats Grid */
-    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 720px) { .stats-grid { grid-template-columns: 1fr; } }
-    .stat-panel {
-      background: var(--md-surface-container-high);
-      border-radius: 14px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .stat-panel-head { display: flex; align-items: center; justify-content: space-between; font-weight: 500; font-size: 13px; }
-    .kv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .kv { background: var(--md-surface-container); border-radius: 10px; padding: 8px 10px; }
-    .kv-label { font-size: 11px; color: var(--md-on-surface-variant); }
-    .kv-val { font-family: var(--mono); font-size: 13px; font-weight: 500; margin-top: 2px; }
-    .bar-track { height: 6px; border-radius: 9999px; background: var(--md-surface-container-highest); overflow: hidden; }
-    .bar-fill { height: 100%; background: var(--md-secondary); border-radius: 9999px; transition: width 300ms var(--ease-std); }
-    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-    /* Verified Strip */
-    .strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      padding: 12px 18px;
-      border-top: 1px solid var(--md-outline-variant);
-      background: var(--md-surface-container-low);
-    }
-    .strip-chip {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 3px 8px;
-      border-radius: 8px;
-      background: var(--md-surface-container-high);
-      color: var(--md-on-surface-variant);
-    }
-    .strip-chip.ok { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-
-    /* Individual Live Log Streams */
-    .log-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--md-outline-variant); background: var(--md-surface-container-low); }
-    .log-tab {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      padding: 5px 12px;
-      border-radius: 9999px;
-      border: 1px solid var(--md-outline-variant);
-      background: transparent;
-      color: var(--md-on-surface-variant);
-      cursor: pointer;
-      transition: background 150ms var(--ease-std), color 150ms var(--ease-std);
-    }
-    .log-tab.active {
-      background: var(--md-secondary-container);
-      border-color: var(--md-secondary);
-      color: var(--md-on-secondary-container);
-    }
-    .log-box {
-      font-family: var(--mono);
-      font-size: 12px;
-      line-height: 1.55;
-      background: var(--md-surface-container-low);
-      color: var(--md-on-surface-variant);
-      padding: 12px 18px;
-      max-height: 190px;
-      min-height: 110px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    /* Scrim + M3 Modal Side Sheet */
-    .scrim {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.56);
-      z-index: 40;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 220ms var(--ease-std);
-    }
-    .scrim.open { opacity: 1; pointer-events: auto; }
-
-    .side-sheet {
-      position: fixed;
-      top: 0;
-      right: 0;
-      width: min(760px, 94vw);
-      height: 100vh;
-      background: var(--md-surface-container-low);
-      border-left: 1px solid var(--md-outline-variant);
-      border-radius: 28px 0 0 28px;
-      z-index: 50;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      transform: translateX(100%);
-      transition: transform 260ms var(--ease-std);
-    }
-    .side-sheet.open { transform: translateX(0); }
-    .sheet-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 16px 24px;
-      border-bottom: 1px solid var(--md-outline-variant);
-      background: var(--md-surface-container);
-    }
-    .sheet-title { font-family: var(--mono); font-size: 13px; font-weight: 500; }
-    .sheet-body { flex: 1; overflow-y: auto; padding: 20px 24px 32px; }
-
-    /* M3 Customize Dialog */
-    .m3-dialog {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -48%) scale(0.96);
-      width: min(500px, 92vw);
-      max-height: 86vh;
-      background: var(--md-surface-container-high);
-      border: 1px solid var(--md-outline-variant);
-      border-radius: 28px;
-      z-index: 60;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 200ms var(--ease-std), transform 220ms var(--ease-std);
-    }
-    .m3-dialog.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
-    .dialog-head { padding: 20px 24px 12px; display: flex; align-items: center; justify-content: space-between; }
-    .dialog-head h3 { font-size: 18px; font-weight: 500; }
-    .dialog-body { padding: 6px 24px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-    .dialog-section { font-size: 12px; font-weight: 500; color: var(--md-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
-    .switch-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 12px; background: var(--md-surface-container); border-radius: 12px;
-    }
-    .dialog-foot { padding: 12px 24px 18px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--md-outline-variant); }
-
-    /* M3 Switch */
-    .m3-switch { position: relative; width: 46px; height: 26px; display: inline-block; }
-    .m3-switch input { opacity: 0; width: 0; height: 0; }
-    .m3-slider {
-      position: absolute; inset: 0; cursor: pointer;
-      background: var(--md-surface-container-highest);
-      border: 2px solid var(--md-outline);
-      border-radius: 9999px;
-      transition: background 180ms var(--ease-std), border-color 180ms var(--ease-std);
-    }
-    .m3-slider::before {
-      content: ""; position: absolute; width: 14px; height: 14px; left: 4px; top: 4px;
-      border-radius: 50%; background: var(--md-outline);
-      transition: transform 180ms var(--ease-std), background 180ms var(--ease-std);
-    }
-    .m3-switch input:checked + .m3-slider {
-      background: var(--md-primary);
-      border-color: var(--md-primary);
-    }
-    .m3-switch input:checked + .m3-slider::before {
-      transform: translateX(20px);
-      background: var(--md-on-primary);
-    }
-
-    /* Formatted Markdown Styles inside M3 Side Sheet */
-    .md-body { color: var(--md-on-surface); font-size: 14px; line-height: 1.6; }
-    .md-body h1 { font-size: 22px; font-weight: 700; margin: 4px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--md-outline-variant); color: var(--md-primary); }
-    .md-body h2 { font-size: 17px; font-weight: 600; margin: 22px 0 10px; color: var(--md-on-surface); }
-    .md-body h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; color: var(--md-on-secondary-container); }
-    .md-body h4 { font-size: 14px; font-weight: 500; margin: 14px 0 6px; color: var(--md-on-surface-variant); }
-    .md-body p { margin: 8px 0 12px; }
-    .md-body ul, .md-body ol { margin: 8px 0 12px 22px; }
-    .md-body li { margin: 4px 0; }
-    .md-body li.task-item { list-style: none; margin-left: -18px; display: flex; align-items: flex-start; gap: 8px; }
-    .md-body .task-box {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 16px; height: 16px; margin-top: 3px; border-radius: 4px;
-      border: 1px solid var(--md-outline); font-size: 12px; flex-shrink: 0;
-    }
-    .md-body .task-box.checked { background: var(--md-primary-container); border-color: var(--md-primary); color: var(--md-on-primary-container); }
-    .md-body code {
-      font-family: var(--mono);
-      font-size: 12.5px;
-      background: var(--md-surface-container-highest);
-      color: var(--md-on-primary-container);
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-    .md-body pre {
-      background: var(--md-surface);
-      border: 1px solid var(--md-outline-variant);
-      border-radius: 12px;
-      padding: 12px 14px;
-      overflow-x: auto;
-      margin: 12px 0;
-    }
-    .md-body pre code { background: transparent; padding: 0; color: var(--md-on-surface); font-size: 12.5px; }
-    .md-body blockquote {
-      border-left: 3px solid var(--md-secondary);
-      background: var(--md-surface-container);
-      padding: 8px 14px;
-      border-radius: 0 10px 10px 0;
-      margin: 12px 0;
-      color: var(--md-on-surface-variant);
-    }
-    .md-body hr { border: none; border-top: 1px solid var(--md-outline-variant); margin: 18px 0; }
-    .md-body a { color: var(--md-secondary); text-decoration: none; }
-    .md-body a:hover { text-decoration: underline; }
-    .md-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--md-outline-variant); border-radius: 12px; }
-    .md-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .md-body th {
-      text-align: left;
-      padding: 9px 12px;
-      background: var(--md-surface-container-high);
-      color: var(--md-on-surface);
-      font-weight: 500;
-      border-bottom: 1px solid var(--md-outline-variant);
-    }
-    .md-body td {
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--md-outline-variant);
-      color: var(--md-on-surface-variant);
-      vertical-align: top;
-    }
-    .md-body tr:last-child td { border-bottom: none; }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,500,0,0&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="module" src="/scene3d.js"></script>
+  <script defer src="/app.js"></script>
 </head>
 <body>
-  <header class="top-app-bar">
-    <div class="brand">
-      <span class="brand-icon"><span class="ms">eco</span></span>
-      <h1>Greenhouse Monitor</h1>
-      <span class="chip-tag">IIB20804</span>
+  <div class="app-shell">
+    <!-- M3 Navigation Rail -->
+    <aside class="nav-rail" aria-label="Primary Navigation">
+      <div class="nav-brand" title="Greenhouse Monitor">
+        <span class="ms">eco</span>
+      </div>
+      <button class="nav-item active" data-scroll="sec-hero" title="Overview">
+        <span class="nav-pill"><span class="ms">dashboard</span></span>
+        <span class="nav-label">Overview</span>
+      </button>
+      <button class="nav-item" data-scroll="sec-hero" title="3D Digital Twin">
+        <span class="nav-pill"><span class="ms">view_in_ar</span></span>
+        <span class="nav-label">3D Twin</span>
+      </button>
+      <button class="nav-item" data-scroll="sec-systems" title="Systems">
+        <span class="nav-pill"><span class="ms">dns</span></span>
+        <span class="nav-label">Systems</span>
+      </button>
+      <button class="nav-item" data-scroll="sec-logs" title="Live Logs">
+        <span class="nav-pill"><span class="ms">terminal</span></span>
+        <span class="nav-label">Logs</span>
+      </button>
+      <button class="nav-item" id="nav-docs" title="Documentation">
+        <span class="nav-pill"><span class="ms">description</span></span>
+        <span class="nav-label">Docs</span>
+      </button>
+      <button class="nav-item" id="nav-customize" title="Customize Dashboard">
+        <span class="nav-pill"><span class="ms">tune</span></span>
+        <span class="nav-label">Customize</span>
+      </button>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Top App Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <span class="status-dot up" id="conn-dot" title="Live 1s Polling"></span>
+          <h1 class="app-title">Greenhouse Monitor</h1>
+          <span class="m3-chip chip-tonal mono" id="git-badge">git: -------</span>
+        </div>
+
+        <div class="top-bar-actions">
+          <a class="m3-btn m3-btn-tonal" href="http://127.0.0.1:3000" target="_blank" rel="noopener">
+            <span class="ms">monitoring</span><span>Grafana :3000</span>
+          </a>
+          <a class="m3-btn m3-btn-tonal" href="http://127.0.0.1:1880" target="_blank" rel="noopener">
+            <span class="ms">hub</span><span>Node-RED :1880</span>
+          </a>
+          <a class="m3-btn m3-btn-outlined" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">
+            <span class="ms">code</span><span>GitHub</span>
+          </a>
+          <button class="m3-btn m3-btn-outlined" id="btn-customize">
+            <span class="ms">tune</span><span>Customize</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Hero Grid: 3D Digital Twin + Sensor/Bridge Controls -->
+        <section id="sec-hero" class="hero-grid">
+          <!-- 7-col 3D Scene Card -->
+          <div class="m3-card scene-card" id="widget-scene3d">
+            <div id="three-canvas-wrap">
+              <div class="scene-hud-top">
+                <span class="m3-chip chip-surface">
+                  <span class="ms">view_in_ar</span><span>3D Greenhouse Digital Twin</span>
+                </span>
+                <div class="scene-cam-bar" role="group" aria-label="Camera Presets">
+                  <button class="cam-btn active" data-cam="iso">Isometric</button>
+                  <button class="cam-btn" data-cam="sensors">Sensors</button>
+                  <button class="cam-btn" data-cam="top">Top</button>
+                  <button class="cam-btn" data-cam="reset">Reset</button>
+                </div>
+              </div>
+
+              <div class="scene-hud-bottom">
+                <div class="hud-metric">
+                  <span class="hud-label mono">sensor01 (Zone A)</span>
+                  <span class="hud-value mono" id="hud-sensor01">--.- C / --.- %</span>
+                </div>
+                <div class="hud-metric">
+                  <span class="hud-label mono">sensor02b (Zone B)</span>
+                  <span class="hud-value mono" id="hud-sensor02b">--.- C / --.- %</span>
+                </div>
+                <div class="hud-metric">
+                  <span class="hud-label mono">Bridge Forwarded</span>
+                  <span class="hud-value mono" id="hud-bridge">0 fwd</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5-col Controls Card -->
+          <div class="m3-card controls-card" id="widget-controls">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Sensors &amp; Bridge</h2>
+                <p class="card-subtitle">mTLS 8883 &rarr; HTTPS mTLS 8443</p>
+              </div>
+              <div class="btn-group">
+                <button class="m3-btn m3-btn-filled" id="btn-start-all">
+                  <span class="ms">play_arrow</span><span>Start All</span>
+                </button>
+                <button class="m3-btn m3-btn-error" id="btn-stop-all">
+                  <span class="ms">stop</span><span>Stop All</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mode-segmented" role="group" aria-label="Sensor Mode">
+              <button id="mode-virtual" class="seg-btn active" data-mode="virtual">
+                <span class="ms seg-check">check</span><span>Virtual Simulators</span>
+              </button>
+              <button id="mode-esp32" class="seg-btn" data-mode="esp32">
+                <span class="ms seg-check">check</span><span>ESP32 Hardware</span>
+              </button>
+            </div>
+
+            <div id="esp32-banner" class="info-banner hidden">
+              <span class="ms">memory</span>
+              <span>ESP32 Hardware mode active: virtual <strong class="mono">sensor01</strong> is stopped so physical ESP32-CYD + DHT22 can connect cleanly on <strong class="mono">192.168.56.1:8883</strong>.</span>
+            </div>
+
+            <div class="controls-list">
+              <div class="control-row">
+                <div class="control-info">
+                  <div class="control-head">
+                    <span class="status-dot down" id="dot-sensor01"></span>
+                    <span class="control-name mono">sensor01</span>
+                    <span class="m3-chip chip-err" id="badge-sensor01">STOPPED</span>
+                  </div>
+                  <div class="control-meta">Zone A &middot; PID <span class="mono" id="pid-sensor01">-</span></div>
+                </div>
+                <div class="control-right">
+                  <span class="metric-inline mono" id="val-sensor01">--.- C / --.- %</span>
+                  <button class="m3-btn m3-btn-tonal" id="btn-start-sensor01">Start</button>
+                  <button class="m3-btn m3-btn-outlined" id="btn-stop-sensor01">Stop</button>
+                </div>
+              </div>
+
+              <div class="control-row">
+                <div class="control-info">
+                  <div class="control-head">
+                    <span class="status-dot down" id="dot-sensor02b"></span>
+                    <span class="control-name mono">sensor02b</span>
+                    <span class="m3-chip chip-err" id="badge-sensor02b">STOPPED</span>
+                  </div>
+                  <div class="control-meta">Zone B (replaces revoked <span class="mono">sensor02</span>) &middot; PID <span class="mono" id="pid-sensor02b">-</span></div>
+                </div>
+                <div class="control-right">
+                  <span class="metric-inline mono" id="val-sensor02b">--.- C / --.- %</span>
+                  <button class="m3-btn m3-btn-tonal" id="btn-start-sensor02b">Start</button>
+                  <button class="m3-btn m3-btn-outlined" id="btn-stop-sensor02b">Stop</button>
+                </div>
+              </div>
+
+              <div class="control-row">
+                <div class="control-info">
+                  <div class="control-head">
+                    <span class="status-dot down" id="dot-bridge"></span>
+                    <span class="control-name">MQTT &rarr; Mobius Bridge</span>
+                    <span class="m3-chip chip-err" id="badge-bridge">STOPPED</span>
+                  </div>
+                  <div class="control-meta">mTLS Forwarder &middot; PID <span class="mono" id="pid-bridge">-</span></div>
+                </div>
+                <div class="control-right">
+                  <span class="metric-inline mono" id="val-bridge">0 fwd / 0 rej</span>
+                  <button class="m3-btn m3-btn-tonal" id="btn-start-bridge">Start</button>
+                  <button class="m3-btn m3-btn-outlined" id="btn-stop-bridge">Stop</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Systems Grid: Ubuntu VM + Windows Host -->
+        <section id="sec-systems" class="systems-grid">
+          <!-- Ubuntu VM Card -->
+          <div class="m3-card vm-card" id="widget-vm">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Ubuntu Server 24.04 VM</h2>
+                <p class="card-subtitle mono">192.168.56.10 &middot; 3072 MB / 4 vCPU</p>
+              </div>
+              <span class="m3-chip chip-tonal mono" id="vm-uptime">VM uptime: --</span>
+            </div>
+
+            <div class="gauge-row">
+              <div class="gauge-tile" id="gauge-vm-cpu"></div>
+              <div class="gauge-tile" id="gauge-vm-ram"></div>
+              <div class="gauge-tile" id="gauge-vm-disk"></div>
+            </div>
+
+            <div class="sub-label">Systemd Services</div>
+            <div class="service-grid" id="vm-services"></div>
+
+            <div class="sub-label">Docker Monitoring Stack</div>
+            <div class="docker-grid" id="vm-docker"></div>
+          </div>
+
+          <!-- Windows Host Card -->
+          <div class="m3-card host-card" id="widget-host">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Windows 11 Host &amp; Endpoints</h2>
+                <p class="card-subtitle mono">192.168.56.1 &middot; Broker &amp; Tunnels</p>
+              </div>
+              <span class="m3-chip chip-ok mono" id="host-mosq-badge">Mosquitto: --</span>
+            </div>
+
+            <div class="gauge-row">
+              <div class="gauge-tile" id="gauge-host-cpu"></div>
+              <div class="gauge-tile" id="gauge-host-ram"></div>
+            </div>
+
+            <div class="sub-label">Live Infrastructure Endpoints</div>
+            <div class="endpoint-list" id="endpoints-list"></div>
+          </div>
+        </section>
+
+        <!-- Full-Width Live Log Console -->
+        <section id="sec-logs" class="m3-card logs-card">
+          <div class="logs-header">
+            <div>
+              <h2 class="card-title">Live Log Console</h2>
+              <p class="card-subtitle">Real-time host, broker, VM, and Docker streams</p>
+            </div>
+            <div class="logs-toolbar">
+              <input type="search" id="log-search" class="m3-input" placeholder="Filter log lines..." aria-label="Filter log lines" />
+              <button class="m3-btn m3-btn-outlined" id="btn-log-pause">
+                <span class="ms">pause</span><span>Pause</span>
+              </button>
+              <button class="m3-btn m3-btn-outlined" id="btn-log-clear">
+                <span class="ms">delete_sweep</span><span>Clear</span>
+              </button>
+            </div>
+          </div>
+          <div class="log-chips" id="log-chips"></div>
+          <div class="log-terminal mono" id="log-terminal">Waiting for log stream...</div>
+        </section>
+
+        <!-- Documentation Quick-Launch Bar -->
+        <section class="m3-card docs-bar" id="widget-docs">
+          <div class="card-header">
+            <h2 class="card-title">Project Documentation</h2>
+            <div class="docs-actions">
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/PROPOSAL_SMART_GREENHOUSE.md">Proposal</button>
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/LAB_AUDIT_REPORT.md">Lab Audit</button>
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/LAB7_ANSWERS.md">Lab 7 Answers</button>
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/INCIDENT_PLAYBOOK.md">Playbook</button>
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/LAB2_RTM.md">RTM</button>
+              <button class="m3-btn m3-btn-outlined" data-doc="docs/REPRODUCIBLE_SETUP.md">Setup Guide</button>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-
-    <div class="m3-seg" role="group" aria-label="Sensor Mode">
-      <button id="mode-virtual" class="active" onclick="setMode('virtual')">
-        <span class="ms seg-check">check</span><span>Virtual Simulators</span>
-      </button>
-      <button id="mode-esp32" onclick="setMode('esp32')">
-        <span class="ms seg-check">check</span><span>ESP32 Hardware</span>
-      </button>
-    </div>
-
-    <nav class="links">
-      <a class="m3-btn m3-btn-tonal" href="http://127.0.0.1:3000" target="_blank" rel="noopener">
-        <span class="ms">monitoring</span><span>Grafana :3000</span>
-      </a>
-      <a class="m3-btn m3-btn-tonal" href="http://127.0.0.1:1880" target="_blank" rel="noopener">
-        <span class="ms">hub</span><span>Node-RED :1880</span>
-      </a>
-      <a class="m3-btn m3-btn-outlined" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">
-        <span class="ms">code</span><span>GitHub</span>
-      </a>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/PROPOSAL_SMART_GREENHOUSE.md')">Proposal</button>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB_AUDIT_REPORT.md')">Audit</button>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/LAB7_ANSWERS.md')">Lab 7</button>
-      <button class="m3-btn m3-btn-outlined" onclick="openDoc('docs/INCIDENT_PLAYBOOK.md')">Playbook</button>
-      <button class="m3-btn m3-btn-outlined" onclick="openCustomize()">
-        <span class="ms">tune</span><span>Customize</span>
-      </button>
-    </nav>
-  </header>
-
-  <div class="wrap">
-    <main class="grid">
-      <!-- Sensors & Bridge -->
-      <section class="m3-card" id="widget-sensors_bridge">
-        <div class="card-head">
-          <h2>Sensors &amp; Bridge</h2>
-          <div class="btn-row">
-            <button class="m3-btn m3-btn-filled" onclick="control('all','start')">
-              <span class="ms">play_arrow</span><span>Start All</span>
-            </button>
-            <button class="m3-btn m3-btn-error" onclick="control('all','stop')">
-              <span class="ms">stop</span><span>Stop All</span>
-            </button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div id="hw-banner" class="hw-banner">
-            ESP32 Hardware mode active: virtual <span class="mono">sensor01</span> is stopped so physical ESP32-DHT22 can connect with <span class="mono">sensor01.crt</span> on <span class="mono">192.168.56.1:8883</span> without client-ID collision.
-          </div>
-
-          <div class="item-row">
-            <div class="item-main">
-              <div class="item-title">
-                <span class="dot down" id="dot-sensor01"></span>
-                <span class="mono">sensor01</span>
-                <span class="badge" id="badge-sensor01">STOPPED</span>
-              </div>
-              <div class="item-sub">Zone A simulator &middot; mTLS 8883 &middot; PID <span class="mono" id="pid-sensor01">-</span></div>
-            </div>
-            <div class="item-right">
-              <span class="stat muted" id="val-sensor01">--.- C / --.- %</span>
-              <button class="m3-btn m3-btn-tonal" id="btn-start-sensor01" onclick="control('sensor01','start')">Start</button>
-              <button class="m3-btn m3-btn-outlined" id="btn-stop-sensor01" onclick="control('sensor01','stop')">Stop</button>
-            </div>
-          </div>
-
-          <div class="item-row">
-            <div class="item-main">
-              <div class="item-title">
-                <span class="dot down" id="dot-sensor02b"></span>
-                <span class="mono">sensor02b</span>
-                <span class="badge" id="badge-sensor02b">STOPPED</span>
-              </div>
-              <div class="item-sub">Zone B simulator (replaces revoked <span class="mono">sensor02</span>) &middot; PID <span class="mono" id="pid-sensor02b">-</span></div>
-            </div>
-            <div class="item-right">
-              <span class="stat muted" id="val-sensor02b">--.- C / --.- %</span>
-              <button class="m3-btn m3-btn-tonal" id="btn-start-sensor02b" onclick="control('sensor02b','start')">Start</button>
-              <button class="m3-btn m3-btn-outlined" id="btn-stop-sensor02b" onclick="control('sensor02b','stop')">Stop</button>
-            </div>
-          </div>
-
-          <div class="item-row">
-            <div class="item-main">
-              <div class="item-title">
-                <span class="dot down" id="dot-bridge"></span>
-                <span>MQTT &rarr; Mobius Bridge</span>
-                <span class="badge" id="badge-bridge">STOPPED</span>
-              </div>
-              <div class="item-sub">mTLS 8883 &rarr; HTTPS mTLS 8443 &middot; PID <span class="mono" id="pid-bridge">-</span></div>
-            </div>
-            <div class="item-right">
-              <span class="stat muted" id="val-bridge">0 fwd / 0 rej</span>
-              <button class="m3-btn m3-btn-tonal" id="btn-start-bridge" onclick="control('bridge','start')">Start</button>
-              <button class="m3-btn m3-btn-outlined" id="btn-stop-bridge" onclick="control('bridge','stop')">Stop</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Live Infrastructure -->
-      <section class="m3-card" id="widget-infra_probes">
-        <div class="card-head">
-          <h2>Live Infrastructure</h2>
-          <span class="mono" style="font-size:12px;color:var(--md-on-surface-variant)" id="sync-ts">1s live</span>
-        </div>
-        <div class="card-body" id="infra-list"></div>
-        <div class="strip">
-          <span class="strip-chip ok">L1</span>
-          <span class="strip-chip ok">L2</span>
-          <span class="strip-chip ok">L3</span>
-          <span class="strip-chip ok">L4</span>
-          <span class="strip-chip ok">L5</span>
-          <span class="strip-chip ok">L6</span>
-          <span class="strip-chip ok">L7</span>
-          <span class="strip-chip">TTD 1.08s</span>
-          <span class="strip-chip">Revoke 6.35s</span>
-          <span class="strip-chip">Lynis 59&rarr;61</span>
-          <span class="strip-chip" id="git-sha">git: -------</span>
-        </div>
-      </section>
-    </main>
-
-    <!-- Ubuntu VM & Windows Host Live Stats -->
-    <section class="m3-card" id="widget-system_stats">
-      <div class="card-head">
-        <h2>Ubuntu VM (192.168.56.10) &amp; Windows Host Stats</h2>
-        <span class="badge sec" id="vm-uptime">VM uptime: --</span>
-      </div>
-      <div class="card-body">
-        <div class="stats-grid">
-          <div class="stat-panel">
-            <div class="stat-panel-head">
-              <span>Ubuntu Server 24.04 VM (3072 MB / 4 vCPU)</span>
-              <span class="badge" id="vm-online-badge">PROBING</span>
-            </div>
-            <div class="kv-grid">
-              <div class="kv"><div class="kv-label">CPU / Load</div><div class="kv-val" id="vm-cpu">--</div></div>
-              <div class="kv"><div class="kv-label">RAM Used</div><div class="kv-val" id="vm-ram">-- / 3072 MB</div></div>
-              <div class="kv"><div class="kv-label">Disk /</div><div class="kv-val" id="vm-disk">--%</div></div>
-            </div>
-            <div class="bar-track"><div class="bar-fill" id="vm-ram-bar" style="width:0%"></div></div>
-            <div class="chip-row" id="vm-services"></div>
-          </div>
-
-          <div class="stat-panel">
-            <div class="stat-panel-head">
-              <span>Windows 11 Host (192.168.56.1)</span>
-              <span class="badge" id="host-mosq-badge">Mosquitto: --</span>
-            </div>
-            <div class="kv-grid">
-              <div class="kv"><div class="kv-label">Host RAM</div><div class="kv-val" id="host-ram">--</div></div>
-              <div class="kv"><div class="kv-label">RAM Load</div><div class="kv-val" id="host-ram-pct">--%</div></div>
-              <div class="kv"><div class="kv-label">Docker Stack</div><div class="kv-val" id="vm-docker-cnt">--</div></div>
-            </div>
-            <div class="bar-track"><div class="bar-fill" id="host-ram-bar" style="width:0%"></div></div>
-            <div class="chip-row" id="vm-docker-list"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Individual Live Log Streams -->
-    <section class="m3-card" id="widget-live_logs">
-      <div class="card-head">
-        <h2>Individual Live Log Streams</h2>
-        <button class="m3-btn m3-btn-outlined" onclick="clearLogs()">
-          <span class="ms">delete_sweep</span><span>Clear</span>
-        </button>
-      </div>
-      <div class="log-tabs" id="log-tabs"></div>
-      <div class="log-box" id="log-box">Waiting for activity...</div>
-    </section>
   </div>
 
-  <!-- Scrim -->
-  <div class="scrim" id="scrim" onclick="closeAllModals()"></div>
+  <!-- Modal Backdrop -->
+  <div class="modal-backdrop" id="scrim"></div>
 
-  <!-- M3 Modal Side Sheet for Docs -->
-  <aside class="side-sheet" id="side-sheet" role="dialog" aria-modal="true">
-    <div class="sheet-head">
-      <span class="sheet-title" id="sheet-title">Document</span>
-      <button class="m3-btn m3-btn-tonal" onclick="closeAllModals()">
+  <!-- M3 Side Sheet (Formatted Markdown Viewer) -->
+  <aside class="side-sheet" id="doc-sheet" role="dialog" aria-modal="true" aria-label="Document Viewer">
+    <div class="sheet-header">
+      <span class="sheet-title mono" id="sheet-title">Document</span>
+      <button class="m3-btn m3-btn-tonal" id="btn-close-sheet">
         <span class="ms">close</span><span>Close</span>
       </button>
     </div>
@@ -657,352 +288,22 @@
     </div>
   </aside>
 
-  <!-- M3 Customize Dashboard Dialog -->
-  <div class="m3-dialog" id="customize-dialog" role="dialog" aria-modal="true">
-    <div class="dialog-head">
+  <!-- M3 Customize Dialog -->
+  <div class="m3-dialog" id="customize-dialog" role="dialog" aria-modal="true" aria-label="Customize Dashboard">
+    <div class="dialog-header">
       <h3>Customize Dashboard</h3>
-      <button class="m3-btn m3-btn-outlined" onclick="closeAllModals()"><span class="ms">close</span></button>
+      <button class="m3-btn m3-btn-outlined" id="btn-close-dialog"><span class="ms">close</span></button>
     </div>
     <div class="dialog-body">
-      <div>
-        <div class="dialog-section">Dashboard Widgets</div>
-        <div id="pref-widgets" style="display:flex;flex-direction:column;gap:8px"></div>
-      </div>
-      <div>
-        <div class="dialog-section">Individual Log Streams</div>
-        <div id="pref-streams" style="display:flex;flex-direction:column;gap:8px"></div>
-      </div>
+      <div class="dialog-group-title">Dashboard Sections</div>
+      <div class="switch-list" id="pref-widgets"></div>
+      <div class="dialog-group-title">Log Streams</div>
+      <div class="switch-list" id="pref-streams"></div>
     </div>
-    <div class="dialog-foot">
-      <button class="m3-btn m3-btn-outlined" onclick="resetPrefs()">Reset Defaults</button>
-      <button class="m3-btn m3-btn-filled" onclick="closeAllModals()">Done</button>
+    <div class="dialog-footer">
+      <button class="m3-btn m3-btn-outlined" id="btn-reset-prefs">Reset Defaults</button>
+      <button class="m3-btn m3-btn-filled" id="btn-done-dialog">Done</button>
     </div>
   </div>
-
-  <script>
-    const WIDGET_META = [
-      { id: "sensors_bridge", label: "Sensors & Bridge Controls" },
-      { id: "infra_probes", label: "Live Infrastructure Probes" },
-      { id: "system_stats", label: "Ubuntu VM & Windows Host Stats" },
-      { id: "live_logs", label: "Individual Live Log Streams" },
-    ];
-    const STREAM_META = [
-      { id: "sensor01", label: "sensor01" },
-      { id: "sensor02b", label: "sensor02b" },
-      { id: "bridge", label: "bridge" },
-      { id: "mosquitto", label: "mosquitto" },
-      { id: "nginx_onem2m", label: "nginx_onem2m" },
-      { id: "ubuntu_auth", label: "ubuntu_auth" },
-      { id: "docker_monitoring", label: "docker_monitoring" },
-    ];
-
-    const DEFAULT_PREFS = {
-      widgets: { sensors_bridge: true, infra_probes: true, system_stats: true, live_logs: true },
-      streams: { sensor01: true, sensor02b: true, bridge: true, mosquitto: true, nginx_onem2m: true, ubuntu_auth: true, docker_monitoring: true },
-      activeStream: "sensor01",
-    };
-
-    function loadPrefs() {
-      try {
-        const raw = localStorage.getItem("gh_panel_prefs_v2");
-        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_PREFS));
-        const p = JSON.parse(raw);
-        return {
-          widgets: Object.assign({}, DEFAULT_PREFS.widgets, p.widgets || {}),
-          streams: Object.assign({}, DEFAULT_PREFS.streams, p.streams || {}),
-          activeStream: p.activeStream || "sensor01",
-        };
-      } catch {
-        return JSON.parse(JSON.stringify(DEFAULT_PREFS));
-      }
-    }
-
-    let PREFS = loadPrefs();
-    let LAST_STREAMS = {};
-
-    function savePrefs() {
-      try { localStorage.setItem("gh_panel_prefs_v2", JSON.stringify(PREFS)); } catch {}
-    }
-
-    function applyPrefs() {
-      for (const w of WIDGET_META) {
-        const el = document.getElementById("widget-" + w.id);
-        if (el) el.classList.toggle("hidden", !PREFS.widgets[w.id]);
-      }
-      const enabledStreams = STREAM_META.filter(s => PREFS.streams[s.id]);
-      if (enabledStreams.length && !PREFS.streams[PREFS.activeStream]) {
-        PREFS.activeStream = enabledStreams[0].id;
-      }
-      const tabsEl = document.getElementById("log-tabs");
-      tabsEl.innerHTML = enabledStreams.map(s => `
-        <button class="log-tab ${PREFS.activeStream === s.id ? "active" : ""}" onclick="selectStream('${s.id}')">${esc(s.label)}</button>
-      `).join("");
-      renderActiveLog();
-    }
-
-    function selectStream(id) {
-      PREFS.activeStream = id;
-      savePrefs();
-      applyPrefs();
-    }
-
-    function renderActiveLog() {
-      const box = document.getElementById("log-box");
-      const lines = LAST_STREAMS[PREFS.activeStream] || [];
-      box.textContent = lines.length ? lines.join("\n") : `No lines in ${PREFS.activeStream} yet.`;
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function openCustomize() {
-      document.getElementById("pref-widgets").innerHTML = WIDGET_META.map(w => `
-        <div class="switch-row">
-          <span>${esc(w.label)}</span>
-          <label class="m3-switch">
-            <input type="checkbox" ${PREFS.widgets[w.id] ? "checked" : ""} onchange="togglePref('widgets','${w.id}',this.checked)" />
-            <span class="m3-slider"></span>
-          </label>
-        </div>
-      `).join("");
-      document.getElementById("pref-streams").innerHTML = STREAM_META.map(s => `
-        <div class="switch-row">
-          <span class="mono">${esc(s.label)}</span>
-          <label class="m3-switch">
-            <input type="checkbox" ${PREFS.streams[s.id] ? "checked" : ""} onchange="togglePref('streams','${s.id}',this.checked)" />
-            <span class="m3-slider"></span>
-          </label>
-        </div>
-      `).join("");
-      document.getElementById("scrim").classList.add("open");
-      document.getElementById("customize-dialog").classList.add("open");
-    }
-
-    function togglePref(group, key, val) {
-      PREFS[group][key] = val;
-      savePrefs();
-      applyPrefs();
-    }
-
-    function resetPrefs() {
-      PREFS = JSON.parse(JSON.stringify(DEFAULT_PREFS));
-      savePrefs();
-      applyPrefs();
-      openCustomize();
-    }
-
-    function closeAllModals() {
-      document.getElementById("scrim").classList.remove("open");
-      document.getElementById("side-sheet").classList.remove("open");
-      document.getElementById("customize-dialog").classList.remove("open");
-    }
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeAllModals(); });
-
-    function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
-
-    /* Self-contained GFM Markdown -> HTML renderer */
-    function renderInline(text) {
-      let s = esc(text);
-      const codeSpans = [];
-      s = s.replace(/`([^`]+)`/g, (_, code) => {
-        codeSpans.push(`<code>${code}</code>`);
-        return `\x00CODE${codeSpans.length - 1}\x00`;
-      });
-      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[^)\s]+)\)/g, (_, label, href) => {
-        const safeHref = /^https?:\/\//i.test(href) ? href : "#";
-        const target = safeHref !== "#" ? ' target="_blank" rel="noopener"' : "";
-        return `<a href="${safeHref}"${target}>${label}</a>`;
-      });
-      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-      s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-      s = s.replace(/\x00CODE(\d+)\x00/g, (_, idx) => codeSpans[Number(idx)]);
-      return s;
-    }
-
-    function renderMarkdown(md) {
-      const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
-      const out = [];
-      let i = 0;
-      const isTableSep = line => /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line);
-      const splitCells = line => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
-
-      while (i < lines.length) {
-        const line = lines[i];
-        if (!line.trim()) { i++; continue; }
-        if (/^\s*```/.test(line)) {
-          const codeLines = []; i++;
-          while (i < lines.length && !/^\s*```/.test(lines[i])) { codeLines.push(esc(lines[i])); i++; }
-          i++; out.push(`<pre><code>${codeLines.join("\n")}</code></pre>`); continue;
-        }
-        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push("<hr />"); i++; continue; }
-        const hm = line.match(/^(#{1,4})\s+(.*)$/);
-        if (hm) { out.push(`<h${hm[1].length}>${renderInline(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
-        if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
-          const headers = splitCells(line); i += 2;
-          const rows = [];
-          while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(splitCells(lines[i])); i++; }
-          const thead = `<thead><tr>${headers.map(h => `<th>${renderInline(h)}</th>`).join("")}</tr></thead>`;
-          const tbody = `<tbody>${rows.map(r => `<tr>${headers.map((_, idx) => `<td>${renderInline(r[idx] || "")}</td>`).join("")}</tr>`).join("")}</tbody>`;
-          out.push(`<div class="md-table-wrap"><table>${thead}${tbody}</table></div>`);
-          continue;
-        }
-        if (/^\s*>\s?/.test(line)) {
-          const bq = [];
-          while (i < lines.length && /^\s*>\s?/.test(lines[i])) { bq.push(renderInline(lines[i].replace(/^\s*>\s?/, ""))); i++; }
-          out.push(`<blockquote>${bq.join("<br />")}</blockquote>`); continue;
-        }
-        if (/^\s*[-*+]\s+/.test(line)) {
-          const items = [];
-          while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-            const raw = lines[i].replace(/^\s*[-*+]\s+/, "");
-            const tm = raw.match(/^\[([ xX])\]\s+(.*)$/);
-            if (tm) {
-              const checked = tm[1].toLowerCase() === "x";
-              items.push(`<li class="task-item"><span class="task-box ${checked ? "checked" : ""}">${checked ? "&#10003;" : ""}</span><span>${renderInline(tm[2])}</span></li>`);
-            } else { items.push(`<li>${renderInline(raw)}</li>`); }
-            i++;
-          }
-          out.push(`<ul>${items.join("")}</ul>`); continue;
-        }
-        if (/^\s*\d+\.\s+/.test(line)) {
-          const items = [];
-          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
-          out.push(`<ol>${items.join("")}</ol>`); continue;
-        }
-        const para = [];
-        while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|>\s?|[-*+]\s|\d+\.\s|-{3,}\s*$)/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))) {
-          para.push(renderInline(lines[i].trim())); i++;
-        }
-        out.push(`<p>${para.join(" ")}</p>`);
-      }
-      return out.join("\n");
-    }
-
-    async function openDoc(name) {
-      document.getElementById("sheet-title").textContent = name;
-      document.getElementById("sheet-body").innerHTML = "<p>Loading...</p>";
-      document.getElementById("scrim").classList.add("open");
-      document.getElementById("side-sheet").classList.add("open");
-      try {
-        const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
-        const data = await res.json();
-        document.getElementById("sheet-body").innerHTML = renderMarkdown(data.content || data.error || "Not yet generated.");
-      } catch {
-        document.getElementById("sheet-body").innerHTML = "<p>Failed to load document.</p>";
-      }
-    }
-
-    async function control(target, action) {
-      await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target, action }) });
-      await poll();
-    }
-
-    async function setMode(mode) {
-      await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
-      await poll();
-    }
-
-    async function clearLogs() {
-      await fetch("/api/logs/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream: PREFS.activeStream }) });
-      await poll();
-    }
-
-    function renderProcess(name, info, isEsp32) {
-      const running = Boolean(info && info.running);
-      const dot = document.getElementById("dot-" + name);
-      const badge = document.getElementById("badge-" + name);
-      const pid = document.getElementById("pid-" + name);
-      const btnStart = document.getElementById("btn-start-" + name);
-      const btnStop = document.getElementById("btn-stop-" + name);
-
-      if (name === "sensor01" && isEsp32) {
-        dot.className = "dot warn"; badge.className = "badge warn"; badge.textContent = "HARDWARE";
-        pid.textContent = "-"; btnStart.disabled = true; btnStop.disabled = true; return;
-      }
-      dot.className = "dot " + (running ? "up" : "down");
-      badge.className = "badge " + (running ? "ok" : "err");
-      badge.textContent = running ? "ACTIVE" : "STOPPED";
-      pid.textContent = running ? String(info.pid) : "-";
-      btnStart.disabled = running; btnStop.disabled = !running;
-    }
-
-    async function poll() {
-      try {
-        const res = await fetch("/api/state", { cache: "no-store" });
-        const d = await res.json();
-
-        const isEsp32 = d.mode === "esp32";
-        document.getElementById("mode-virtual").classList.toggle("active", !isEsp32);
-        document.getElementById("mode-esp32").classList.toggle("active", isEsp32);
-        document.getElementById("hw-banner").classList.toggle("show", isEsp32);
-
-        renderProcess("sensor01", d.processes.sensor01, isEsp32);
-        renderProcess("sensor02b", d.processes.sensor02b, false);
-        renderProcess("bridge", d.processes.bridge, false);
-
-        for (const s of ["sensor01", "sensor02b"]) {
-          const el = document.getElementById("val-" + s);
-          const t = d.telemetry && d.telemetry[s];
-          if (t) { el.textContent = `${Number(t.temperature).toFixed(1)} C / ${Number(t.hum).toFixed(1)} %`; el.className = "stat"; }
-          else { el.textContent = "--.- C / --.- %"; el.className = "stat muted"; }
-        }
-
-        const br = d.bridge || { forwarded: 0, rejected: 0 };
-        const brEl = document.getElementById("val-bridge");
-        brEl.textContent = `${br.forwarded} fwd / ${br.rejected} rej`;
-        brEl.className = br.forwarded > 0 ? "stat" : "stat muted";
-
-        document.getElementById("infra-list").innerHTML = (d.probes || []).map(p => {
-          let dotCls = p.up ? "up" : "down", badgeCls = p.up ? "ok" : "err", statusText = p.up ? `UP ${p.latency_ms}ms` : "DOWN";
-          if (p.expect_closed) { dotCls = p.up ? "down" : "up"; badgeCls = p.up ? "err" : "ok"; statusText = p.up ? "OPEN (!)" : "CLOSED"; }
-          const actionLink = p.url ? `<a class="m3-btn m3-btn-tonal" style="height:28px;padding:0 12px;font-size:12px" href="${esc(p.url)}" target="_blank" rel="noopener">Open</a>` : "";
-          return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="dot ${dotCls}"></span><span>${esc(p.label)}</span></div><div class="item-sub mono">${esc(p.host)}:${esc(p.port)}</div></div><div class="item-right">${actionLink}<span class="badge ${badgeCls}">${statusText}</span></div></div>`;
-        }).join("");
-
-        // VM & Host Stats
-        const vm = d.vm_stats || {};
-        const vmBadge = document.getElementById("vm-online-badge");
-        vmBadge.textContent = vm.online ? "ONLINE" : "OFFLINE";
-        vmBadge.className = "badge " + (vm.online ? "ok" : "err");
-        document.getElementById("vm-uptime").textContent = vm.online ? `VM uptime: ${vm.uptime}` : "VM offline";
-        document.getElementById("vm-cpu").textContent = vm.online ? `${vm.cpu_pct}% (${vm.load_avg.split(" ")[0]})` : "--";
-        document.getElementById("vm-ram").textContent = vm.online ? `${vm.ram_used_mb} / ${vm.ram_total_mb} MB` : "-- / 3072 MB";
-        document.getElementById("vm-disk").textContent = vm.online ? `${vm.disk_pct}%` : "--%";
-        const vmRamPct = vm.online && vm.ram_total_mb ? Math.min(100, Math.round(vm.ram_used_mb * 100 / vm.ram_total_mb)) : 0;
-        document.getElementById("vm-ram-bar").style.width = vmRamPct + "%";
-        document.getElementById("vm-services").innerHTML = Object.entries(vm.services || {}).map(([k, v]) =>
-          `<span class="badge ${v === "active" ? "ok" : "err"}">${esc(k)}: ${esc(v)}</span>`
-        ).join("");
-
-        const host = d.host_stats || {};
-        document.getElementById("host-ram").textContent = `${host.ram_used_gb || 0} / ${host.ram_total_gb || 0} GB`;
-        document.getElementById("host-ram-pct").textContent = `${host.ram_pct || 0}%`;
-        document.getElementById("host-ram-bar").style.width = `${host.ram_pct || 0}%`;
-        const hm = document.getElementById("host-mosq-badge");
-        hm.textContent = `Mosquitto: ${host.mosquitto_service || "unknown"}`;
-        hm.className = "badge " + (host.mosquitto_service === "running" ? "ok" : "warn");
-
-        const dk = vm.docker || [];
-        document.getElementById("vm-docker-cnt").textContent = `${dk.length} running`;
-        document.getElementById("vm-docker-list").innerHTML = dk.map(x => {
-          const [name] = x.split("|");
-          return `<span class="badge sec">${esc(name)}</span>`;
-        }).join("");
-
-        document.getElementById("git-sha").textContent = `git: ${d.git?.head || "unknown"}`;
-        document.getElementById("sync-ts").textContent = d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : "--:--:--";
-
-        LAST_STREAMS = d.log_streams || {};
-        renderActiveLog();
-      } catch {
-        document.getElementById("sync-ts").textContent = "offline";
-      }
-    }
-
-    applyPrefs();
-    poll();
-    setInterval(poll, 1000);
-  </script>
 </body>
 </html>

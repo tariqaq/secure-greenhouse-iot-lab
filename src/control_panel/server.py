@@ -49,7 +49,16 @@ PROBES = [
     {"id": "nodered_1880", "label": "Node-RED", "host": "127.0.0.1", "port": 1880, "url": "http://127.0.0.1:1880"},
 ]
 
+STATIC_FILES = {
+    "/": (BASE_DIR / "index.html", "text/html; charset=utf-8"),
+    "/index.html": (BASE_DIR / "index.html", "text/html; charset=utf-8"),
+    "/styles.css": (BASE_DIR / "styles.css", "text/css; charset=utf-8"),
+    "/scene3d.js": (BASE_DIR / "scene3d.js", "application/javascript; charset=utf-8"),
+    "/app.js": (BASE_DIR / "app.js", "application/javascript; charset=utf-8"),
+}
+
 MOSQUITTO_LOG_CANDIDATES = [
+    Path(r"C:\ProgramData\greenhouse-lab\mosquitto.log"),
     Path(r"C:\ProgramData\mosquitto\log\mosquitto.log"),
     Path(r"C:\Program Files\mosquitto\mosquitto.log"),
     Path(r"C:\mosquitto\log\mosquitto.log"),
@@ -57,9 +66,24 @@ MOSQUITTO_LOG_CANDIDATES = [
 ]
 
 VM_COLLECT_PY = """
-import json, shutil, subprocess
+import json, shutil, subprocess, time
+def read_cpu():
+    parts = open('/proc/stat').readline().split()[1:]
+    vals = [int(x) for x in parts[:8]]
+    idle = vals[3] + vals[4]
+    return idle, sum(vals)
+try:
+    i1, t1 = read_cpu()
+    time.sleep(0.2)
+    i2, t2 = read_cpu()
+    dt = max(1, t2 - t1)
+    cpu_pct = round(max(0.0, min(100.0, (1.0 - (i2 - i1) / dt) * 100.0)), 1)
+except Exception:
+    cpu_pct = None
 up = open('/proc/uptime').read().split()[0]
 la = open('/proc/loadavg').read().split()[:3]
+if cpu_pct is None:
+    cpu_pct = min(100.0, round(float(la[0]) * 25.0, 1))
 mi = {}
 for l in open('/proc/meminfo'):
     if ':' in l:
@@ -67,34 +91,52 @@ for l in open('/proc/meminfo'):
 tot = round(mi.get('MemTotal', 0) / 1024)
 avail = round(mi.get('MemAvailable', 0) / 1024)
 used = max(0, tot - avail)
+ram_pct = round((used * 100.0 / tot), 1) if tot > 0 else 0.0
 du = shutil.disk_usage('/')
-disk_pct = round(du.used * 100 / du.total, 1)
-def cmd(a):
+disk_pct = round(du.used * 100.0 / du.total, 1)
+disk_used_gb = round(du.used / (1024 ** 3), 1)
+disk_total_gb = round(du.total / (1024 ** 3), 1)
+def cmd(a, timeout=2.5):
     try:
-        return subprocess.check_output(a, stderr=subprocess.DEVNULL, text=True, timeout=2).strip()
+        return subprocess.check_output(a, stderr=subprocess.DEVNULL, text=True, timeout=timeout).strip()
     except Exception:
         return ''
-svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban')}
-dk = [l for l in cmd(['docker', 'ps', '--format', '{{.Names}}|{{.Status}}']).splitlines() if l]
-def tail(p, n=20):
+svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')}
+dk_raw = [l for l in cmd(['sudo', '-n', 'docker', 'ps', '--format', '{{.Names}}|{{.Status}}|{{.Image}}']).splitlines() if l]
+dk = []
+for row in dk_raw:
+    p = row.split('|', 2)
+    if len(p) == 3:
+        dk.append({'name': p[0], 'status': p[1], 'image': p[2]})
+def tail(p, n=60):
     try:
         with open(p, 'r', errors='replace') as f:
             return [x.rstrip() for x in f.readlines()[-n:]]
     except Exception:
         return []
-ng = tail('/var/log/nginx/access.log', 15) + tail('/var/log/nginx/error.log', 8)
-au = tail('/var/log/auth.log', 20) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '15', '--no-pager']).splitlines() if l]
-dm = [l for l in cmd(['docker', 'logs', '--tail', '15', 'monitoring-nodered-1']).splitlines() if l] or dk
+ng = tail('/var/log/nginx/onem2m.json', 60)
+au = tail('/var/log/auth.log', 40) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '30', '--no-pager']).splitlines() if l]
+dm = [l for l in cmd(['sudo', '-n', 'docker', 'logs', '--tail', '40', 'monitoring-nodered-1'], timeout=3.0).splitlines() if l]
 print(json.dumps({
-    'uptime_s': int(float(up)), 'load_avg': la, 'ram_used_mb': used, 'ram_total_mb': tot,
-    'disk_pct': disk_pct, 'services': svcs, 'docker': dk,
-    'logs': {'nginx_onem2m': ng[-20:], 'ubuntu_auth': au[-20:], 'docker_monitoring': dm[-20:]}
+    'cpu_pct': cpu_pct, 'uptime_s': int(float(up)), 'load_avg': la,
+    'ram_used_mb': used, 'ram_total_mb': tot, 'ram_pct': ram_pct,
+    'disk_pct': disk_pct, 'disk_used_gb': disk_used_gb, 'disk_total_gb': disk_total_gb,
+    'services': svcs, 'docker': dk,
+    'logs': {'nginx_onem2m': ng[-60:], 'ubuntu_auth': au[-40:], 'docker_monitoring': dm[-40:]}
 }))
 """.strip()
 
 
 def utc_now_hms() -> str:
     return datetime.now(timezone.utc).strftime("%H:%M:%S")
+
+
+class FILETIME(ctypes.Structure):
+    _fields_ = [("dwLowDateTime", ctypes.c_ulong), ("dwHighDateTime", ctypes.c_ulong)]
+
+
+def _ft_to_int(ft: FILETIME) -> int:
+    return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
 
 
 class MEMORYSTATUSEX(ctypes.Structure):
@@ -310,11 +352,12 @@ class TelemetryCache:
 
     def __init__(self):
         self.lock = threading.Lock()
+        self._prev_cpu_times = None
         self.data = {
             "probes": [dict(p, up=False, latency_ms=None) for p in PROBES],
             "git": {"head": "unknown", "branch": "main"},
-            "vm_stats": {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []},
-            "host_stats": {"ram_pct": 0, "ram_used_gb": 0, "ram_total_gb": 0, "mosquitto_service": "unknown"},
+            "vm_stats": {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []},
+            "host_stats": {"cpu_pct": 0.0, "cpu_cores": os.cpu_count() or 0, "ram_pct": 0, "ram_used_gb": 0, "ram_total_gb": 0, "mosquitto_service": "unknown", "logshipper_running": False},
             "ext_logs": {
                 "mosquitto": [],
                 "nginx_onem2m": [],
@@ -365,6 +408,22 @@ class TelemetryCache:
             return {"head": "unknown", "branch": "main"}
 
     def _collect_host_stats(self) -> dict:
+        cpu_pct = 0.0
+        try:
+            idle_ft, kernel_ft, user_ft = FILETIME(), FILETIME(), FILETIME()
+            if ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle_ft), ctypes.byref(kernel_ft), ctypes.byref(user_ft)):
+                cur = (_ft_to_int(idle_ft), _ft_to_int(kernel_ft), _ft_to_int(user_ft))
+                if self._prev_cpu_times is not None:
+                    d_idle = cur[0] - self._prev_cpu_times[0]
+                    d_kernel = cur[1] - self._prev_cpu_times[1]
+                    d_user = cur[2] - self._prev_cpu_times[2]
+                    d_total = d_kernel + d_user
+                    if d_total > 0:
+                        cpu_pct = round(max(0.0, min(100.0, (1.0 - d_idle / d_total) * 100.0)), 1)
+                self._prev_cpu_times = cur
+        except Exception:
+            pass
+
         ram_pct, used_gb, total_gb = 0, 0.0, 0.0
         try:
             mem = MEMORYSTATUSEX()
@@ -389,11 +448,24 @@ class TelemetryCache:
         except Exception:
             pass
 
+        logshipper_running = False
+        try:
+            res = subprocess.run(
+                ["wmic", "process", "where", "CommandLine like '%logshipper.py%'", "get", "ProcessId"],
+                capture_output=True, text=True, timeout=1.5, check=False,
+            )
+            logshipper_running = any(tok.strip().isdigit() for tok in res.stdout.splitlines())
+        except Exception:
+            pass
+
         return {
+            "cpu_pct": cpu_pct,
+            "cpu_cores": os.cpu_count() or 0,
             "ram_pct": ram_pct,
             "ram_used_gb": used_gb,
             "ram_total_gb": total_gb,
             "mosquitto_service": mosq_svc,
+            "logshipper_running": logshipper_running,
         }
 
     def _collect_mosquitto_log(self) -> list:
@@ -401,14 +473,14 @@ class TelemetryCache:
             if path.exists():
                 try:
                     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    return lines[-25:]
+                    return lines[-80:]
                 except OSError:
                     continue
         return []
 
     def _collect_vm(self) -> tuple:
         if not SSH_KEY.exists():
-            return {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []}, {}
+            return {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}, {}
         try:
             b64 = base64.b64encode(VM_COLLECT_PY.encode("utf-8")).decode("ascii")
             res = subprocess.run(
@@ -421,7 +493,7 @@ class TelemetryCache:
                     "labadmin@192.168.56.10",
                     f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\"",
                 ],
-                capture_output=True, text=True, timeout=4.5, check=False,
+                capture_output=True, text=True, timeout=6.0, check=False,
             )
             if res.returncode == 0 and res.stdout.strip():
                 payload = json.loads(res.stdout.strip().splitlines()[-1])
@@ -429,14 +501,17 @@ class TelemetryCache:
                 hrs, rem = divmod(up_s, 3600)
                 mins = rem // 60
                 load_vals = payload.get("load_avg") or ["0", "0", "0"]
-                cpu_est = min(100.0, round(float(load_vals[0]) * 25.0, 1))
                 vm_stats = {
                     "online": True,
-                    "cpu_pct": cpu_est,
+                    "cpu_pct": payload.get("cpu_pct", 0.0),
                     "ram_used_mb": payload.get("ram_used_mb", 0),
                     "ram_total_mb": payload.get("ram_total_mb", 3072),
+                    "ram_pct": payload.get("ram_pct", 0.0),
                     "load_avg": " ".join(load_vals),
-                    "disk_pct": payload.get("disk_pct", 0),
+                    "disk_pct": payload.get("disk_pct", 0.0),
+                    "disk_used_gb": payload.get("disk_used_gb", 0.0),
+                    "disk_total_gb": payload.get("disk_total_gb", 0.0),
+                    "uptime_s": up_s,
                     "uptime": f"{hrs}h {mins}m",
                     "services": payload.get("services", {}),
                     "docker": payload.get("docker", []),
@@ -444,7 +519,7 @@ class TelemetryCache:
                 return vm_stats, payload.get("logs", {})
         except Exception:
             pass
-        return {"online": False, "ram_total_mb": 3072, "services": {}, "docker": []}, {}
+        return {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}, {}
 
     def _loop(self):
         tick = 0
@@ -540,8 +615,12 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path in ("/", "/index.html"):
-            self._send(200, "text/html; charset=utf-8", INDEX_FILE.read_bytes())
+        if parsed.path in STATIC_FILES:
+            fpath, ctype = STATIC_FILES[parsed.path]
+            if not fpath.exists():
+                self._send_json(404, {"error": "Static file not found"})
+                return
+            self._send(200, ctype, fpath.read_bytes())
         elif parsed.path == "/api/state":
             self._send_json(200, build_state())
         elif parsed.path == "/api/doc":
