@@ -46,7 +46,7 @@ PROBES = [
     {"id": "vm_ssh", "label": "Ubuntu VM SSH", "host": "192.168.56.10", "port": 22},
     {"id": "nginx_8443", "label": "Nginx mTLS / Mobius", "host": "192.168.56.10", "port": 8443},
     {"id": "grafana_3000", "label": "Grafana", "host": "127.0.0.1", "port": 3000, "url": "http://127.0.0.1:3000"},
-    {"id": "nodered_1880", "label": "Node-RED", "host": "127.0.0.1", "port": 1880},
+    {"id": "nodered_1880", "label": "Node-RED", "host": "127.0.0.1", "port": 1880, "url": "http://127.0.0.1:1880"},
 ]
 
 MOSQUITTO_LOG_CANDIDATES = [

@@ -110,12 +110,19 @@ function Invoke-HostPhase {
         }
     }
 
-    # 3. Host-Only adapter check
+    # 3. Host-Only adapter check (auto-create/configure if missing)
     $hostOnly = Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue
     if ($hostOnly) {
         Write-Host "  [OK] VirtualBox Host-Only adapter active on $HostIp"
     } else {
-        Write-Warning "Host-Only IP $HostIp not found. Create/configure VirtualBox Host-Only Network (192.168.56.1/24) before starting VM."
+        Invoke-Action "Create/configure VirtualBox Host-Only adapter at $HostIp/24" {
+            $out = & $VBoxManage hostonlyif create 2>&1
+            $match = ($out | Out-String) -match "Interface '([^']+)' was successfully created"
+            if (-not $match) { throw "Failed to create VirtualBox Host-Only adapter: $out" }
+            $ifName = $Matches[1]
+            & $VBoxManage hostonlyif ipconfig $ifName --ip $HostIp --netmask 255.255.255.0
+            if ($LASTEXITCODE) { throw "Failed to configure IP $HostIp on '$ifName'" }
+        }
     }
 
     # 4. Scoped Windows Firewall rule
@@ -215,17 +222,32 @@ function Invoke-PlatformPhase {
     Write-Step "Phase: platform (Mobius 3.0.1, MySQL, nginx mTLS 8443, UFW/fail2ban/RBAC, ACPs, logshipper)"
     $sshBase = @('-i', $SshKey, '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
-    Invoke-Action "Transfer deploy/platform/* and non-CA PKI certs (NEVER ca.key) to ${VmIp}" {
+    Invoke-Action "Transfer deploy/platform/*, src/logshipper.py, and non-CA PKI certs (NEVER ca.key) to ${VmIp}" {
         & ssh @sshBase "labadmin@$VmIp" "mkdir -p ~/platform ~/pki"
         & scp @sshBase (Join-Path $Root 'deploy\platform\*') "labadmin@${VmIp}:~/platform/"
+        & scp @sshBase (Join-Path $Root 'src\logshipper.py') "labadmin@${VmIp}:~/platform/logshipper.py"
         foreach ($f in @('ca.crt', 'platform.crt', 'platform.key', 'revoked.crl', 'logshipper.crt', 'logshipper.key')) {
             & scp @sshBase (Join-Path $PkiDir $f) "labadmin@${VmIp}:~/pki/"
         }
     }
 
-    Invoke-Action "Run bootstrap.sh install + secure, provision_resources.py, and enable greenhouse-logshipper.service on ${VmIp}" {
-        & ssh @sshBase "labadmin@$VmIp" "chmod +x ~/platform/bootstrap.sh && sudo ~/platform/bootstrap.sh install && sudo ~/platform/bootstrap.sh secure"
-        & ssh @sshBase "labadmin@$VmIp" "sudo cp ~/platform/greenhouse-logshipper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now greenhouse-logshipper.service"
+    Invoke-Action "Install /etc/greenhouse/pki (0640 root:www-data), run bootstrap.sh install + secure, provision Mobius ACPs, and enable greenhouse-logshipper.service" {
+        $remoteCmd = @(
+            "set -e",
+            "sudo mkdir -p /etc/greenhouse/pki /opt/greenhouse-logshipper",
+            "id -u logshipper >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin logshipper",
+            "sudo cp ~/pki/ca.crt ~/pki/platform.crt ~/pki/platform.key ~/pki/revoked.crl ~/pki/logshipper.crt ~/pki/logshipper.key /etc/greenhouse/pki/",
+            "sudo chown root:www-data /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/platform.key /etc/greenhouse/pki/revoked.crl",
+            "sudo chmod 0644 /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/revoked.crl /etc/greenhouse/pki/logshipper.crt",
+            "sudo chmod 0640 /etc/greenhouse/pki/platform.key",
+            "sudo chown logshipper:logshipper /etc/greenhouse/pki/logshipper.key && sudo chmod 0600 /etc/greenhouse/pki/logshipper.key",
+            "chmod +x ~/platform/bootstrap.sh && sudo ~/platform/bootstrap.sh install && sudo ~/platform/bootstrap.sh secure",
+            "python3 ~/platform/provision_resources.py --apply-to-baseline",
+            "sudo cp ~/platform/logshipper.py /opt/greenhouse-logshipper/logshipper.py",
+            "test -x /opt/greenhouse-logshipper/venv/bin/python || (sudo python3 -m venv /opt/greenhouse-logshipper/venv && sudo /opt/greenhouse-logshipper/venv/bin/pip install -q paho-mqtt)",
+            "sudo cp ~/platform/greenhouse-logshipper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now greenhouse-logshipper.service"
+        ) -join " && "
+        & ssh @sshBase "labadmin@$VmIp" $remoteCmd
     }
 }
 
@@ -233,13 +255,64 @@ function Invoke-MonitoringPhase {
     Write-Step "Phase: monitoring (Docker Compose InfluxDB 2.7/Node-RED 4/Grafana 11.4.0, port-forwards, Control Panel)"
     $sshBase = @('-i', $SshKey, '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
-    Invoke-Action "Sync deploy/monitoring/* and dashboard mTLS cert to ${VmIp}:~/monitoring/ and bring up Docker Compose" {
+    Invoke-Action "Sync deploy/monitoring/* + dashboard mTLS cert, auto-generate .env if missing, bring up Docker Compose, and configure Grafana Viewer RBAC" {
         & ssh @sshBase "labadmin@$VmIp" "mkdir -p ~/monitoring/certs"
         & scp @sshBase -r (Join-Path $Root 'deploy\monitoring\*') "labadmin@${VmIp}:~/monitoring/"
         foreach ($f in @('ca.crt', 'dashboard.crt', 'dashboard.key')) {
             & scp @sshBase (Join-Path $PkiDir $f) "labadmin@${VmIp}:~/monitoring/certs/"
         }
-        & ssh @sshBase "labadmin@$VmIp" "cd ~/monitoring && docker compose up -d"
+        $monCmd = @'
+set -e
+cd ~/monitoring
+if [ ! -f .env ]; then
+  umask 077
+  INFLUX_PW=$(openssl rand -hex 16)
+  INFLUX_TOK=$(openssl rand -hex 24)
+  GRAF_PW=$(openssl rand -hex 16)
+  cat > .env <<EOF
+INFLUX_ORG=greenhouse
+INFLUX_BUCKET=security
+INFLUX_USER=secadmin
+INFLUX_PASSWORD=${INFLUX_PW}
+INFLUX_TOKEN=${INFLUX_TOK}
+GRAFANA_ADMIN_USER=secadmin
+GRAFANA_ADMIN_PASSWORD=${GRAF_PW}
+DASHBOARD_PKI_DIR=/home/labadmin/monitoring/certs
+EOF
+  chmod 0600 .env
+fi
+docker compose up -d
+sleep 5
+. ./.env
+for u in operator auditor; do
+  UPW=$(openssl rand -hex 16)
+  curl -sS -u "${GRAFANA_ADMIN_USER}:${GRAFANA_ADMIN_PASSWORD}" -H 'Content-Type: application/json' \
+    -d "{\"name\":\"${u}\",\"login\":\"${u}\",\"password\":\"${UPW}\",\"OrgId\":1}" \
+    http://127.0.0.1:3000/api/admin/users >/dev/null || true
+done
+'@
+        & ssh @sshBase "labadmin@$VmIp" $monCmd
+    }
+
+    Invoke-Action "Start combined SSH port-forward (127.0.0.1:3000 Grafana + 127.0.0.1:1880 Node-RED) if not already listening" {
+        $t3000 = Test-NetConnection -ComputerName '127.0.0.1' -Port 3000 -InformationLevel Quiet -WarningAction SilentlyContinue
+        $t1880 = Test-NetConnection -ComputerName '127.0.0.1' -Port 1880 -InformationLevel Quiet -WarningAction SilentlyContinue
+        if (-not ($t3000 -and $t1880)) {
+            $tunnelArgs = @('-N', '-L', '127.0.0.1:3000:127.0.0.1:3000', '-L', '127.0.0.1:1880:127.0.0.1:1880') + $sshBase + @("labadmin@$VmIp")
+            Start-Process -FilePath 'ssh' -ArgumentList $tunnelArgs -WindowStyle Hidden
+        }
+    }
+
+    Invoke-Action "Start Windows Mosquitto logshipper daemon (src/logshipper.py)" {
+        $logArgs = @(
+            (Join-Path $Root 'src\logshipper.py'),
+            '--log', 'C:/ProgramData/greenhouse-lab/mosquitto.log',
+            '--host', $HostIp, '--port', '8883', '--topic-host', 'windows',
+            '--ca', (Join-Path $PkiDir 'ca.crt'),
+            '--cert', (Join-Path $PkiDir 'logshipper.crt'),
+            '--key', (Join-Path $PkiDir 'logshipper.key')
+        )
+        Start-Process -FilePath $VenvPy -ArgumentList $logArgs -WindowStyle Hidden
     }
 
     Invoke-Action "Launch Control Panel on http://127.0.0.1:8788 if not already listening" {
@@ -257,6 +330,7 @@ function Invoke-VerifyPhase {
     $p8443 = Test-NetConnection -ComputerName $VmIp -Port 8443 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p7579 = Test-NetConnection -ComputerName $VmIp -Port 7579 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p3000 = Test-NetConnection -ComputerName '127.0.0.1' -Port 3000 -InformationLevel Quiet -WarningAction SilentlyContinue
+    $p1880 = Test-NetConnection -ComputerName '127.0.0.1' -Port 1880 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p8788 = Test-NetConnection -ComputerName '127.0.0.1' -Port 8788 -InformationLevel Quiet -WarningAction SilentlyContinue
 
     Write-Host ("  Mosquitto 1883 closed: {0}" -f (-not $p1883))
@@ -264,6 +338,7 @@ function Invoke-VerifyPhase {
     Write-Host ("  Platform 8443 open:    {0}" -f $p8443)
     Write-Host ("  Mobius 7579 blocked:   {0}" -f (-not $p7579))
     Write-Host ("  Grafana 3000 tunnel:   {0}" -f $p3000)
+    Write-Host ("  Node-RED 1880 tunnel:  {0}" -f $p1880)
     Write-Host ("  Control Panel 8788:    {0}" -f $p8788)
 
     if (Test-Path -LiteralPath $VenvPy) {
