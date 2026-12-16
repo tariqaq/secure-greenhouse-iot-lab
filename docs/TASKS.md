@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 16 December 2026 (06:13 +08:00) — **ALL WORKSTREAMS COMPLETE**
+Updated: 16 December 2026 (09:55 +08:00) — **ALL WORKSTREAMS & FINAL POLISH COMPLETE**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -12,4 +12,4 @@ Updated: 16 December 2026 (06:13 +08:00) — **ALL WORKSTREAMS COMPLETE**
 
 ## Completed Milestones (Prior)
 - [x] Labs 1–7 live rebuild & verification (Mosquitto mTLS 8883 `7/7`, updater `5/5`, VM hardened Lynis `59 → 61`, nginx 8443 + Mobius ACPs `7/7`, monitoring stack + Grafana RBAC, A1–A7 TTDs `1.080 s`/`2.279 s`/`3.545 s` + A7 `fail2ban`, layered `sensor02`→`sensor02b` revocation/recovery).
-- [x] Material Design 3 Control Panel v1 live at `http://127.0.0.1:8788` (`07c9baf`).
+- [x] `tariqaq/netbug`-styled Control Panel + realistic twilight Three.js 3D Greenhouse World (`InstancedMesh` + off-tab pause, clamped callouts, unobstructed `Zone A`/`Zone B`/`Inside` views, 4s idle slow-orbit, equal-weight Temp+Humidity hero readouts), Grafana `:3000` + Node-RED `:1880` tunnels, and hardened `scripts/setup-all.ps1`.

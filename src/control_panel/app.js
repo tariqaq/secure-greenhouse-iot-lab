@@ -211,19 +211,18 @@
         sub.textContent = `mTLS 8883 → HTTPS mTLS 8443 · ${vm.online ? `VM up ${vm.uptime}` : "VM offline"} · ${isEsp32 ? "ESP32 hardware mode" : "Virtual mode"}`;
       }
 
-      // Hero big metrics
-      for (const [id, key] of [["hero-s01", "sensor01"], ["hero-s02b", "sensor02b"]]) {
-        const root = document.getElementById(id);
+      // Hero big metrics (equal-weight Temperature °C + Humidity % RH)
+      for (const [short, key] of [["s01", "sensor01"], ["s02b", "sensor02b"]]) {
         const t = d.telemetry?.[key];
         const running = Boolean(procs[key]?.running);
-        if (root) {
-          const v = root.querySelector('[data-role="val"]');
-          const s = root.querySelector('[data-role="sub"]');
-          if (v) v.textContent = t ? `${Number(t.temperature).toFixed(1)}°C` : "--.-°C";
-          if (s) {
-            const st = (key === "sensor01" && isEsp32) ? "hardware" : (running ? "live" : "stopped");
-            s.textContent = t ? `${Number(t.hum).toFixed(1)}% RH · ${st}` : `--.-% RH · ${st}`;
-          }
+        const tempEl = document.getElementById(`hero-${short}-temp`);
+        const humEl = document.getElementById(`hero-${short}-hum`);
+        const subEl = document.getElementById(`hero-${short}-sub`);
+        if (tempEl) tempEl.textContent = t ? `${Number(t.temperature).toFixed(1)}°C` : "--.-°C";
+        if (humEl) humEl.innerHTML = t ? `${Number(t.hum).toFixed(1)}% <span class="bm-unit">RH</span>` : `--.-% <span class="bm-unit">RH</span>`;
+        if (subEl) {
+          const st = (key === "sensor01" && isEsp32) ? "hardware" : (running ? "live" : "stopped");
+          subEl.textContent = st;
         }
         if (t && t.ts && t.ts !== LAST_TS[key]) {
           LAST_TS[key] = t.ts;

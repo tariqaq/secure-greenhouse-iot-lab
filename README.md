@@ -73,7 +73,7 @@ flowchart LR
 
 ## Quick Start (Control Panel & Reproducible Setup)
 
-- **Local Control Panel (Material Design 3):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (live 1s VM/Host telemetry, `sensor01`/`sensor02b`/`bridge` controls, individual live log streams, Customize Dashboard dialog, and formatted Markdown doc viewer).
+- **Local Control Panel (`netbug` UI + 3D Greenhouse Twin):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (realistic twilight Three.js 3D greenhouse with `InstancedMesh` GPU optimization & off-tab pause, live clamped callouts for `sensor01`/`sensor02b`/`Gateway · Mosquitto 8883`, unobstructed `Zone A`/`Zone B`/`Inside` camera views, 4s idle slow-orbit, equal-weight Temp+Humidity hero readouts, 1s non-blocking VM/Host telemetry, 7 live log streams, Customize popover, Grafana `:3000` + Node-RED `:1880` quick-launch, and formatted Markdown doc viewer).
 - **Reproduce on Fresh Windows 11 + VirtualBox:** `powershell -ExecutionPolicy Bypass -File scripts/setup-all.ps1 -Phase all -DryRun` (see [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) for phased execution).
 
 ## Repository Layout

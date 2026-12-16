@@ -70,14 +70,26 @@
 
         <div class="hero-r">
           <div class="big-metric" id="hero-s01">
-            <span class="bm-label">sensor01 · Zone A</span>
-            <span class="bm-val" data-role="val">--.-°C</span>
-            <span class="bm-sub" data-role="sub">--.-% RH · stopped</span>
+            <div class="bm-head">
+              <span class="bm-label">sensor01 · Zone A</span>
+              <span class="bm-sub" id="hero-s01-sub">stopped</span>
+            </div>
+            <div class="metric-pair">
+              <span class="bm-val" id="hero-s01-temp">--.-°C</span>
+              <span class="metric-sep" aria-hidden="true"></span>
+              <span class="bm-val" id="hero-s01-hum">--.-% <span class="bm-unit">RH</span></span>
+            </div>
           </div>
           <div class="big-metric" id="hero-s02b">
-            <span class="bm-label">sensor02b · Zone B</span>
-            <span class="bm-val" data-role="val">--.-°C</span>
-            <span class="bm-sub" data-role="sub">--.-% RH · stopped</span>
+            <div class="bm-head">
+              <span class="bm-label">sensor02b · Zone B</span>
+              <span class="bm-sub" id="hero-s02b-sub">stopped</span>
+            </div>
+            <div class="metric-pair">
+              <span class="bm-val" id="hero-s02b-temp">--.-°C</span>
+              <span class="metric-sep" aria-hidden="true"></span>
+              <span class="bm-val" id="hero-s02b-hum">--.-% <span class="bm-unit">RH</span></span>
+            </div>
           </div>
         </div>
       </div>
@@ -86,14 +98,16 @@
       <div class="chart-stage" data-widget="scene3d">
         <div class="chart-bar">
           <div class="cam-pills" role="group" aria-label="Camera presets">
-            <button class="s-pill active" type="button" data-cam="iso">Iso</button>
-            <button class="s-pill" type="button" data-cam="sensors">Sensors</button>
-            <button class="s-pill" type="button" data-cam="top">Top</button>
-            <button class="s-pill" type="button" data-cam="reset">Reset</button>
+            <button class="s-pill active" type="button" data-cam="overview">Overview</button>
+            <button class="s-pill" type="button" data-cam="sensor01">Zone A · sensor01</button>
+            <button class="s-pill" type="button" data-cam="sensor02b">Zone B · sensor02b</button>
+            <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
           <span class="chart-hint" id="chart-hint">Drag to orbit · scroll to zoom</span>
         </div>
-        <div id="three-canvas-wrap"></div>
+        <div id="three-canvas-wrap">
+          <div id="three-labels" class="three-labels"></div>
+        </div>
       </div>
 
       <!-- Unboxed 6-col Probe Strip -->
