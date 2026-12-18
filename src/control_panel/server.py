@@ -451,10 +451,15 @@ class TelemetryCache:
         logshipper_running = False
         try:
             res = subprocess.run(
-                ["wmic", "process", "where", "CommandLine like '%logshipper.py%'", "get", "ProcessId"],
-                capture_output=True, text=True, timeout=1.5, check=False,
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { $_.CommandLine -like '*logshipper.py*' }).Count -gt 0",
+                ],
+                capture_output=True, text=True, timeout=4.0, check=False,
             )
-            logshipper_running = any(tok.strip().isdigit() for tok in res.stdout.splitlines())
+            logshipper_running = res.stdout.strip().lower() == "true"
         except Exception:
             pass
 
