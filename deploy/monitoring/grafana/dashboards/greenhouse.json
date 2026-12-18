@@ -22,7 +22,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\" or r.type == \"tls_no_client_cert\" or r.type == \"cse_origin_mismatch\") |> group(columns: [\"type\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\" or r.type == \"tls_no_client_cert\" or r.type == \"cse_origin_mismatch\" or r.type == \"ssh_auth_failure\" or r.type == \"fail2ban_ban\") |> group(columns: [\"type\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
         }
       ]
     },
@@ -64,7 +64,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"alerts\" and r._field == \"count\") |> group() |> keep(columns: [\"_time\", \"rule\", \"severity\", \"source\", \"_value\"]) |> sort(columns: [\"_time\"], desc: true) |> limit(n: 50)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"alerts\" and r._field == \"detail\") |> group() |> keep(columns: [\"_time\", \"rule\", \"severity\", \"source\", \"_value\"]) |> rename(columns: {_value: \"detail\"}) |> sort(columns: [\"_time\"], desc: true) |> limit(n: 50)"
         }
       ]
     },
@@ -122,7 +122,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "### Greenhouse PKI & Certificate Expiry\n\n| Component | Identity / CN | Location |\n| --- | --- | --- |\n| Root CA | `greenhouse-ca` | `/pki/ca.crt` |\n| Monitoring Dashboard | `dashboard-monitoring` | `/pki/dashboard.crt` |\n| MQTT Broker | `192.168.56.1` | Host Mosquitto |\n| Platform Nginx | `192.168.56.10` | `/etc/nginx/certs/` |\n| Sensor Nodes | `sensor-01`, `sensor-02` | Device PKI |\n\n**Verification command (VM):**\n```bash\nopenssl x509 -in /pki/dashboard.crt -noout -subject -dates\n```\nRotate certificates before expiry and revoke compromised leaf certificates via CRL + Mobius ACP removal."
+        "content": "### Greenhouse PKI & Certificate Expiry Inventory (EC P-256)\n\n| Component | Subject CN | Expires (UTC) | Status |\n| --- | --- | --- | --- |\n| Root CA | `Greenhouse Lab CA` | `2027-12-15` | Active |\n| MQTT Broker | `broker` (`192.168.56.1`) | `2027-06-13` | Active |\n| Platform Nginx | `platform` (`192.168.56.10`) | `2027-06-13` | Active |\n| Sensor Zone A | `sensor01` | `2027-06-13` | Active |\n| Sensor Zone B (Old) | `sensor02` | `2027-06-13` | **REVOKED (CRL)** |\n| Sensor Zone B (New) | `sensor02b` | `2027-06-13` | Active |\n| MQTT→Mobius Bridge | `bridge` | `2027-06-13` | Active |\n| Monitoring Dashboard | `dashboard` | `2027-06-13` | Active |\n| Log Shipper | `logshipper` | `2027-06-13` | Active |\n| Platform Admin | `admin` | `2027-06-13` | Active |"
       }
     },
     {
