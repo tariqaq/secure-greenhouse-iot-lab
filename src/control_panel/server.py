@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import struct
 import subprocess
@@ -17,6 +18,11 @@ import sys
 import threading
 import time
 from urllib.parse import parse_qs, urlparse
+
+try:
+    from . import exporters
+except ImportError:
+    import exporters
 
 HOST = "127.0.0.1"
 PORT = 8788
@@ -26,6 +32,21 @@ INDEX_FILE = BASE_DIR / "index.html"
 PKI_DIR = REPO_ROOT / ".local" / "pki"
 SSH_KEY = REPO_ROOT / ".local" / "lab-admin"
 KNOWN_HOSTS = REPO_ROOT / ".local" / "known_hosts"
+
+TELEMETRY_HISTORY_MAXLEN = 2000
+EXPORT_LOG_MAXLEN = 500
+STATE_PROC_LOG_TAIL = 30
+STATE_EXT_LOG_TAIL = {
+    "mosquitto": 80,
+    "nginx_onem2m": 60,
+    "ubuntu_auth": 40,
+    "docker_monitoring": 40,
+}
+DEVICE_ZONES = {
+    "sensor01": "Zone A",
+    "sensor02b": "Zone B",
+}
+MAX_JSON_BODY_BYTES = 262144
 
 VENV_PYTHON = REPO_ROOT / ".local" / "Scripts" / "python.exe"
 PYTHON_BIN = str(VENV_PYTHON if VENV_PYTHON.exists() else Path(sys.executable))
@@ -72,6 +93,7 @@ MOSQUITTO_LOG_CANDIDATES = [
 ]
 
 VM_COLLECT_PY = """
+from collections import deque
 import json, shutil, subprocess, time
 def read_cpu():
     parts = open('/proc/stat').readline().split()[1:]
@@ -114,21 +136,21 @@ for row in dk_raw:
     p = row.split('|', 2)
     if len(p) == 3:
         dk.append({'name': p[0], 'status': p[1], 'image': p[2]})
-def tail(p, n=60):
+def tail(p, n=500):
     try:
         with open(p, 'r', errors='replace') as f:
-            return [x.rstrip() for x in f.readlines()[-n:]]
+            return [x.rstrip() for x in deque(f, maxlen=n)]
     except Exception:
         return []
-ng = tail('/var/log/nginx/onem2m.json', 60)
-au = tail('/var/log/auth.log', 40) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '30', '--no-pager']).splitlines() if l]
-dm = [l for l in cmd(['sudo', '-n', 'docker', 'logs', '--tail', '40', 'monitoring-nodered-1'], timeout=3.0).splitlines() if l]
+ng = tail('/var/log/nginx/onem2m.json', 500)
+au = tail('/var/log/auth.log', 500) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '200', '--no-pager']).splitlines() if l]
+dm = [l for l in cmd(['sudo', '-n', 'docker', 'logs', '--tail', '500', 'monitoring-nodered-1'], timeout=3.5).splitlines() if l]
 print(json.dumps({
     'cpu_pct': cpu_pct, 'uptime_s': int(float(up)), 'load_avg': la,
     'ram_used_mb': used, 'ram_total_mb': tot, 'ram_pct': ram_pct,
     'disk_pct': disk_pct, 'disk_used_gb': disk_used_gb, 'disk_total_gb': disk_total_gb,
     'services': svcs, 'docker': dk,
-    'logs': {'nginx_onem2m': ng[-60:], 'ubuntu_auth': au[-40:], 'docker_monitoring': dm[-40:]}
+    'logs': {'nginx_onem2m': ng[-500:], 'ubuntu_auth': au[-500:], 'docker_monitoring': dm[-500:]}
 }))
 """.strip()
 
@@ -194,20 +216,69 @@ class ProcessManager:
         self.mode = "virtual"
         self.procs = {"sensor01": None, "sensor02b": None, "bridge": None}
         self.telemetry = {"sensor01": None, "sensor02b": None}
+        self.last_seen_ts = {"sensor01": None, "sensor02b": None}
+        self.telemetry_history = deque(maxlen=TELEMETRY_HISTORY_MAXLEN)
         self.bridge_stats = {"forwarded": 0, "rejected": 0, "last_device": None, "last_ts": None}
-        self.logs = deque(maxlen=30)
+        self.logs = deque(maxlen=EXPORT_LOG_MAXLEN)
         self.stream_logs = {
-            "sensor01": deque(maxlen=30),
-            "sensor02b": deque(maxlen=30),
-            "bridge": deque(maxlen=30),
+            "sensor01": deque(maxlen=EXPORT_LOG_MAXLEN),
+            "sensor02b": deque(maxlen=EXPORT_LOG_MAXLEN),
+            "bridge": deque(maxlen=EXPORT_LOG_MAXLEN),
+        }
+        self.structured_stream_logs = {
+            "sensor01": deque(maxlen=EXPORT_LOG_MAXLEN),
+            "sensor02b": deque(maxlen=EXPORT_LOG_MAXLEN),
+            "bridge": deque(maxlen=EXPORT_LOG_MAXLEN),
         }
         self._log("system", "Control panel initialized")
 
     def _log(self, source: str, message: str):
+        now_ts = time.time()
         entry = f"{utc_now_hms()} [{source}] {message}"
         self.logs.append(entry)
         if source in self.stream_logs:
             self.stream_logs[source].append(entry)
+            self.structured_stream_logs[source].append({
+                "ts": now_ts,
+                "source": source,
+                "message": message,
+                "raw": entry,
+            })
+
+    def _record_telemetry_locked(self, target: str, parsed: dict) -> dict:
+        now_ts = time.time()
+        raw_ts = parsed.get("ts")
+        try:
+            ts_val = float(raw_ts) if raw_ts is not None else now_ts
+        except (TypeError, ValueError):
+            ts_val = now_ts
+        zone = DEVICE_ZONES.get(target, target)
+        bridge_proc = self.procs.get("bridge")
+        bridge_running = bridge_proc is not None and bridge_proc.poll() is None
+        reading = {
+            "ts": ts_val,
+            "device": target,
+            "zone": zone,
+            "temperature": parsed.get("temperature"),
+            "hum": parsed.get("hum"),
+            "unit": parsed.get("unit", "C"),
+            "bridge_running": bridge_running,
+        }
+        self.telemetry[target] = {
+            "temperature": reading["temperature"],
+            "hum": reading["hum"],
+            "unit": reading["unit"],
+            "ts": reading["ts"],
+            "zone": zone,
+            "last_seen_ts": now_ts,
+        }
+        self.last_seen_ts[target] = now_ts
+        self.telemetry_history.append(reading)
+        return reading
+
+    def record_telemetry(self, target: str, parsed: dict) -> dict:
+        with self.lock:
+            return self._record_telemetry_locked(target, parsed)
 
     def clear_logs(self, stream: str = "all"):
         with self.lock:
@@ -215,8 +286,11 @@ class ProcessManager:
                 self.logs.clear()
                 for q in self.stream_logs.values():
                     q.clear()
+                for q in self.structured_stream_logs.values():
+                    q.clear()
             elif stream in self.stream_logs:
                 self.stream_logs[stream].clear()
+                self.structured_stream_logs[stream].clear()
 
     def _build_cmd_and_env(self, target: str):
         env = os.environ.copy()
@@ -273,12 +347,7 @@ class ProcessManager:
                     try:
                         parsed = json.loads(line)
                         if isinstance(parsed, dict) and "temperature" in parsed and "hum" in parsed:
-                            self.telemetry[target] = {
-                                "temperature": parsed.get("temperature"),
-                                "hum": parsed.get("hum"),
-                                "unit": parsed.get("unit", "C"),
-                                "ts": parsed.get("ts"),
-                            }
+                            self._record_telemetry_locked(target, parsed)
                             self._log(target, f"T={parsed['temperature']}C H={parsed['hum']}%")
                             continue
                     except ValueError:
@@ -363,29 +432,51 @@ class ProcessManager:
             self.stop("sensor01")
         return {"ok": True, "mode": mode}
 
+    def _proc_info_locked(self) -> dict:
+        proc_info = {}
+        for name, proc in self.procs.items():
+            running = proc is not None and proc.poll() is None
+            proc_info[name] = {
+                "running": running,
+                "pid": proc.pid if running else None,
+            }
+        return proc_info
+
     def snapshot(self) -> dict:
         with self.lock:
-            proc_info = {}
-            for name, proc in self.procs.items():
-                running = proc is not None and proc.poll() is None
-                proc_info[name] = {
-                    "running": running,
-                    "pid": proc.pid if running else None,
-                }
             return {
                 "mode": self.mode,
-                "processes": proc_info,
-                "telemetry": dict(self.telemetry),
+                "processes": self._proc_info_locked(),
+                "telemetry": {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.telemetry.items()},
+                "last_seen_ts": dict(self.last_seen_ts),
+                "telemetry_history_count": len(self.telemetry_history),
+                "bridge": dict(self.bridge_stats),
+                "logs": list(self.logs)[-STATE_PROC_LOG_TAIL:],
+                "proc_streams": {k: list(v)[-STATE_PROC_LOG_TAIL:] for k, v in self.stream_logs.items()},
+            }
+
+    def export_snapshot(self) -> dict:
+        with self.lock:
+            return {
+                "mode": self.mode,
+                "processes": self._proc_info_locked(),
+                "telemetry": {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.telemetry.items()},
+                "last_seen_ts": dict(self.last_seen_ts),
+                "telemetry_history": [dict(r) for r in self.telemetry_history],
+                "telemetry_history_count": len(self.telemetry_history),
                 "bridge": dict(self.bridge_stats),
                 "logs": list(self.logs),
                 "proc_streams": {k: list(v) for k, v in self.stream_logs.items()},
+                "structured_proc_streams": {
+                    k: [dict(item) for item in v] for k, v in self.structured_stream_logs.items()
+                },
             }
 
 
 class TelemetryCache:
     """Non-blocking background collector so GET /api/state stays <20ms."""
 
-    def __init__(self):
+    def __init__(self, start_thread: bool = True):
         self.lock = threading.Lock()
         self._prev_cpu_times = None
         self._cached_logshipper = False
@@ -405,7 +496,11 @@ class TelemetryCache:
         }
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
-        self._thread.start()
+        if start_thread:
+            self._thread.start()
+
+    def stop(self):
+        self._stop.set()
 
     def _probe_tcp(self, item: dict, timeout: float = 0.35) -> dict:
         start = time.perf_counter()
@@ -521,8 +616,8 @@ class TelemetryCache:
         for path in MOSQUITTO_LOG_CANDIDATES:
             if path.exists():
                 try:
-                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    return lines[-80:]
+                    with path.open("r", encoding="utf-8", errors="replace") as fh:
+                        return [line.rstrip("\r\n") for line in deque(fh, maxlen=EXPORT_LOG_MAXLEN)]
                 except OSError:
                     continue
         return []
@@ -603,28 +698,38 @@ class TelemetryCache:
                 self.data["probes"] = probes
                 self.data["git"] = git_info
                 self.data["host_stats"] = host_stats
-                self.data["ext_logs"]["mosquitto"] = mosq_log
+                self.data["ext_logs"]["mosquitto"] = mosq_log[-EXPORT_LOG_MAXLEN:]
                 if vm_stats is not None:
                     self.data["vm_stats"] = vm_stats
                 if vm_logs:
                     for key in ("nginx_onem2m", "ubuntu_auth", "docker_monitoring"):
                         if key in vm_logs:
-                            self.data["ext_logs"][key] = vm_logs[key]
+                            self.data["ext_logs"][key] = list(vm_logs[key])[-EXPORT_LOG_MAXLEN:]
                 self.data["collected_at"] = datetime.now(timezone.utc).isoformat()
 
             tick += 1
             self._stop.wait(1.5)
 
-    def get(self) -> dict:
+    def get(self, compact: bool = True) -> dict:
         with self.lock:
+            if compact:
+                ext_logs = {
+                    k: list(v)[-STATE_EXT_LOG_TAIL.get(k, 80):]
+                    for k, v in self.data["ext_logs"].items()
+                }
+            else:
+                ext_logs = {k: list(v) for k, v in self.data["ext_logs"].items()}
             return {
                 "probes": list(self.data["probes"]),
                 "git": dict(self.data["git"]),
                 "vm_stats": dict(self.data["vm_stats"]),
                 "host_stats": dict(self.data["host_stats"]),
-                "ext_logs": {k: list(v) for k, v in self.data["ext_logs"].items()},
+                "ext_logs": ext_logs,
                 "collected_at": self.data["collected_at"],
             }
+
+    def get_full(self) -> dict:
+        return self.get(compact=False)
 
 
 MANAGER = ProcessManager()
@@ -633,7 +738,7 @@ CACHE = TelemetryCache()
 
 def build_state() -> dict:
     snap = MANAGER.snapshot()
-    cached = CACHE.get()
+    cached = CACHE.get(compact=True)
     proc_streams = snap.pop("proc_streams")
     log_streams = {
         "sensor01": proc_streams.get("sensor01", []),
@@ -649,6 +754,31 @@ def build_state() -> dict:
     snap["vm_stats"] = cached["vm_stats"]
     snap["host_stats"] = cached["host_stats"]
     snap["log_streams"] = log_streams
+    snap["export_capabilities"] = exporters.get_export_capabilities()
+    snap["timestamp"] = datetime.now(timezone.utc).isoformat()
+    return snap
+
+
+def build_export_context() -> dict:
+    snap = MANAGER.export_snapshot()
+    cached = CACHE.get_full()
+    proc_streams = snap.pop("proc_streams")
+    log_streams = {
+        "sensor01": proc_streams.get("sensor01", []),
+        "sensor02b": proc_streams.get("sensor02b", []),
+        "bridge": proc_streams.get("bridge", []),
+        "mosquitto": cached["ext_logs"].get("mosquitto", []),
+        "nginx_onem2m": cached["ext_logs"].get("nginx_onem2m", []),
+        "ubuntu_auth": cached["ext_logs"].get("ubuntu_auth", []),
+        "docker_monitoring": cached["ext_logs"].get("docker_monitoring", []),
+    }
+    snap["probes"] = cached["probes"]
+    snap["git"] = cached["git"]
+    snap["vm_stats"] = cached["vm_stats"]
+    snap["host_stats"] = cached["host_stats"]
+    snap["log_streams"] = log_streams
+    snap["ext_logs"] = cached["ext_logs"]
+    snap["export_capabilities"] = exporters.get_export_capabilities()
     snap["timestamp"] = datetime.now(timezone.utc).isoformat()
     return snap
 
@@ -657,22 +787,47 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def _send(self, code: int, content_type: str, body: bytes):
+    def _send(self, code: int, content_type: str, body: bytes, extra_headers: dict | None = None):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_download(
+        self,
+        code: int,
+        content_type: str,
+        body: bytes,
+        filename: str | None = None,
+        disposition: str = "attachment",
+    ):
+        headers = {}
+        if filename:
+            safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename).name)
+            headers["Content-Disposition"] = f'{disposition}; filename="{safe_name}"'
+            headers["X-Export-Filename"] = safe_name
+        self._send(code, content_type, body, extra_headers=headers)
 
     def _send_json(self, code: int, obj: dict):
         self._send(code, "application/json; charset=utf-8", json.dumps(obj).encode("utf-8"))
 
     def _read_json_body(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length <= 0 or length > 65536:
+        raw_len = self.headers.get("Content-Length", "0") or "0"
+        length = int(raw_len)
+        if length < 0 or length > MAX_JSON_BODY_BYTES:
+            raise ValueError(f"Request body exceeds limit ({MAX_JSON_BODY_BYTES} bytes)")
+        if length == 0:
             return {}
-        return json.loads(self.rfile.read(length).decode("utf-8"))
+        parsed = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON body must be an object")
+        return parsed
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -699,8 +854,8 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         try:
             body = self._read_json_body()
-        except ValueError:
-            self._send_json(400, {"error": "Invalid JSON"})
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc) or "Invalid JSON"})
             return
 
         if parsed.path == "/api/control":
@@ -719,6 +874,25 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/logs/clear":
             MANAGER.clear_logs(body.get("stream", "all"))
             self._send_json(200, {"ok": True})
+        elif parsed.path == "/api/export/csv":
+            try:
+                payload, ctype, filename = exporters.export_csv(build_export_context(), body)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            self._send_download(200, ctype, payload, filename=filename, disposition="attachment")
+        elif parsed.path == "/api/export/report":
+            try:
+                payload, ctype, filename = exporters.export_report(build_export_context(), body)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            except RuntimeError as exc:
+                status = 503 if "not found" in str(exc).lower() else 500
+                self._send_json(status, {"ok": False, "error": str(exc)})
+                return
+            disp = "attachment" if ctype.startswith("application/pdf") else "inline"
+            self._send_download(200, ctype, payload, filename=filename, disposition=disp)
         else:
             self._send_json(404, {"error": "Not found"})
 

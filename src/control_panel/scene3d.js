@@ -10,12 +10,21 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const COLORS = {
   bg: 0x0c0c0c,
   sage: 0x8fbf8a,
+  emerald: 0x34d399,
+  emeraldBright: 0x4ade80,
+  cyan: 0x38bdf8,
+  cyanBright: 0x22d3ee,
   sky: 0x60a5fa,
+  amber: 0xf59e0b,
   orange: 0xff8a3d,
   danger: 0xff453a,
+  offlineNode: 0x7c3d44,
+  offlineLed: 0xb94a52,
+  slateDim: 0x475569,
   steel: 0x26292c,
   steelHi: 0x3a3f44,
   warmLed: 0xffe4b5,
+  standbyLed: 0x9aa4b2,
   bollard: 0xffbe6b,
 };
 
@@ -24,7 +33,257 @@ const CAMERA_PRESETS = {
   sensor01: { pos: [0.38, 1.85, 1.38], target: [-1.38, 1.38, 0.05] },
   sensor02b: { pos: [-0.38, 1.85, 1.38], target: [1.38, 1.38, 0.05] },
   inside: { pos: [0.0, 1.62, 1.85], target: [0.0, 1.22, -1.25] },
+  gateway: { pos: [5.4, 3.15, 2.2], target: [2.6, 2.25, -1.75] },
+  platform: { pos: [3.9, 4.15, 2.1], target: [0.9, 2.85, -2.7] },
 };
+
+const OVERLAY_STYLE_ID = 'greenhouse3d-overlay-styles';
+
+function ensureOverlayStyles() {
+  if (typeof document === 'undefined' || document.getElementById(OVERLAY_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = OVERLAY_STYLE_ID;
+  style.textContent = `
+@keyframes gh3dDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.72; }
+}
+#three-labels .scene-hud-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(9, 13, 20, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.62);
+  font: 600 11px/1.25 Inter, system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f1f5f9;
+  white-space: nowrap;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 220ms ease, background 220ms ease, color 220ms ease;
+}
+#three-labels .scene-hud-pill[data-tone="live"] {
+  border-color: rgba(52, 211, 153, 0.62);
+  color: #ecfdf5;
+}
+#three-labels .scene-hud-pill[data-tone="amber"] {
+  border-color: rgba(245, 158, 11, 0.68);
+  background: rgba(24, 16, 7, 0.92);
+  color: #fef3c7;
+}
+#three-labels .scene-hud-pill[data-tone="standby"] {
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(13, 17, 24, 0.90);
+  color: #e2e8f0;
+}
+#three-labels .scene-hud-pill[data-tone="danger"] {
+  border-color: rgba(255, 69, 58, 0.74);
+  background: rgba(30, 10, 12, 0.93);
+  color: #fee2e2;
+}
+#three-labels .scene-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #94a3b8;
+}
+#three-labels .scene-hud-dot[data-pulse="true"] {
+  animation: gh3dDotPulse 1.8s ease-in-out infinite;
+}
+#three-labels .sensor-callout {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 138px;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(10, 14, 21, 0.91);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68);
+  color: #f8fafc;
+  text-align: left;
+  white-space: nowrap;
+  z-index: 4;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+#three-labels .sensor-callout:hover {
+  background: rgba(16, 22, 33, 0.96);
+  z-index: 7;
+}
+#three-labels .sensor-callout[data-tone="live"] {
+  border-color: rgba(52, 211, 153, 0.62);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(52, 211, 153, 0.14);
+}
+#three-labels .sensor-callout[data-tone="uplink"] {
+  border-color: rgba(56, 189, 248, 0.62);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(56, 189, 248, 0.14);
+}
+#three-labels .sensor-callout[data-tone="amber"] {
+  border-color: rgba(245, 158, 11, 0.68);
+  background: rgba(24, 16, 7, 0.92);
+}
+#three-labels .sensor-callout[data-tone="offline"] {
+  border-color: rgba(185, 74, 82, 0.56);
+  background: rgba(19, 13, 17, 0.90);
+}
+#three-labels .sensor-callout[data-tone="danger"] {
+  border-color: rgba(255, 69, 58, 0.78);
+  background: rgba(31, 10, 12, 0.93);
+}
+#three-labels .sensor-callout[data-tone="standby"] {
+  border-color: rgba(148, 163, 184, 0.40);
+  background: rgba(13, 17, 24, 0.90);
+}
+#three-labels .callout-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #dce5f2;
+}
+#three-labels .callout-head-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#three-labels .callout-title {
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#three-labels .callout-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+  background: #94a3b8;
+}
+#three-labels .callout-dot[data-pulse="true"] {
+  animation: gh3dDotPulse 1.7s ease-in-out infinite;
+}
+#three-labels .callout-badge {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  color: #e2e8f0;
+  background: rgba(100, 116, 139, 0.30);
+}
+#three-labels .callout-badge[data-tone="live"] {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.24);
+}
+#three-labels .callout-badge[data-tone="uplink"] {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.24);
+}
+#three-labels .callout-badge[data-tone="amber"] {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.26);
+}
+#three-labels .callout-badge[data-tone="offline"] {
+  color: #fca5a5;
+  background: rgba(185, 74, 82, 0.30);
+}
+#three-labels .callout-badge[data-tone="danger"] {
+  color: #ff9494;
+  background: rgba(255, 69, 58, 0.30);
+}
+#three-labels .callout-badge[data-tone="standby"] {
+  color: #cbd5e1;
+  background: rgba(100, 116, 139, 0.30);
+}
+#three-labels .callout-val {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+}
+#three-labels .sensor-callout[data-tone="offline"] .callout-val {
+  color: #f1c0c4;
+}
+#three-labels .sensor-callout[data-tone="amber"] .callout-val {
+  color: #fde68a;
+}
+#three-labels .sensor-callout[data-tone="danger"] .callout-val {
+  color: #fecaca;
+}
+#three-labels .sensor-callout[data-tone="standby"] .callout-val {
+  color: #cbd5e1;
+}
+#three-labels .callout-stem {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 12px;
+  background: rgba(148, 163, 184, 0.42);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+`;
+  document.head.appendChild(style);
+}
+
+function parseFiniteNum(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function isTelemetryRecent(entry, maxAgeSec = 30) {
+  if (!entry || typeof entry !== 'object') return false;
+  if (typeof entry.fresh === 'boolean') return entry.fresh;
+  const rawTs = entry.last_seen_ts ?? entry.ts;
+  if (rawTs == null) return false;
+  let ms = null;
+  if (typeof rawTs === 'number' && Number.isFinite(rawTs)) {
+    ms = rawTs > 1e12 ? rawTs : rawTs * 1000;
+  } else if (typeof rawTs === 'string' && rawTs.trim()) {
+    const parsed = Date.parse(rawTs);
+    if (Number.isFinite(parsed)) ms = parsed;
+  }
+  if (ms == null) return false;
+  const ageSec = (Date.now() - ms) / 1000;
+  return ageSec >= -15 && ageSec <= maxAgeSec;
+}
 
 /* ---------- Procedural PBR Canvas Textures ---------- */
 
@@ -147,10 +406,15 @@ class GreenhouseScene {
     this._lastH = 0;
 
     this.state = {
+      initialized: false,
       mode: 'virtual',
-      sensor01: { running: false, temp: null, hum: null },
-      sensor02b: { running: false, temp: null, hum: null },
-      bridge: { running: false, forwarded: null },
+      brokerUp: true,
+      vmOnline: true,
+      nginxUp: true,
+      pipelineStatus: 'standby',
+      sensor01: { running: false, temp: null, hum: null, ts: null, fresh: false },
+      sensor02b: { running: false, temp: null, hum: null, ts: null, fresh: false },
+      bridge: { running: false, forwarded: null, rejected: null },
     };
 
     this.plants = [];
@@ -159,19 +423,31 @@ class GreenhouseScene {
     this.arrivalRings = [];
     this.sensorNodes = {};
     this.curves = {};
+    this.conduits = {};
     this.gatewayAnchor = null;
+    this.gatewayLabelWorld = null;
+    this.gatewayVisuals = null;
+    this.platformAnchor = null;
+    this.platformLabelWorld = null;
+    this.platformVisuals = null;
+    this.hudEl = null;
     this.fireflies = null;
     this.fireflyBase = [];
     this.growLightLeft = null;
     this.growLightRight = null;
+    this.growStripMat = null;
+    this._growTargetIntensity = 1.65;
+    this._growStripTargetColor = new THREE.Color(COLORS.standbyLed);
+    this._packetGeos = null;
 
     this._camLerp = null;
     this._clockLast = 0;
     this._elapsed = 0;
-    this._pulseTimers = { sensor01: 0.5, sensor02b: 1.8 };
+    this._pulseTimers = { sensor01: 0.4, sensor02b: 1.4, uplink: 0.9 };
     this._pendingPreset = null;
     this._idleResumeTimer = null;
     this._projVec = new THREE.Vector3();
+    this._tmpColor = new THREE.Color();
   }
 
   init(containerEl) {
@@ -201,9 +477,12 @@ class GreenhouseScene {
       this._buildPlantersAndBotanicals();
       this._buildSensorNodes();
       this._buildPoleGateway();
+      this._buildPlatformRelay();
       this._buildTrajectoryCurves();
+      this._buildPacketGeos();
       this._buildFireflies();
       this._buildControls();
+      ensureOverlayStyles();
       this._initCallouts();
 
       this.resizeObserver = new ResizeObserver(() => {
@@ -223,7 +502,6 @@ class GreenhouseScene {
         this._pendingPreset = null;
       }
 
-      this.pulsePacket('sensor01');
       this._startLoop();
       console.info('[Greenhouse3D] initialized');
     } catch (err) {
@@ -642,6 +920,7 @@ class GreenhouseScene {
     // Overhead suspended LED grow-light bars inside the glasshouse
     const barMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.4, metalness: 0.7 });
     const stripMat = new THREE.MeshBasicMaterial({ color: COLORS.warmLed });
+    this.growStripMat = stripMat;
     for (const lx of [-1.38, 1.38]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 2.7), barMat);
       bar.position.set(lx, 2.46, 0);
@@ -874,21 +1153,47 @@ class GreenhouseScene {
     root.add(stake);
 
     // Compact weatherproof enclosure
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x2b2e31, roughness: 0.45, metalness: 0.35 });
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: 0x2b2e31,
+      emissive: 0x000000,
+      emissiveIntensity: 0.25,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
     const enc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.11), boxMat);
     enc.position.y = 0.64;
     enc.castShadow = true;
     root.add(enc);
 
+    // Illuminated status collar around enclosure top shoulder
+    const collarMat = new THREE.MeshBasicMaterial({ color: COLORS.offlineNode });
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.011, 8, 24), collarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.752;
+    root.add(collar);
+
     // Status LED on enclosure front
-    const ledMat = new THREE.MeshBasicMaterial({ color: COLORS.orange });
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), ledMat);
-    led.position.set(0, 0.69, 0.06);
+    const ledMat = new THREE.MeshBasicMaterial({ color: COLORS.offlineLed });
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), ledMat);
+    led.position.set(0, 0.69, 0.062);
     root.add(led);
 
-    const nodeLight = new THREE.PointLight(COLORS.orange, 0.9, 2.2, 2.0);
-    nodeLight.position.set(0, 0.72, 0.12);
+    const nodeLight = new THREE.PointLight(COLORS.offlineLed, 0.12, 2.4, 2.0);
+    nodeLight.position.set(0, 0.75, 0.12);
     root.add(nodeLight);
+
+    // Animated horizontal beacon pulse ring (emerald pulse when live, hidden when offline)
+    const beaconRingMat = new THREE.MeshBasicMaterial({
+      color: COLORS.emerald,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.145, 28), beaconRingMat);
+    beaconRing.rotation.x = Math.PI / 2;
+    beaconRing.position.set(0, 0.85, 0);
+    root.add(beaconRing);
 
     // Standard white DHT22 sensor grille mounted on top
     const dhtMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f0, roughness: 0.42, metalness: 0.05 });
@@ -899,6 +1204,7 @@ class GreenhouseScene {
 
     // Optional ESP32-CYD display board + dual DHT22 probes (visible in esp32 mode on sensor01)
     let esp32Group = null;
+    let esp32TftMat = null;
     if (supportsEsp32) {
       esp32Group = new THREE.Group();
       esp32Group.position.set(0, 0.68, 0.08);
@@ -910,10 +1216,12 @@ class GreenhouseScene {
       );
       esp32Group.add(pcb);
 
-      const tft = new THREE.Mesh(
-        new THREE.BoxGeometry(0.26, 0.17, 0.016),
-        new THREE.MeshStandardMaterial({ color: 0x0f2a38, emissive: COLORS.sky, emissiveIntensity: 0.65 })
-      );
+      esp32TftMat = new THREE.MeshStandardMaterial({
+        color: 0x0f2a38,
+        emissive: COLORS.amber,
+        emissiveIntensity: 0.35,
+      });
+      const tft = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.016), esp32TftMat);
       tft.position.set(-0.01, 0, 0.02);
       esp32Group.add(tft);
 
@@ -932,15 +1240,29 @@ class GreenhouseScene {
       root,
       anchorWorld: new THREE.Vector3(x, y + 0.88, z),
       labelWorld: new THREE.Vector3(
-        id === 'sensor01' ? -1.68 : 1.68,
-        y + (id === 'sensor01' ? 1.26 : 1.06),
+        id === 'sensor01' ? -1.62 : 1.62,
+        y + (id === 'sensor01' ? 1.28 : 1.12),
         z
       ),
+      boxMat,
+      collarMat,
       ledMat,
       nodeLight,
+      beaconRing,
+      beaconRingMat,
       stdDht,
       esp32Group,
+      esp32TftMat,
       running: false,
+      targetLedColor: new THREE.Color(COLORS.offlineLed),
+      targetCollarColor: new THREE.Color(COLORS.offlineNode),
+      targetEmissiveColor: new THREE.Color(0x14080a),
+      targetLightIntensity: 0.1,
+      targetTftColor: new THREE.Color(COLORS.amber),
+      targetTftIntensity: 0.3,
+      beaconMode: 'offline', // 'live' | 'waiting' | 'alert' | 'offline'
+      beaconColor: new THREE.Color(COLORS.offlineLed),
+      phaseOffset: id === 'sensor01' ? 0 : 1.4,
     };
   }
 
@@ -967,14 +1289,22 @@ class GreenhouseScene {
     box.castShadow = true;
     g.add(box);
 
-    // Dual status LEDs (Mosquitto mTLS sage + Mobius sky)
-    const led1 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: COLORS.sage }));
+    // Dual status LEDs: LED 1 = Mosquitto mTLS (:8883), LED 2 = Bridge Uplink (:8443)
+    const ledBrokerMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const led1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), ledBrokerMat);
     led1.position.set(-0.1, 2.08, 0.27);
     g.add(led1);
 
-    const led2 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: COLORS.sky }));
+    const ledBridgeMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const led2 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), ledBridgeMat);
     led2.position.set(0.02, 2.08, 0.27);
     g.add(led2);
+
+    // Slim horizontal gateway status light bar on front of NEMA box
+    const stripMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.018, 0.014), stripMat);
+    strip.position.set(-0.04, 1.95, 0.265);
+    g.add(strip);
 
     // Vertical black dipole antenna + glowing tip
     const ant = new THREE.Mesh(
@@ -984,45 +1314,200 @@ class GreenhouseScene {
     ant.position.set(-0.04, 2.51, 0.15);
     g.add(ant);
 
-    const tip = new THREE.Mesh(
-      new THREE.SphereGeometry(0.036, 10, 10),
-      new THREE.MeshBasicMaterial({ color: COLORS.sky })
-    );
+    const tipMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), tipMat);
     tip.position.set(-0.04, 2.86, 0.15);
     g.add(tip);
 
-    const gwLight = new THREE.PointLight(COLORS.sky, 0.9, 3.0, 2.0);
+    // Gateway beacon ring around antenna tip
+    const beaconRingMat = new THREE.MeshBasicMaterial({
+      color: COLORS.cyan,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.16, 28), beaconRingMat);
+    beaconRing.rotation.x = Math.PI / 2;
+    beaconRing.position.set(-0.04, 2.86, 0.15);
+    g.add(beaconRing);
+
+    const gwLight = new THREE.PointLight(COLORS.slateDim, 0.35, 3.4, 2.0);
     gwLight.position.set(-0.04, 2.86, 0.15);
     g.add(gwLight);
 
     this.scene.add(g);
     this.gatewayAnchor = new THREE.Vector3(3.21, 2.86, -1.40);
-    this.gatewayLabelWorld = new THREE.Vector3(3.21, 3.18, -1.40);
+    this.gatewayLabelWorld = new THREE.Vector3(3.21, 3.16, -1.40);
+    this.gatewayVisuals = {
+      ledBrokerMat,
+      ledBridgeMat,
+      stripMat,
+      tipMat,
+      beaconRing,
+      beaconRingMat,
+      gwLight,
+      targetBrokerColor: new THREE.Color(COLORS.slateDim),
+      targetBridgeColor: new THREE.Color(COLORS.slateDim),
+      targetTipColor: new THREE.Color(COLORS.slateDim),
+      targetLightIntensity: 0.3,
+      beaconMode: 'standby', // 'live' | 'amber' | 'danger' | 'standby'
+      beaconColor: new THREE.Color(COLORS.slateDim),
+    };
+  }
+
+  _buildPlatformRelay() {
+    // Architectural Ubuntu VM / Mobius CSE (:8443) Uplink Relay Mast behind the glasshouse
+    const g = new THREE.Group();
+    g.position.set(0.15, 0, -3.45);
+
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.14, 0.56),
+      new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.85, metalness: 0.06 })
+    );
+    plinth.position.y = 0.07;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.38, metalness: 0.72 });
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.062, 3.05, 10), steelMat);
+    mast.position.y = 1.62;
+    mast.castShadow = true;
+    g.add(mast);
+
+    // Compact server/CSE relay enclosure mounted on mast
+    const cab = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.58, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.42, metalness: 0.5 })
+    );
+    cab.position.set(0, 2.02, 0.04);
+    cab.castShadow = true;
+    g.add(cab);
+
+    // 3 status strips on relay cabinet (Nginx/Mobius, InfluxDB, Grafana/Node-RED)
+    const ledNginxMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const ledMidMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const ledBotMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const stripMats = [ledNginxMat, ledMidMat, ledBotMat];
+    stripMats.forEach((mat, idx) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.022, 0.016), mat);
+      bar.position.set(0, 2.18 - idx * 0.11, 0.165);
+      g.add(bar);
+    });
+
+    // Upper crown collar + glowing Mobius uplink receiver orb
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.12, 12), steelMat);
+    crown.position.y = 3.16;
+    g.add(crown);
+
+    const orbMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 14), orbMat);
+    orb.position.y = 3.32;
+    g.add(orb);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: COLORS.cyan,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.20, 28), haloMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 3.32;
+    g.add(halo);
+
+    const platformLight = new THREE.PointLight(COLORS.slateDim, 0.3, 4.2, 2.0);
+    platformLight.position.set(0, 3.32, 0.1);
+    g.add(platformLight);
+
+    this.scene.add(g);
+    this.platformAnchor = new THREE.Vector3(0.15, 3.32, -3.45);
+    this.platformLabelWorld = new THREE.Vector3(0.15, 3.72, -3.45);
+    this.platformVisuals = {
+      ledNginxMat,
+      ledMidMat,
+      ledBotMat,
+      orbMat,
+      halo,
+      haloMat,
+      platformLight,
+      targetOrbColor: new THREE.Color(COLORS.slateDim),
+      targetStripColor: new THREE.Color(COLORS.slateDim),
+      targetLightIntensity: 0.3,
+      beaconMode: 'standby', // 'live' | 'amber' | 'danger' | 'standby'
+      beaconColor: new THREE.Color(COLORS.slateDim),
+    };
   }
 
   _buildTrajectoryCurves() {
+    // Zone A & Zone B sensor -> Edge Gateway optical conduits
     for (const id of ['sensor01', 'sensor02b']) {
       const start = this.sensorNodes[id].anchorWorld.clone();
       const end = this.gatewayAnchor.clone();
       const mid = new THREE.Vector3(
         (start.x + end.x) * 0.5,
-        3.55,
+        id === 'sensor01' ? 3.48 : 3.32,
         (start.z + end.z) * 0.5
       );
       const curve = new THREE.CatmullRomCurve3([start, mid, end]);
       this.curves[id] = curve;
 
-      const pts = curve.getPoints(36);
-      const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({
-          color: id === 'sensor01' ? COLORS.sky : COLORS.sage,
-          transparent: true,
-          opacity: 0.34,
-        })
-      );
-      this.scene.add(line);
+      const mat = new THREE.MeshBasicMaterial({
+        color: COLORS.slateDim,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.013, 6, false), mat);
+      this.scene.add(mesh);
+      this.conduits[id] = {
+        mesh,
+        mat,
+        targetColor: new THREE.Color(COLORS.slateDim),
+        targetOpacity: 0.14,
+        pulseMode: 'idle', // 'live' | 'amber' | 'danger' | 'idle'
+      };
     }
+
+    // Edge Gateway / Bridge -> Mobius Platform (:8443) uplink optical conduit
+    if (this.gatewayAnchor && this.platformAnchor) {
+      const start = this.gatewayAnchor.clone();
+      const end = this.platformAnchor.clone();
+      const mid = new THREE.Vector3(1.72, 3.92, -2.52);
+      const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+      this.curves.uplink = curve;
+
+      const mat = new THREE.MeshBasicMaterial({
+        color: COLORS.slateDim,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.019, 7, false), mat);
+      this.scene.add(mesh);
+      this.conduits.uplink = {
+        mesh,
+        mat,
+        targetColor: new THREE.Color(COLORS.slateDim),
+        targetOpacity: 0.16,
+        pulseMode: 'idle',
+      };
+    }
+  }
+
+  _buildPacketGeos() {
+    this._packetGeos = {
+      core: new THREE.SphereGeometry(0.068, 12, 12),
+      halo: new THREE.SphereGeometry(0.135, 10, 10),
+      trails: [
+        new THREE.SphereGeometry(0.048, 8, 8),
+        new THREE.SphereGeometry(0.036, 8, 8),
+        new THREE.SphereGeometry(0.025, 8, 8),
+      ],
+      ring: new THREE.RingGeometry(0.12, 0.17, 24),
+    };
   }
 
   _buildFireflies() {
@@ -1101,17 +1586,37 @@ class GreenhouseScene {
     if (!this.labelsEl) return;
     this.labelsEl.innerHTML = '';
 
+    // Top-left pinned Pipeline Status HUD Pill
+    const hud = document.createElement('div');
+    hud.className = 'scene-hud-pill';
+    hud.dataset.tone = 'standby';
+    hud.innerHTML = '<span class="scene-hud-dot"></span><span class="scene-hud-text">STANDBY / SENSORS OFF</span>';
+    this.labelsEl.appendChild(hud);
+    this.hudEl = {
+      root: hud,
+      dot: hud.querySelector('.scene-hud-dot'),
+      text: hud.querySelector('.scene-hud-text'),
+    };
+
     const defs = [
-      { id: 'sensor01', title: 'Zone A · sensor01', cam: 'sensor01', initVal: 'standby' },
-      { id: 'sensor02b', title: 'Zone B · sensor02b', cam: 'sensor02b', initVal: 'standby' },
-      { id: 'gateway', title: 'Gateway · Mosquitto 8883', cam: 'overview', initVal: '→ Mobius 8443 · mTLS active' },
+      { id: 'sensor01', title: 'Zone A · sensor01', cam: 'sensor01', initBadge: 'OFFLINE', initVal: 'OFFLINE · stopped' },
+      { id: 'sensor02b', title: 'Zone B · sensor02b', cam: 'sensor02b', initBadge: 'OFFLINE', initVal: 'OFFLINE · stopped' },
+      { id: 'gateway', title: 'Gateway · Mosquitto 8883', cam: 'gateway', initBadge: 'STANDBY', initVal: 'Sensors off' },
+      { id: 'platform', title: 'Mobius CSE · VM 8443', cam: 'platform', initBadge: 'STANDBY', initVal: 'Awaiting telemetry' },
     ];
     for (const d of defs) {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'sensor-callout';
+      el.dataset.tone = 'standby';
       el.innerHTML = `
-        <div class="callout-head"><span class="callout-dot"></span><span>${d.title}</span></div>
+        <div class="callout-head">
+          <span class="callout-head-l">
+            <span class="callout-dot"></span>
+            <span class="callout-title">${d.title}</span>
+          </span>
+          <span class="callout-badge" data-tone="standby">${d.initBadge}</span>
+        </div>
         <div class="callout-val">${d.initVal}</div>
         <div class="callout-stem"></div>
       `;
@@ -1123,69 +1628,443 @@ class GreenhouseScene {
       this.calloutEls[d.id] = {
         root: el,
         dot: el.querySelector('.callout-dot'),
+        title: el.querySelector('.callout-title'),
+        badge: el.querySelector('.callout-badge'),
         val: el.querySelector('.callout-val'),
+        stem: el.querySelector('.callout-stem'),
       };
     }
+  }
+
+  _setCalloutStyle(ui, { title, badge, val, tone, dotColor, pulse = false }) {
+    if (!ui) return;
+    if (ui.root && ui.root.dataset.tone !== tone) ui.root.dataset.tone = tone;
+    if (ui.title && title != null && ui.title.textContent !== title) ui.title.textContent = title;
+    if (ui.badge) {
+      if (ui.badge.textContent !== badge) ui.badge.textContent = badge;
+      if (ui.badge.dataset.tone !== tone) ui.badge.dataset.tone = tone;
+    }
+    if (ui.val && ui.val.textContent !== val) ui.val.textContent = val;
+    if (ui.dot) {
+      ui.dot.style.background = dotColor;
+      ui.dot.style.boxShadow = pulse ? `0 0 8px ${dotColor}` : 'none';
+      const pVal = pulse ? 'true' : 'false';
+      if (ui.dot.dataset.pulse !== pVal) ui.dot.dataset.pulse = pVal;
+    }
+  }
+
+  _isSensorStreamActive(id) {
+    const info = this.state[id];
+    return Boolean(info && info.running && this.state.brokerUp);
+  }
+
+  _isUplinkStreamActive() {
+    const anySensor = Boolean(this.state.sensor01.running || this.state.sensor02b.running);
+    return Boolean(
+      this.state.bridge.running &&
+      this.state.brokerUp &&
+      this.state.vmOnline &&
+      this.state.nginxUp &&
+      anySensor
+    );
+  }
+
+  _derivePipelineState() {
+    const s1 = this.state.sensor01.running;
+    const s2 = this.state.sensor02b.running;
+    const anySensor = s1 || s2;
+    const bothSensors = s1 && s2;
+    const br = this.state.bridge.running;
+    const broker = this.state.brokerUp;
+    const vm = this.state.vmOnline;
+    const nginx = this.state.nginxUp;
+    const isEsp = this.state.mode === 'esp32';
+
+    if (!broker) {
+      return {
+        code: 'broker_down',
+        tone: 'danger',
+        dot: '#ff453a',
+        pulse: true,
+        hudText: 'BROKER OFFLINE · MOSQUITTO :8883 DOWN',
+      };
+    }
+    if (!vm) {
+      return {
+        code: 'vm_offline',
+        tone: 'danger',
+        dot: '#ff453a',
+        pulse: true,
+        hudText: 'PLATFORM DEGRADED · UBUNTU VM OFFLINE',
+      };
+    }
+    if (!nginx) {
+      return {
+        code: 'nginx_down',
+        tone: 'danger',
+        dot: '#ff453a',
+        pulse: true,
+        hudText: 'PLATFORM DEGRADED · MOBIUS / NGINX :8443 DOWN',
+      };
+    }
+    if (!anySensor) {
+      return {
+        code: 'standby',
+        tone: 'standby',
+        dot: '#94a3b8',
+        pulse: false,
+        hudText: br
+          ? 'STANDBY / SENSORS OFF · BRIDGE IDLE'
+          : 'STANDBY / SENSORS OFF · BRIDGE PAUSED',
+      };
+    }
+    if (!br) {
+      const zoneNote = bothSensors
+        ? '2/2 ZONES LOCAL MQTT'
+        : s1
+          ? (isEsp ? 'ESP32 HW LOCAL MQTT' : 'ZONE A LOCAL MQTT')
+          : 'ZONE B LOCAL MQTT';
+      return {
+        code: 'bridge_paused',
+        tone: 'amber',
+        dot: '#f59e0b',
+        pulse: false,
+        hudText: `BRIDGE PAUSED · ${zoneNote} (UPLINK HALTED)`,
+      };
+    }
+    if (!bothSensors) {
+      const note = !s1 && isEsp
+        ? 'ESP32 HW WAITING · ZONE B → MOBIUS'
+        : s1
+          ? 'PARTIAL TELEMETRY · ZONE A ONLY → MOBIUS'
+          : 'PARTIAL TELEMETRY · ZONE B ONLY → MOBIUS';
+      return {
+        code: 'partial',
+        tone: 'amber',
+        dot: '#f59e0b',
+        pulse: true,
+        hudText: note,
+      };
+    }
+    return {
+      code: 'streaming',
+      tone: 'live',
+      dot: '#34d399',
+      pulse: true,
+      hudText: isEsp
+        ? 'LIVE STREAMING · ESP32 HW + ZONE B → MOBIUS 8443'
+        : 'LIVE STREAMING · 2/2 ZONES → MOBIUS 8443',
+    };
   }
 
   _updateCallouts() {
     if (!this.labelsEl || !this.camera || !this._lastW || !this._lastH) return;
 
+    const pipe = this._derivePipelineState();
+    const isEsp = this.state.mode === 'esp32';
+    const anySensor = this.state.sensor01.running || this.state.sensor02b.running;
+
+    // Update top-left Status HUD Pill
+    if (this.hudEl) {
+      if (this.hudEl.root.dataset.tone !== pipe.tone) this.hudEl.root.dataset.tone = pipe.tone;
+      if (this.hudEl.text.textContent !== pipe.hudText) this.hudEl.text.textContent = pipe.hudText;
+      this.hudEl.dot.style.background = pipe.dot;
+      this.hudEl.dot.style.boxShadow = pipe.pulse ? `0 0 8px ${pipe.dot}` : 'none';
+      this.hudEl.dot.dataset.pulse = pipe.pulse ? 'true' : 'false';
+    }
+
+    // Update Zone A & Zone B callout copy/status
     for (const id of ['sensor01', 'sensor02b']) {
-      const node = this.sensorNodes[id];
       const ui = this.calloutEls[id];
       const info = this.state[id];
-      if (!node || !ui) continue;
+      if (!ui || !info) continue;
 
-      this._projVec.copy(node.labelWorld).project(this.camera);
-      if (this._projVec.z > 1 || !Number.isFinite(this._projVec.x)) {
+      const isEspNode = id === 'sensor01' && isEsp;
+      const title = isEspNode
+        ? 'Zone A · ESP32 HW'
+        : id === 'sensor01'
+          ? 'Zone A · sensor01'
+          : 'Zone B · sensor02b';
+      const hasReading = info.temp != null && info.hum != null;
+      const readingText = hasReading ? `${info.temp.toFixed(1)}°C · ${info.hum.toFixed(1)}% RH` : null;
+
+      if (info.running) {
+        if (!this.state.brokerUp) {
+          this._setCalloutStyle(ui, {
+            title,
+            badge: 'BROKER DOWN',
+            val: 'mTLS :8883 offline',
+            tone: 'danger',
+            dotColor: '#ff453a',
+            pulse: true,
+          });
+        } else if (info.temp != null && info.temp > 60) {
+          this._setCalloutStyle(ui, {
+            title,
+            badge: 'TEMP ALERT',
+            val: readingText || 'High temperature',
+            tone: 'danger',
+            dotColor: '#ff453a',
+            pulse: true,
+          });
+        } else {
+          this._setCalloutStyle(ui, {
+            title,
+            badge: isEspNode ? 'ESP32 LIVE' : 'LIVE',
+            val: readingText || 'Live · awaiting reading',
+            tone: 'live',
+            dotColor: '#34d399',
+            pulse: true,
+          });
+        }
+      } else if (isEspNode) {
+        this._setCalloutStyle(ui, {
+          title,
+          badge: 'WAITING HW',
+          val: 'Awaiting ESP32 on :8883',
+          tone: 'amber',
+          dotColor: '#f59e0b',
+          pulse: false,
+        });
+      } else {
+        this._setCalloutStyle(ui, {
+          title,
+          badge: 'OFFLINE',
+          val: 'OFFLINE · stopped',
+          tone: 'offline',
+          dotColor: '#c94a52',
+          pulse: false,
+        });
+      }
+    }
+
+    // Update Edge Gateway callout
+    const gwUi = this.calloutEls.gateway;
+    if (gwUi) {
+      const fwd = this.state.bridge.forwarded;
+      const fwdSuffix = typeof fwd === 'number' ? ` · ${fwd} fwd` : '';
+      if (!this.state.brokerUp) {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'BROKER DOWN',
+          val: 'mTLS :8883 unreachable',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: true,
+        });
+      } else if (!this.state.bridge.running) {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'BRIDGE PAUSED',
+          val: anySensor ? `Local MQTT only${fwdSuffix}` : 'Uplink paused · sensors off',
+          tone: 'amber',
+          dotColor: '#f59e0b',
+          pulse: false,
+        });
+      } else if (!this.state.vmOnline) {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'VM OFFLINE',
+          val: 'Uplink halted · VM down',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: true,
+        });
+      } else if (!this.state.nginxUp) {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'NGINX DOWN',
+          val: 'Uplink halted · :8443 down',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: true,
+        });
+      } else if (!anySensor) {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'STANDBY',
+          val: 'Sensors off · bridge idle',
+          tone: 'standby',
+          dotColor: '#94a3b8',
+          pulse: false,
+        });
+      } else {
+        this._setCalloutStyle(gwUi, {
+          title: 'Gateway · Mosquitto 8883',
+          badge: 'STREAMING',
+          val: `→ Mobius 8443${fwdSuffix || ' · mTLS active'}`,
+          tone: 'uplink',
+          dotColor: '#38bdf8',
+          pulse: true,
+        });
+      }
+    }
+
+    // Update Mobius CSE / Ubuntu VM Platform callout
+    const platUi = this.calloutEls.platform;
+    if (platUi) {
+      const fwd = this.state.bridge.forwarded;
+      if (!this.state.vmOnline) {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'VM OFFLINE',
+          val: '192.168.56.10 unreachable',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: true,
+        });
+      } else if (!this.state.nginxUp) {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'NGINX DOWN',
+          val: 'HTTPS mTLS :8443 offline',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: true,
+        });
+      } else if (!this.state.brokerUp) {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'NO FEED',
+          val: 'Broker :8883 offline',
+          tone: 'danger',
+          dotColor: '#ff453a',
+          pulse: false,
+        });
+      } else if (!this.state.bridge.running) {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'BRIDGE PAUSED',
+          val: 'Uplink halted · no ingress',
+          tone: 'amber',
+          dotColor: '#f59e0b',
+          pulse: false,
+        });
+      } else if (!anySensor) {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'STANDBY',
+          val: 'Online · awaiting sensors',
+          tone: 'standby',
+          dotColor: '#94a3b8',
+          pulse: false,
+        });
+      } else {
+        this._setCalloutStyle(platUi, {
+          title: 'Mobius CSE · VM 8443',
+          badge: 'ONLINE',
+          val: typeof fwd === 'number' ? `HTTPS mTLS · ${fwd} stored` : 'HTTPS mTLS :8443 active',
+          tone: 'uplink',
+          dotColor: '#34d399',
+          pulse: true,
+        });
+      }
+    }
+
+    // Project 3D anchors to screen coordinates & resolve overlaps cleanly
+    const entries = [
+      { id: 'sensor01', world: this.sensorNodes.sensor01?.labelWorld, show: true },
+      { id: 'sensor02b', world: this.sensorNodes.sensor02b?.labelWorld, show: true },
+      { id: 'gateway', world: this.gatewayLabelWorld, show: true },
+      { id: 'platform', world: this.platformLabelWorld, show: this._lastW >= 520 },
+    ];
+
+    const W = this._lastW;
+    const H = this._lastH;
+    const hudRight = this.hudEl ? (this.hudEl.root.offsetWidth || 220) + 18 : 0;
+    const hudBottom = this.hudEl ? (this.hudEl.root.offsetHeight || 28) + 18 : 0;
+    const placed = [];
+
+    for (const item of entries) {
+      const ui = this.calloutEls[item.id];
+      if (!ui || !item.world || !item.show) {
+        if (ui) ui.root.style.display = 'none';
+        continue;
+      }
+
+      this._projVec.copy(item.world).project(this.camera);
+      if (this._projVec.z > 1 || this._projVec.z < -1 || !Number.isFinite(this._projVec.x) || !Number.isFinite(this._projVec.y)) {
         ui.root.style.display = 'none';
         continue;
       }
 
-      const rawSx = (this._projVec.x * 0.5 + 0.5) * this._lastW;
-      const rawSy = (-this._projVec.y * 0.5 + 0.5) * this._lastH;
-      const sx = Math.max(105, Math.min(this._lastW - 105, rawSx));
-      const sy = Math.max(66, Math.min(this._lastH - 18, rawSy));
-      ui.root.style.display = 'block';
-      ui.root.style.left = `${sx.toFixed(1)}px`;
-      ui.root.style.top = `${sy.toFixed(1)}px`;
+      ui.root.style.display = 'flex';
+      const w = ui.root.offsetWidth || 176;
+      const h = ui.root.offsetHeight || 46;
+      const rawX = (this._projVec.x * 0.5 + 0.5) * W;
+      const rawY = (-this._projVec.y * 0.5 + 0.5) * H;
+      const minX = w * 0.5 + 8;
+      const maxX = Math.max(minX, W - w * 0.5 - 8);
+      const minY = h + 10;
+      const maxY = Math.max(minY, H - 14);
 
-      const dotCol = info.temp != null && info.temp > 60
-        ? '#ff453a'
-        : info.running ? '#8fbf8a' : '#ff8a3d';
-      if (ui.dot) ui.dot.style.background = dotCol;
+      placed.push({
+        ui,
+        w,
+        h,
+        rawX,
+        rawY,
+        x: THREE.MathUtils.clamp(rawX, minX, maxX),
+        y: THREE.MathUtils.clamp(rawY, minY, maxY),
+        minX,
+        maxX,
+        minY,
+        maxY,
+      });
+    }
 
-      if (ui.val) {
-        if (info.temp != null && info.hum != null) {
-          ui.val.textContent = `${info.temp.toFixed(1)}°C · ${info.hum.toFixed(1)}% RH`;
-        } else {
-          ui.val.textContent = info.running ? 'live · awaiting' : 'standby';
+    // Iterative 2D bounding-box relaxation: zero overlap with HUD pill or peer callouts
+    const gap = 8;
+    for (let iter = 0; iter < 5; iter++) {
+      // Keep clear of top-left HUD pill
+      for (const p of placed) {
+        const left = p.x - p.w * 0.5;
+        const top = p.y - p.h;
+        if (left < hudRight && top < hudBottom) {
+          const pushDown = hudBottom - top + 4;
+          const pushRight = hudRight - left + 4;
+          if (p.y + pushDown <= p.maxY && pushDown <= pushRight * 1.4) {
+            p.y += pushDown;
+          } else {
+            p.x = Math.min(p.maxX, p.x + pushRight);
+          }
+        }
+      }
+
+      // Separate any colliding callout pairs
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = placed[i];
+          const b = placed[j];
+          const dx = b.x - a.x;
+          const aCy = a.y - a.h * 0.5;
+          const bCy = b.y - b.h * 0.5;
+          const dy = bCy - aCy;
+          const overlapX = (a.w + b.w) * 0.5 + gap - Math.abs(dx);
+          const overlapY = (a.h + b.h) * 0.5 + gap - Math.abs(dy);
+          if (overlapX > 0 && overlapY > 0) {
+            if (overlapY <= overlapX * 0.85) {
+              const dir = dy >= 0 ? 1 : -1;
+              const shift = overlapY * 0.52;
+              a.y = THREE.MathUtils.clamp(a.y - dir * shift, a.minY, a.maxY);
+              b.y = THREE.MathUtils.clamp(b.y + dir * shift, b.minY, b.maxY);
+            } else {
+              const dir = dx >= 0 ? 1 : -1;
+              const shift = overlapX * 0.52;
+              a.x = THREE.MathUtils.clamp(a.x - dir * shift, a.minX, a.maxX);
+              b.x = THREE.MathUtils.clamp(b.x + dir * shift, b.minX, b.maxX);
+            }
+          }
         }
       }
     }
 
-    // 3rd callout: pole-mounted Edge Gateway destination
-    const gwUi = this.calloutEls.gateway;
-    if (gwUi && this.gatewayLabelWorld) {
-      this._projVec.copy(this.gatewayLabelWorld).project(this.camera);
-      if (this._projVec.z > 1 || !Number.isFinite(this._projVec.x)) {
-        gwUi.root.style.display = 'none';
-      } else {
-        const rawSx = (this._projVec.x * 0.5 + 0.5) * this._lastW;
-        const rawSy = (-this._projVec.y * 0.5 + 0.5) * this._lastH;
-        const sx = Math.max(105, Math.min(this._lastW - 105, rawSx));
-        const sy = Math.max(66, Math.min(this._lastH - 18, rawSy));
-        gwUi.root.style.display = 'block';
-        gwUi.root.style.left = `${sx.toFixed(1)}px`;
-        gwUi.root.style.top = `${sy.toFixed(1)}px`;
-        if (gwUi.dot) gwUi.dot.style.background = '#60a5fa';
-        if (gwUi.val) {
-          const fwd = this.state.bridge?.forwarded;
-          gwUi.val.textContent = typeof fwd === 'number'
-            ? `→ Mobius 8443 · ${fwd} fwd`
-            : '→ Mobius 8443 · mTLS active';
-        }
+    for (const p of placed) {
+      p.ui.root.style.left = `${p.x.toFixed(1)}px`;
+      p.ui.root.style.top = `${p.y.toFixed(1)}px`;
+      if (p.ui.stem) {
+        const disp = Math.hypot(p.x - p.rawX, p.y - p.rawY);
+        p.ui.stem.style.opacity = disp > 42 ? '0.18' : '0.85';
       }
     }
   }
@@ -1196,30 +2075,93 @@ class GreenhouseScene {
     const mode = state.mode === 'esp32' ? 'esp32' : 'virtual';
     const procs = state.processes || {};
     const tel = state.telemetry || {};
-    const s1 = tel.sensor01 || {};
-    const s2 = tel.sensor02b || {};
-    const t1 = s1.temp ?? s1.temperature;
-    const h1 = s1.hum ?? s1.humidity;
-    const t2 = s2.temp ?? s2.temperature;
-    const h2 = s2.hum ?? s2.humidity;
+    const s1 = tel.sensor01 || null;
+    const s2 = tel.sensor02b || null;
 
-    this.state.mode = mode;
-    this.state.sensor01 = {
-      running: !!(procs.sensor01?.running ?? (mode === 'esp32' && t1 != null)),
-      temp: typeof t1 === 'number' && Number.isFinite(t1) ? t1 : this.state.sensor01.temp,
-      hum: typeof h1 === 'number' && Number.isFinite(h1) ? h1 : this.state.sensor01.hum,
-    };
-    this.state.sensor02b = {
-      running: !!procs.sensor02b?.running,
-      temp: typeof t2 === 'number' && Number.isFinite(t2) ? t2 : this.state.sensor02b.temp,
-      hum: typeof h2 === 'number' && Number.isFinite(h2) ? h2 : this.state.sensor02b.hum,
-    };
+    // Optional probe map fallback for backwards compatibility with raw /api/state
+    const probeMap = {};
+    if (Array.isArray(state.probes)) {
+      for (const p of state.probes) {
+        if (p && p.id) probeMap[p.id] = p;
+      }
+    }
+
+    const brokerUp = typeof state.brokerUp === 'boolean'
+      ? state.brokerUp
+      : probeMap.mosquitto_8883
+        ? Boolean(probeMap.mosquitto_8883.up)
+        : typeof state.host_stats?.mosquitto_service === 'string'
+          ? state.host_stats.mosquitto_service.toLowerCase() === 'running'
+          : this.state.brokerUp;
+
+    const vmOnline = typeof state.vmOnline === 'boolean'
+      ? state.vmOnline
+      : typeof state.vm_stats?.online === 'boolean'
+        ? state.vm_stats.online
+        : probeMap.vm_ssh
+          ? Boolean(probeMap.vm_ssh.up)
+          : this.state.vmOnline;
+
+    const nginxUp = typeof state.nginxUp === 'boolean'
+      ? state.nginxUp
+      : probeMap.nginx_8443
+        ? Boolean(probeMap.nginx_8443.up)
+        : state.vm_stats?.services?.nginx != null
+          ? state.vm_stats.services.nginx === 'active'
+          : vmOnline;
+
+    const t1 = parseFiniteNum(s1?.temperature ?? s1?.temp);
+    const h1 = parseFiniteNum(s1?.hum ?? s1?.humidity);
+    const t2 = parseFiniteNum(s2?.temperature ?? s2?.temp);
+    const h2 = parseFiniteNum(s2?.hum ?? s2?.humidity);
+    const s1Fresh = isTelemetryRecent(s1);
+    const s2Fresh = isTelemetryRecent(s2);
+
+    const sensor01Running = typeof state.sensor01Running === 'boolean'
+      ? state.sensor01Running
+      : mode === 'esp32'
+        ? Boolean(s1Fresh && t1 != null)
+        : Boolean(procs.sensor01?.running);
+
+    const sensor02bRunning = typeof state.sensor02bRunning === 'boolean'
+      ? state.sensor02bRunning
+      : Boolean(procs.sensor02b?.running);
 
     const br = state.bridge || {};
-    const fwd = br.forwarded_count ?? br.forwarded ?? br.count ?? null;
+    const bridgeRunning = typeof state.bridgeRunning === 'boolean'
+      ? state.bridgeRunning
+      : Boolean(procs.bridge?.running ?? br.running);
+
+    const fwd = parseFiniteNum(state.bridgeForwarded ?? br.forwarded_count ?? br.forwarded ?? br.count);
+    const rej = parseFiniteNum(state.bridgeRejected ?? br.rejected_count ?? br.rejected);
+
+    this.state.initialized = true;
+    this.state.mode = mode;
+    this.state.brokerUp = brokerUp;
+    this.state.vmOnline = vmOnline;
+    this.state.nginxUp = nginxUp;
+    if (typeof state.pipelineStatus === 'string' && state.pipelineStatus.trim()) {
+      this.state.pipelineStatus = state.pipelineStatus.trim();
+    }
+
+    this.state.sensor01 = {
+      running: sensor01Running,
+      temp: sensor01Running ? (t1 ?? this.state.sensor01.temp) : null,
+      hum: sensor01Running ? (h1 ?? this.state.sensor01.hum) : null,
+      ts: s1?.ts ?? null,
+      fresh: s1Fresh,
+    };
+    this.state.sensor02b = {
+      running: sensor02bRunning,
+      temp: sensor02bRunning ? (t2 ?? this.state.sensor02b.temp) : null,
+      hum: sensor02bRunning ? (h2 ?? this.state.sensor02b.hum) : null,
+      ts: s2?.ts ?? null,
+      fresh: s2Fresh,
+    };
     this.state.bridge = {
-      running: !!(procs.bridge?.running ?? br.running),
-      forwarded: typeof fwd === 'number' && Number.isFinite(fwd) ? fwd : this.state.bridge.forwarded,
+      running: bridgeRunning,
+      forwarded: fwd != null ? fwd : this.state.bridge.forwarded,
+      rejected: rej != null ? rej : this.state.bridge.rejected,
     };
 
     if (this.ready) {
@@ -1227,54 +2169,310 @@ class GreenhouseScene {
     }
   }
 
+  _purgeLanePackets(lane) {
+    for (let i = this.packets.length - 1; i >= 0; i--) {
+      if (this.packets[i].lane === lane) {
+        this._disposePacketAt(i);
+      }
+    }
+    if (this._pulseTimers[lane] != null) {
+      this._pulseTimers[lane] = 0;
+    }
+  }
+
+  _disposePacketAt(index) {
+    const pkt = this.packets[index];
+    if (!pkt) return;
+    this.scene.remove(pkt.mesh);
+    if (pkt.materials) {
+      for (const m of pkt.materials) m.dispose();
+    }
+    if (pkt.trails) {
+      for (const tr of pkt.trails) this.scene.remove(tr.mesh);
+    }
+    this.packets.splice(index, 1);
+  }
+
   _applyStateVisuals() {
+    const isEsp = this.state.mode === 'esp32';
+    const brokerUp = this.state.brokerUp;
+    const vmOnline = this.state.vmOnline;
+    const nginxUp = this.state.nginxUp;
+    const bridgeRunning = this.state.bridge.running;
+    const s1Run = this.state.sensor01.running;
+    const s2Run = this.state.sensor02b.running;
+    const anySensor = s1Run || s2Run;
+    const uplinkActive = this._isUplinkStreamActive();
+
+    // Immediately halt & clear in-flight packets on any stopped or faulted lane
+    if (!this._isSensorStreamActive('sensor01')) this._purgeLanePackets('sensor01');
+    if (!this._isSensorStreamActive('sensor02b')) this._purgeLanePackets('sensor02b');
+    if (!uplinkActive) this._purgeLanePackets('uplink');
+
+    // Toggle ESP32 hardware mesh on Zone A
     const n1 = this.sensorNodes.sensor01;
     if (n1 && n1.esp32Group) {
-      const isEsp = this.state.mode === 'esp32';
       n1.esp32Group.visible = isEsp;
       n1.stdDht.visible = !isEsp;
     }
 
+    // Independent Zone A & Zone B sensor node & sensor->gateway conduit visuals
     for (const id of ['sensor01', 'sensor02b']) {
       const node = this.sensorNodes[id];
       const info = this.state[id];
+      const conduit = this.conduits[id];
       if (!node || !info) continue;
 
-      let col = COLORS.orange;
-      if (info.temp != null && info.temp > 60) {
-        col = COLORS.danger;
-      } else if (info.running) {
-        col = COLORS.sage;
-      }
+      const isEspNode = id === 'sensor01' && isEsp;
+      const isAlert = info.running && info.temp != null && info.temp > 60;
       node.running = info.running;
-      node.ledMat.color.setHex(col);
-      node.nodeLight.color.setHex(col);
+
+      if (info.running && !brokerUp) {
+        // Sensor running, but Mosquitto 8883 broker is DOWN -> fault red
+        node.targetLedColor.setHex(COLORS.danger);
+        node.targetCollarColor.setHex(COLORS.danger);
+        node.targetEmissiveColor.setHex(0x2a0808);
+        node.targetLightIntensity = 0.85;
+        node.beaconMode = 'alert';
+        node.beaconColor.setHex(COLORS.danger);
+        if (isEspNode) {
+          node.targetTftColor.setHex(COLORS.danger);
+          node.targetTftIntensity = 0.55;
+        }
+        if (conduit) {
+          conduit.targetColor.setHex(COLORS.danger);
+          conduit.targetOpacity = 0.62;
+          conduit.pulseMode = 'danger';
+        }
+      } else if (isAlert) {
+        // High-temperature alert while live
+        node.targetLedColor.setHex(COLORS.danger);
+        node.targetCollarColor.setHex(COLORS.danger);
+        node.targetEmissiveColor.setHex(0x300a0a);
+        node.targetLightIntensity = 1.25;
+        node.beaconMode = 'alert';
+        node.beaconColor.setHex(COLORS.danger);
+        if (isEspNode) {
+          node.targetTftColor.setHex(COLORS.danger);
+          node.targetTftIntensity = 0.75;
+        }
+        if (conduit) {
+          conduit.targetColor.setHex(COLORS.danger);
+          conduit.targetOpacity = 0.58;
+          conduit.pulseMode = 'live';
+        }
+      } else if (info.running) {
+        // Running + healthy -> vibrant emerald beacon pulse + active stream
+        node.targetLedColor.setHex(COLORS.emeraldBright);
+        node.targetCollarColor.setHex(COLORS.emerald);
+        node.targetEmissiveColor.setHex(0x0a2e1f);
+        node.targetLightIntensity = 1.15;
+        node.beaconMode = 'live';
+        node.beaconColor.setHex(COLORS.emerald);
+        if (isEspNode) {
+          node.targetTftColor.setHex(COLORS.emerald);
+          node.targetTftIntensity = 0.72;
+        }
+        if (conduit) {
+          conduit.targetColor.setHex(id === 'sensor01' ? COLORS.cyan : COLORS.emerald);
+          conduit.targetOpacity = 0.56;
+          conduit.pulseMode = 'live';
+        }
+      } else if (isEspNode) {
+        // ESP32 hardware mode waiting for physical board
+        node.targetLedColor.setHex(COLORS.amber);
+        node.targetCollarColor.setHex(0x785016);
+        node.targetEmissiveColor.setHex(0x1f1404);
+        node.targetLightIntensity = 0.32;
+        node.beaconMode = 'waiting';
+        node.beaconColor.setHex(COLORS.amber);
+        node.targetTftColor.setHex(COLORS.amber);
+        node.targetTftIntensity = 0.28;
+        if (conduit) {
+          conduit.targetColor.setHex(COLORS.slateDim);
+          conduit.targetOpacity = 0.14;
+          conduit.pulseMode = 'idle';
+        }
+      } else {
+        // Stopped / offline -> muted red-slate, NO green pulse, dim conduit
+        node.targetLedColor.setHex(COLORS.offlineLed);
+        node.targetCollarColor.setHex(COLORS.offlineNode);
+        node.targetEmissiveColor.setHex(0x12090b);
+        node.targetLightIntensity = 0.1;
+        node.beaconMode = 'offline';
+        node.beaconColor.setHex(COLORS.offlineLed);
+        if (conduit) {
+          conduit.targetColor.setHex(COLORS.slateDim);
+          conduit.targetOpacity = 0.11;
+          conduit.pulseMode = 'idle';
+        }
+      }
+    }
+
+    // Edge Gateway & Bridge -> Mobius Uplink conduit visuals
+    const gw = this.gatewayVisuals;
+    const uplink = this.conduits.uplink;
+    const plat = this.platformVisuals;
+
+    if (gw) {
+      if (!brokerUp) {
+        gw.targetBrokerColor.setHex(COLORS.danger);
+        gw.targetBridgeColor.setHex(COLORS.danger);
+        gw.targetTipColor.setHex(COLORS.danger);
+        gw.targetLightIntensity = 0.95;
+        gw.beaconMode = 'danger';
+        gw.beaconColor.setHex(COLORS.danger);
+      } else if (!bridgeRunning) {
+        // Bridge stopped -> amber/dimmed gateway indicator (never full streaming!)
+        gw.targetBrokerColor.setHex(anySensor ? COLORS.emerald : COLORS.slateDim);
+        gw.targetBridgeColor.setHex(COLORS.amber);
+        gw.targetTipColor.setHex(COLORS.amber);
+        gw.targetLightIntensity = 0.42;
+        gw.beaconMode = 'amber';
+        gw.beaconColor.setHex(COLORS.amber);
+      } else if (!vmOnline || !nginxUp) {
+        gw.targetBrokerColor.setHex(anySensor ? COLORS.emerald : COLORS.slateDim);
+        gw.targetBridgeColor.setHex(COLORS.danger);
+        gw.targetTipColor.setHex(COLORS.danger);
+        gw.targetLightIntensity = 0.9;
+        gw.beaconMode = 'danger';
+        gw.beaconColor.setHex(COLORS.danger);
+      } else if (!anySensor) {
+        // All sensors stopped -> standby slate
+        gw.targetBrokerColor.setHex(COLORS.slateDim);
+        gw.targetBridgeColor.setHex(COLORS.slateDim);
+        gw.targetTipColor.setHex(COLORS.slateDim);
+        gw.targetLightIntensity = 0.22;
+        gw.beaconMode = 'standby';
+        gw.beaconColor.setHex(COLORS.slateDim);
+      } else {
+        // Bridge running + broker & platform healthy + active sensors -> vibrant cyan/emerald!
+        gw.targetBrokerColor.setHex(COLORS.emeraldBright);
+        gw.targetBridgeColor.setHex(COLORS.cyanBright);
+        gw.targetTipColor.setHex(COLORS.cyan);
+        gw.targetLightIntensity = 1.1;
+        gw.beaconMode = 'live';
+        gw.beaconColor.setHex(COLORS.cyan);
+      }
+    }
+
+    if (uplink) {
+      if (!vmOnline || !nginxUp || !brokerUp) {
+        uplink.targetColor.setHex(COLORS.danger);
+        uplink.targetOpacity = 0.62;
+        uplink.pulseMode = 'danger';
+      } else if (!bridgeRunning) {
+        // Bridge paused -> amber/dimmed conduit, zero uplink particles!
+        uplink.targetColor.setHex(COLORS.amber);
+        uplink.targetOpacity = 0.28;
+        uplink.pulseMode = 'amber';
+      } else if (!anySensor) {
+        // All sensors off -> calm standby slate
+        uplink.targetColor.setHex(COLORS.slateDim);
+        uplink.targetOpacity = 0.14;
+        uplink.pulseMode = 'idle';
+      } else {
+        // Active cyan/emerald uplink stream!
+        uplink.targetColor.setHex(COLORS.cyanBright);
+        uplink.targetOpacity = 0.66;
+        uplink.pulseMode = 'live';
+      }
+    }
+
+    if (plat) {
+      if (!vmOnline || !nginxUp) {
+        plat.targetOrbColor.setHex(COLORS.danger);
+        plat.targetStripColor.setHex(COLORS.danger);
+        plat.targetLightIntensity = 0.95;
+        plat.beaconMode = 'danger';
+        plat.beaconColor.setHex(COLORS.danger);
+      } else if (!brokerUp) {
+        plat.targetOrbColor.setHex(COLORS.danger);
+        plat.targetStripColor.setHex(COLORS.amber);
+        plat.targetLightIntensity = 0.45;
+        plat.beaconMode = 'danger';
+        plat.beaconColor.setHex(COLORS.danger);
+      } else if (!bridgeRunning) {
+        plat.targetOrbColor.setHex(COLORS.amber);
+        plat.targetStripColor.setHex(COLORS.amber);
+        plat.targetLightIntensity = 0.32;
+        plat.beaconMode = 'amber';
+        plat.beaconColor.setHex(COLORS.amber);
+      } else if (!anySensor) {
+        plat.targetOrbColor.setHex(COLORS.slateDim);
+        plat.targetStripColor.setHex(COLORS.slateDim);
+        plat.targetLightIntensity = 0.22;
+        plat.beaconMode = 'standby';
+        plat.beaconColor.setHex(COLORS.slateDim);
+      } else {
+        plat.targetOrbColor.setHex(COLORS.emeraldBright);
+        plat.targetStripColor.setHex(COLORS.cyan);
+        plat.targetLightIntensity = 1.05;
+        plat.beaconMode = 'live';
+        plat.beaconColor.setHex(COLORS.emerald);
+      }
+    }
+
+    // Dim interior active streaming grow-light glow softly to standby slate when all sensors are off
+    if (anySensor && brokerUp) {
+      this._growTargetIntensity = 2.85;
+      this._growStripTargetColor.setHex(COLORS.warmLed);
+    } else {
+      this._growTargetIntensity = 1.45;
+      this._growStripTargetColor.setHex(COLORS.standbyLed);
     }
   }
 
   pulsePacket(deviceId = 'sensor01') {
     if (!this.ready || document.hidden || !this.container?.clientWidth) return;
-    const id = deviceId === 'sensor02b' ? 'sensor02b' : 'sensor01';
-    const curve = this.curves[id];
-    if (!curve) return;
 
-    const color = id === 'sensor01' ? COLORS.sky : COLORS.sage;
+    const isUplink = deviceId === 'uplink' || deviceId === 'bridge';
+    const lane = isUplink ? 'uplink' : (deviceId === 'sensor02b' ? 'sensor02b' : 'sensor01');
+
+    // Strictly gate packets on live state — ZERO ghost particles on stopped or faulted segments!
+    if (isUplink) {
+      if (!this._isUplinkStreamActive()) return;
+      const activeUplink = this.packets.filter((p) => p.lane === 'uplink').length;
+      if (activeUplink >= 3) return;
+    } else {
+      if (!this._isSensorStreamActive(lane)) return;
+      const activeLane = this.packets.filter((p) => p.lane === lane).length;
+      if (activeLane >= 3) return;
+    }
+
+    const curve = this.curves[lane];
+    if (!curve || !this._packetGeos) return;
+
+    const sensorTemp = !isUplink ? this.state[lane]?.temp : null;
+    const color = isUplink
+      ? COLORS.cyanBright
+      : sensorTemp != null && sensorTemp > 60
+        ? COLORS.danger
+        : lane === 'sensor01'
+          ? COLORS.cyan
+          : COLORS.emeraldBright;
+
+    const materials = [];
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const haloMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.52 });
+    materials.push(coreMat, haloMat);
+
     const head = new THREE.Group();
-    head.add(new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff })));
-    head.add(new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 10, 10),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.48 })
-    ));
+    head.add(new THREE.Mesh(this._packetGeos.core, coreMat));
+    head.add(new THREE.Mesh(this._packetGeos.halo, haloMat));
 
-    // 3 fading comet trail beads
+    // 3 fading comet trail beads (shared geometries, tracked materials)
     const trails = [];
-    for (let k = 1; k <= 3; k++) {
-      const bead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.056 - k * 0.011, 8, 8),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72 - k * 0.18 })
-      );
+    for (let k = 0; k < 3; k++) {
+      const tMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.72 - (k + 1) * 0.18,
+      });
+      materials.push(tMat);
+      const bead = new THREE.Mesh(this._packetGeos.trails[k], tMat);
       this.scene.add(bead);
-      trails.push({ mesh: bead, lag: k * 0.032 });
+      trails.push({ mesh: bead, lag: (k + 1) * 0.034 });
     }
 
     const startPt = curve.getPoint(0);
@@ -1284,19 +2482,28 @@ class GreenhouseScene {
     }
     this.scene.add(head);
 
-    this.packets.push({ mesh: head, trails, curve, t: 0, speed: 0.72 + Math.random() * 0.14, color });
+    this.packets.push({
+      lane,
+      mesh: head,
+      trails,
+      materials,
+      curve,
+      t: 0,
+      speed: isUplink ? 0.78 + Math.random() * 0.12 : 0.74 + Math.random() * 0.14,
+      color,
+    });
   }
 
-  _spawnArrivalRing(color) {
-    if (!this.gatewayAnchor) return;
+  _spawnArrivalRing(pos, color) {
+    if (!pos || !this._packetGeos) return;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.12, 0.17, 24),
+      this._packetGeos.ring,
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.copy(this.gatewayAnchor);
+    ring.position.copy(pos);
     this.scene.add(ring);
-    this.arrivalRings.push({ mesh: ring, age: 0, duration: 0.8 });
+    this.arrivalRings.push({ mesh: ring, age: 0, duration: 0.78 });
   }
 
   setCamera(preset = 'overview') {
@@ -1347,6 +2554,32 @@ class GreenhouseScene {
     }
   }
 
+  _animateBeaconRing(ring, mat, mode, color, phaseOffset, dt) {
+    if (!ring || !mat) return;
+    const lerpAlpha = 1 - Math.exp(-7.0 * dt);
+    mat.color.lerp(color, lerpAlpha);
+
+    if (mode === 'live') {
+      const cycle = ((this._elapsed * 0.85 + phaseOffset) % 1 + 1) % 1;
+      const sc = 0.88 + cycle * 1.15;
+      ring.scale.set(sc, sc, 1);
+      mat.opacity = Math.sin(cycle * Math.PI) * 0.78;
+    } else if (mode === 'alert' || mode === 'danger') {
+      const cycle = ((this._elapsed * 1.45 + phaseOffset) % 1 + 1) % 1;
+      const sc = 0.92 + cycle * 1.25;
+      ring.scale.set(sc, sc, 1);
+      mat.opacity = Math.sin(cycle * Math.PI) * 0.88;
+    } else if (mode === 'waiting' || mode === 'amber') {
+      const breath = 0.5 + 0.5 * Math.sin(this._elapsed * 1.6 + phaseOffset);
+      ring.scale.set(1.0 + breath * 0.14, 1.0 + breath * 0.14, 1);
+      mat.opacity = 0.18 + breath * 0.18;
+    } else {
+      // offline / standby -> fade out completely (zero green pulse!)
+      ring.scale.set(0.85, 0.85, 1);
+      mat.opacity += (0 - mat.opacity) * lerpAlpha;
+    }
+  }
+
   _animate(now) {
     if (this.disposed) {
       this.rafId = null;
@@ -1376,6 +2609,8 @@ class GreenhouseScene {
       if (!cw || !ch) return;
     }
 
+    const smooth = 1 - Math.exp(-6.5 * dt);
+
     // Sway plants & garden trees in the twilight breeze
     for (const p of this.plants) {
       p.group.rotation.z = Math.sin(this._elapsed * p.speed + p.phase) * p.amp;
@@ -1400,16 +2635,101 @@ class GreenhouseScene {
       attr.needsUpdate = true;
     }
 
-    // Periodic telemetry pulses (active sensors pulse faster; gentle idle pulse keeps world alive)
+    // Smooth interior grow-light transition (vibrant warm active vs calm standby)
+    if (this.growLightLeft) {
+      this.growLightLeft.intensity += (this._growTargetIntensity - this.growLightLeft.intensity) * smooth;
+    }
+    if (this.growLightRight) {
+      this.growLightRight.intensity += (this._growTargetIntensity - this.growLightRight.intensity) * smooth;
+    }
+    if (this.growStripMat) {
+      this.growStripMat.color.lerp(this._growStripTargetColor, smooth);
+    }
+
+    // Smooth sensor node & beacon animations
     for (const id of ['sensor01', 'sensor02b']) {
       const node = this.sensorNodes[id];
       if (!node) continue;
-      const interval = node.running ? 2.0 : 3.2;
+      node.ledMat.color.lerp(node.targetLedColor, smooth);
+      node.collarMat.color.lerp(node.targetCollarColor, smooth);
+      node.boxMat.emissive.lerp(node.targetEmissiveColor, smooth);
+      node.nodeLight.color.lerp(node.targetLedColor, smooth);
+      const pulseBoost = node.beaconMode === 'live'
+        ? 0.22 * Math.sin(this._elapsed * 3.2 + node.phaseOffset)
+        : node.beaconMode === 'alert'
+          ? 0.35 * Math.sin(this._elapsed * 6.0 + node.phaseOffset)
+          : 0;
+      const targetInt = Math.max(0.05, node.targetLightIntensity + pulseBoost);
+      node.nodeLight.intensity += (targetInt - node.nodeLight.intensity) * smooth;
+      if (node.esp32TftMat) {
+        node.esp32TftMat.emissive.lerp(node.targetTftColor, smooth);
+        node.esp32TftMat.emissiveIntensity += (node.targetTftIntensity - node.esp32TftMat.emissiveIntensity) * smooth;
+      }
+      this._animateBeaconRing(node.beaconRing, node.beaconRingMat, node.beaconMode, node.beaconColor, node.phaseOffset, dt);
+    }
+
+    // Smooth gateway visuals
+    const gw = this.gatewayVisuals;
+    if (gw) {
+      gw.ledBrokerMat.color.lerp(gw.targetBrokerColor, smooth);
+      gw.ledBridgeMat.color.lerp(gw.targetBridgeColor, smooth);
+      gw.stripMat.color.lerp(gw.targetTipColor, smooth);
+      gw.tipMat.color.lerp(gw.targetTipColor, smooth);
+      gw.gwLight.color.lerp(gw.targetTipColor, smooth);
+      gw.gwLight.intensity += (gw.targetLightIntensity - gw.gwLight.intensity) * smooth;
+      this._animateBeaconRing(gw.beaconRing, gw.beaconRingMat, gw.beaconMode, gw.beaconColor, 0.7, dt);
+    }
+
+    // Smooth Mobius Platform Relay visuals
+    const plat = this.platformVisuals;
+    if (plat) {
+      plat.orbMat.color.lerp(plat.targetOrbColor, smooth);
+      plat.ledNginxMat.color.lerp(plat.targetOrbColor, smooth);
+      plat.ledMidMat.color.lerp(plat.targetStripColor, smooth);
+      plat.ledBotMat.color.lerp(plat.targetStripColor, smooth);
+      plat.platformLight.color.lerp(plat.targetOrbColor, smooth);
+      plat.platformLight.intensity += (plat.targetLightIntensity - plat.platformLight.intensity) * smooth;
+      this._animateBeaconRing(plat.halo, plat.haloMat, plat.beaconMode, plat.beaconColor, 2.1, dt);
+    }
+
+    // Smooth optical conduit transitions
+    for (const key of ['sensor01', 'sensor02b', 'uplink']) {
+      const c = this.conduits[key];
+      if (!c) continue;
+      c.mat.color.lerp(c.targetColor, smooth);
+      let mod = 0;
+      if (c.pulseMode === 'live') {
+        mod = 0.08 * Math.sin(this._elapsed * 3.0 + (key === 'uplink' ? 1.5 : 0));
+      } else if (c.pulseMode === 'danger') {
+        mod = 0.16 * Math.sin(this._elapsed * 5.8);
+      }
+      const targetOp = THREE.MathUtils.clamp(c.targetOpacity + mod, 0.06, 0.92);
+      c.mat.opacity += (targetOp - c.mat.opacity) * smooth;
+    }
+
+    // Periodic telemetry pulses — STRICTLY ONLY for active running lanes (ZERO idle fake pulses!)
+    for (const id of ['sensor01', 'sensor02b']) {
+      if (!this._isSensorStreamActive(id)) {
+        this._pulseTimers[id] = 0;
+        continue;
+      }
       this._pulseTimers[id] += dt;
-      if (this._pulseTimers[id] >= interval) {
+      if (this._pulseTimers[id] >= 2.1) {
         this._pulseTimers[id] = 0;
         this.pulsePacket(id);
       }
+    }
+    if (this._isUplinkStreamActive()) {
+      this._pulseTimers.uplink += dt;
+      if (this._pulseTimers.uplink >= 2.6) {
+        this._pulseTimers.uplink = 0;
+        const hasUplinkInFlight = this.packets.some((p) => p.lane === 'uplink');
+        if (!hasUplinkInFlight) {
+          this.pulsePacket('uplink');
+        }
+      }
+    } else {
+      this._pulseTimers.uplink = 0;
     }
 
     // Animate comet-like telemetry packets + trail beads
@@ -1417,12 +2737,15 @@ class GreenhouseScene {
       const pkt = this.packets[i];
       pkt.t += dt * pkt.speed;
       if (!Number.isFinite(pkt.t) || pkt.t >= 1) {
-        this.scene.remove(pkt.mesh);
-        if (pkt.trails) {
-          for (const tr of pkt.trails) this.scene.remove(tr.mesh);
+        const dest = pkt.lane === 'uplink' ? this.platformAnchor : this.gatewayAnchor;
+        const arrColor = pkt.color;
+        const arrivedLane = pkt.lane;
+        this._disposePacketAt(i);
+        this._spawnArrivalRing(dest, arrColor);
+        // Chain Gateway -> Mobius uplink packet on sensor arrival ONLY if bridge & platform are healthy!
+        if (arrivedLane !== 'uplink' && this._isUplinkStreamActive()) {
+          this.pulsePacket('uplink');
         }
-        this._spawnArrivalRing(pkt.color);
-        this.packets.splice(i, 1);
       } else {
         const pt = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t, 0, 1));
         if (pt && Number.isFinite(pt.x)) pkt.mesh.position.copy(pt);
@@ -1435,14 +2758,13 @@ class GreenhouseScene {
       }
     }
 
-    // Animate arrival rings
+    // Animate arrival rings (shared geometry, dispose only per-ring material)
     for (let i = this.arrivalRings.length - 1; i >= 0; i--) {
       const r = this.arrivalRings[i];
       r.age += dt;
       const p = r.age / r.duration;
       if (!Number.isFinite(p) || p >= 1) {
         this.scene.remove(r.mesh);
-        r.mesh.geometry.dispose();
         r.mesh.material.dispose();
         this.arrivalRings.splice(i, 1);
       } else {
