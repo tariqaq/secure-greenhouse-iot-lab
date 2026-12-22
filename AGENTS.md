@@ -10,7 +10,7 @@ The user explicitly requested parallel GPT-6.1 Terra agents. Use them for indepe
 
 Standing user instruction (23 Dec 2026): after every meaningful change, update the affected Markdown files with current progress, then commit and push to origin/main. Keep docs matching the system as it is actually running; keep dated historical results as recorded.
 
-Start the VM with its normal window (user instruction, 23 Dec 2026): `VBoxManage startvm iot_ubuntu_server --type gui`. Headless was tried and ran slowly; see `STATE.md`.
+Start the VM with its normal window (user instruction, 23 Dec 2026): `VBoxManage startvm iot_ubuntu_server --type gui`. Headless was tried and ran slowly; see `STATE.md`. The user configured the VM and set Paravirtualization Interface to `Default`: leave its settings as they are.
 
 LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node-RED may be opened by other devices on the local network. Keep start/stop, mode and log clearing limited to the host.
 

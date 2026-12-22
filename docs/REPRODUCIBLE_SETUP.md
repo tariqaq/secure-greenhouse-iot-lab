@@ -7,7 +7,7 @@ This guide explains how to reproduce the **Smart Greenhouse Temperature & Humidi
 ## 1. Prerequisites
 
 - **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for host broker/firewall/hosts steps.
-- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=hyperv`).
+- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=hyperv`). The live VM has been set to `Default` paravirtualization since 23 Dec 2026; the setup script still creates new VMs with `hyperv`.
 - **Software**:
   - [Oracle VirtualBox](https://www.virtualbox.org/) (`VBoxManage.exe` at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`) with a Host-Only Ethernet Adapter configured at `192.168.56.1/24`.
   - [Python 3.11+](https://www.python.org/) on `PATH`.

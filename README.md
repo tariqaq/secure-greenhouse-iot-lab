@@ -1,6 +1,6 @@
 # Secure Smart Greenhouse IoT Monitoring
 
-End-to-end IoT security testbed for advisory greenhouse temperature and humidity monitoring (IIB20804, Labs 1–7 & Lab 5A). Built with Windows Mosquitto + Windows-host Python bridge/simulators, an Ubuntu 24.04.5 VirtualBox platform/monitoring VM (`3072 MB RAM / 4 vCPU`, Hyper-V paravirtualization), Mobius 3.0.1 oneM2M IN-CSE, and a Dockerized Node-RED + InfluxDB 2.7 + Grafana 11.4.0 security monitoring stack.
+End-to-end IoT security testbed for advisory greenhouse temperature and humidity monitoring (IIB20804, Labs 1–7 & Lab 5A). Built with Windows Mosquitto + Windows-host Python bridge/simulators, an Ubuntu 24.04.5 VirtualBox platform/monitoring VM (`3072 MB RAM / 4 vCPU`), Mobius 3.0.1 oneM2M IN-CSE, and a Dockerized Node-RED + InfluxDB 2.7 + Grafana 11.4.0 security monitoring stack.
 
 ## Architecture
 
