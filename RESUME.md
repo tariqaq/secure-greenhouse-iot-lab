@@ -34,7 +34,7 @@ Run from the repo root, in this order. Keep the last three running in their own 
 
 ```powershell
 net start mosquitto                                                        # administrator shell
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm iot_ubuntu_server --type headless
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm iot_ubuntu_server --type gui
 # Wait until the SSH check below answers; VM services and containers start by themselves.
 # Then open the SSH tunnel (LAN version below), and run:
 .local\Scripts\python.exe src\logshipper.py --log C:/ProgramData/greenhouse-lab/mosquitto.log --host 192.168.56.1 --port 8883 --topic-host windows --ca .local/pki/ca.crt --cert .local/pki/logshipper.crt --key .local/pki/logshipper.key
@@ -87,9 +87,9 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-**Running (2026-12-23 04:18 +08:00):** restarted after the clean shutdown, with the VM headless and the panel and tunnel in LAN mode. All 7 VM services, 3 containers, both sensors, the bridge and the log shipper are up, and readings are being forwarded.
+**Stopped (2026-12-23 04:30 +08:00):** everything is off so the user can reboot the laptop. Start again with "Start everything" in `RESUME.md`, using a normal VM window.
 
-**Known issue:** since the VM started headless, its load has stayed between 10 and 14 (about 1 in the previous session), and the Control Panel shows the VM as offline because status replies take over 6 seconds. Windows runs the windowless VM on the four efficiency cores, which sit at 100% while the performance cores are mostly idle. Raising the VirtualBox process priority had no effect and was reverted to default.
+**VM boot problems (cause not fully known):** the VM ran well for 3 hours on the 00:47 boot. Later boots: (1) headless, 04:03: clock correct, but Windows kept it on the efficiency cores, load 10 to 14; (2) window, 04:21: fast, but the guest clock ran about 29 times too fast on `tsc-early`; switching to `hpet` with `echo hpet | sudo tee /sys/devices/system/clocksource/clocksource0/current_clocksource` corrected it; (3) window, 04:26: hung in early boot in the `raid6_pq` module, SSH never came up and ACPI shutdown was ignored, so it was powered off with `VBoxManage controlvm ... poweroff`. MySQL and Mobius had been stopped cleanly before boot 3. VirtualBox runs in its Hyper-V fallback mode (`VT-x is not available`), which was also true of the good boot. After each start, check that `/proc/uptime` advances at the same rate as the host clock. Event timestamps from about 04:21 to 04:25 may be wrong.
 
 Last running checkpoint (2026-12-23 03:45 +08:00, panel and tunnel running in LAN mode): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & PDF/HTML export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` & `24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->
