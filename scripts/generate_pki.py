@@ -28,13 +28,24 @@ def main():
     )
     ca_aki = x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key())
     inventory = []
+    locations = {
+        'ca': 'Offline CA host (.local/pki/ca.crt; ca.key kept offline)',
+        'broker': 'Windows host gateway (C:/ProgramData/greenhouse-lab/pki/broker.crt)',
+        'platform': 'Ubuntu VM nginx reverse proxy (/etc/greenhouse/pki/platform.crt)',
+        'sensor01': 'Sensor node 1 (.local/pki/sensor01.crt; simulated)',
+        'sensor02': 'Sensor node 2 (.local/pki/sensor02.crt; revoked)',
+        'bridge': 'Bridge service (.local/pki/bridge.crt)',
+        'dashboard': 'Dashboard/Node-RED client (.local/pki/dashboard.crt & VM monitoring)',
+        'logshipper': 'Windows & Ubuntu logshipper services (.local/pki/logshipper.crt & /etc/greenhouse/pki/)',
+        'admin': 'Admin verification client (.local/pki/admin.crt)',
+    }
     def save_key(label, key):
         path = dest / (label + '.key')
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as f: f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     def save_cert(label, cert):
         (dest / (label + '.crt')).write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-        inventory.append({'subject': cert.subject.rfc4514_string(), 'serial': str(cert.serial_number), 'expires': cert.not_valid_after_utc.isoformat()})
+        inventory.append({'subject': cert.subject.rfc4514_string(), 'serial': str(cert.serial_number), 'expires': cert.not_valid_after_utc.isoformat(), 'location': locations.get(label, f'.local/pki/{label}.crt')})
     save_key('ca', ca_key); save_cert('ca', ca)
     for label in ('broker','platform','sensor01','sensor02','bridge','dashboard','logshipper','admin'):
         key = ec.generate_private_key(ec.SECP256R1())
@@ -45,6 +56,7 @@ def main():
             .serial_number(x509.random_serial_number())
             .not_valid_before(now-timedelta(minutes=5)).not_valid_after(now+timedelta(days=180))
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False, data_encipherment=False, key_agreement=False, key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), True)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
             .add_extension(ca_aki, False)
         )

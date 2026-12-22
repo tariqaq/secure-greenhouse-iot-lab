@@ -60,13 +60,54 @@ baseline)
   ;;
 secure)
   test -f /etc/greenhouse/pki/platform.key
-  ufw delete allow from 192.168.56.1 to any port 7579 proto tcp
+  # Lab 4 Part B: SSH hardening (verify sudo group membership before enforcing AllowGroups)
+  id -u secadmin >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo secadmin
+  id -u operator >/dev/null 2>&1 || useradd -m -s /bin/bash operator
+  id -u auditor >/dev/null 2>&1 || useradd -m -s /bin/bash auditor
+  usermod -aG sudo secadmin
+  usermod -aG adm,systemd-journal auditor
+  install -m 0440 /dev/stdin /etc/sudoers.d/90-greenhouse-rbac <<'SUDOERS'
+secadmin ALL=(ALL) ALL
+operator ALL=(root) NOPASSWD: /usr/bin/systemctl status mobius, /usr/bin/systemctl status nginx, /usr/bin/systemctl restart mobius
+SUDOERS
+  visudo -cf /etc/sudoers.d/90-greenhouse-rbac
+  install -m 0644 /dev/stdin /etc/ssh/sshd_config.d/99-greenhouse-hardening.conf <<'SSHD'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+MaxAuthTries 3
+LoginGraceTime 30
+AllowGroups sudo
+X11Forwarding no
+SSHD
+  sshd -t
+  systemctl reload ssh
+  # Lab 4 Part C: fail2ban sshd jail + UFW default-deny host firewall
+  install -m 0644 /dev/stdin /etc/fail2ban/jail.d/sshd.local <<'F2B'
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 5
+findtime = 10m
+bantime = 30m
+F2B
+  systemctl enable --now fail2ban
+  systemctl reload-or-restart fail2ban
+  ufw default deny incoming
+  ufw default allow outgoing
+  ufw logging on
+  ufw --force delete allow from 192.168.56.1 to any port 7579 proto tcp || true
+  ufw allow from 192.168.56.1 to any port 22 proto tcp
   ufw deny in to any port 7579 proto tcp
   ufw allow from 192.168.56.1 to any port 8443 proto tcp
+  ufw --force enable
+  # Lab 4 Part D & Lab 5 Part E: disable unused default nginx :80 site and enable mTLS :8443 proxy
+  rm -f /etc/nginx/sites-enabled/default
   install -m 0644 "$(dirname "$0")/nginx.conf" /etc/nginx/conf.d/greenhouse.conf
   nginx -t
   systemctl reload nginx
-  echo 'Secure firewall and proxy configured; verify access and run provisioning tests.'
+  echo 'Secure firewall, SSH, fail2ban, RBAC, and nginx mTLS proxy configured; verify access and run provisioning tests.'
   ;;
 *) echo 'Unknown phase' >&2; exit 2;;
 esac

@@ -18,7 +18,7 @@ now=datetime.now(timezone.utc)
 if args.revoke:
     cert=x509.load_pem_x509_certificate((folder/(args.revoke+'.crt')).read_bytes())
     revoked.setdefault(str(cert.serial_number),now.isoformat())
-builder=x509.CertificateRevocationListBuilder().issuer_name(ca.subject).last_update(now-timedelta(minutes=1)).next_update(now+timedelta(days=7))
+builder=x509.CertificateRevocationListBuilder().issuer_name(ca.subject).last_update(now-timedelta(minutes=1)).next_update(now+timedelta(days=90))
 for serial,when in revoked.items():
     builder=builder.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(int(serial)).revocation_date(datetime.fromisoformat(when)).build())
 (folder/'revoked.crl').write_bytes(builder.sign(key,hashes.SHA256()).public_bytes(serialization.Encoding.PEM))

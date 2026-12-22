@@ -15,7 +15,7 @@ services:
       - influx-data:/var/lib/influxdb2
     networks: [private]
   nodered:
-    image: nodered/node-red:latest
+    image: nodered/node-red:5.0.10
     restart: unless-stopped
     env_file: .env
     ports:

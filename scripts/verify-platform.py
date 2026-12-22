@@ -26,12 +26,18 @@ def main():
             passed=expected=='tlsfail' and isinstance(exc, requests.exceptions.SSLError)
         results.append({'test':name,'expected':expected,'observed':actual,'seconds':round(time.monotonic()-started,3),'passed':passed})
     cin={'m2m:cin':{'con':json.dumps({'device':'sensor01','temperature':25,'hum':60,'unit':'C','ts':time.time()})}}
+    acp_tamper={'m2m:acp':{'pv':{'acr':[{'acor':['Cdashboard'],'acop':63}]}}}
     check('dashboard retrieve','GET','/sensor01/telemetry','dashboard','Cdashboard','2000')
-    check('bridge create','POST','/sensor01/telemetry','bridge','Cbridge','2001',cin,4)
-    check('dashboard create denied','POST','/sensor01/telemetry','dashboard','Cdashboard','4103',cin,4)
-    check('bridge delete denied','DELETE','/sensor01/telemetry','bridge','Cbridge','4103')
-    check('origin spoof denied','GET','/sensor01/telemetry','dashboard','Cbridge','403')
-    check('no client certificate','GET','/sensor01/telemetry',None,'Cdashboard','tlsfail')
+    check('dashboard discover (P3)','GET','/sensor01/telemetry?fu=1&ty=4&lim=5','dashboard','Cdashboard','2000')
+    check('dashboard label discovery (5A)','GET','?fu=1&ty=3&lbl=telemetry','dashboard','Cdashboard','2000')
+    check('dashboard fan-out grpLatest (5A)','GET','/grpLatest/fopt','dashboard','Cdashboard','2000')
+    check('bridge create (P1)','POST','/sensor01/telemetry','bridge','Cbridge','2001',cin,4)
+    check('dashboard create denied (N1)','POST','/sensor01/telemetry','dashboard','Cdashboard','4103',cin,4)
+    check('bridge delete denied (N2)','DELETE','/sensor01/telemetry','bridge','Cbridge','4103')
+    check('dashboard acp update denied (N5)','PUT','/telemetry-acp','dashboard','Cdashboard','4103',acp_tamper)
+    check('orphan greenhouse absent','GET','/greenhouse','dashboard','Cdashboard','4004')
+    check('origin spoof denied (S3)','GET','/sensor01/telemetry','dashboard','Cbridge','403')
+    check('no client certificate (S2)','GET','/sensor01/telemetry',None,'Cdashboard','tlsfail')
     started=time.monotonic()
     try:
         with socket.create_connection(('192.168.56.10',7579),timeout=5): actual='connected'

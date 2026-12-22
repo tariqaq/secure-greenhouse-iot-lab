@@ -269,15 +269,21 @@ if [ ! -f .env ]; then
   INFLUX_PW=$(openssl rand -hex 16)
   INFLUX_TOK=$(openssl rand -hex 24)
   GRAF_PW=$(openssl rand -hex 16)
+  NR_PW=$(openssl rand -hex 16)
+  NR_CRED=$(openssl rand -hex 24)
+  NR_HASH=$(docker run --rm --entrypoint node nodered/node-red:5.0.10 -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$NR_PW")
   cat > .env <<EOF
 INFLUX_ORG=greenhouse
 INFLUX_BUCKET=security
-INFLUX_USER=secadmin
+INFLUX_USERNAME=secadmin
 INFLUX_PASSWORD=${INFLUX_PW}
 INFLUX_TOKEN=${INFLUX_TOK}
-GRAFANA_ADMIN_USER=secadmin
-GRAFANA_ADMIN_PASSWORD=${GRAF_PW}
+GRAFANA_USER=secadmin
+GRAFANA_PASSWORD=${GRAF_PW}
 DASHBOARD_PKI_DIR=/home/labadmin/monitoring/certs
+NODE_RED_ADMIN_USER=secadmin
+NODE_RED_ADMIN_HASH=${NR_HASH}
+NODE_RED_CREDENTIAL_SECRET=${NR_CRED}
 EOF
   chmod 0600 .env
 fi
@@ -286,7 +292,7 @@ sleep 5
 . ./.env
 for u in operator auditor; do
   UPW=$(openssl rand -hex 16)
-  curl -sS -u "${GRAFANA_ADMIN_USER}:${GRAFANA_ADMIN_PASSWORD}" -H 'Content-Type: application/json' \
+  curl -sS -u "${GRAFANA_USER}:${GRAFANA_PASSWORD}" -H 'Content-Type: application/json' \
     -d "{\"name\":\"${u}\",\"login\":\"${u}\",\"password\":\"${UPW}\",\"OrgId\":1}" \
     http://127.0.0.1:3000/api/admin/users >/dev/null || true
 done

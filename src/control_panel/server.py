@@ -25,6 +25,7 @@ REPO_ROOT = BASE_DIR.parent.parent
 INDEX_FILE = BASE_DIR / "index.html"
 PKI_DIR = REPO_ROOT / ".local" / "pki"
 SSH_KEY = REPO_ROOT / ".local" / "lab-admin"
+KNOWN_HOSTS = REPO_ROOT / ".local" / "known_hosts"
 
 VENV_PYTHON = REPO_ROOT / ".local" / "Scripts" / "python.exe"
 PYTHON_BIN = str(VENV_PYTHON if VENV_PYTHON.exists() else Path(sys.executable))
@@ -34,11 +35,15 @@ ALLOWED_DOCS = {
     "docs/PROPOSAL_SMART_GREENHOUSE.md": REPO_ROOT / "docs" / "PROPOSAL_SMART_GREENHOUSE.md",
     "docs/LAB_AUDIT_REPORT.md": REPO_ROOT / "docs" / "LAB_AUDIT_REPORT.md",
     "docs/REPRODUCIBLE_SETUP.md": REPO_ROOT / "docs" / "REPRODUCIBLE_SETUP.md",
+    "docs/LAB1_BASELINE.md": REPO_ROOT / "docs" / "LAB1_BASELINE.md",
+    "docs/LAB2_RTM.md": REPO_ROOT / "docs" / "LAB2_RTM.md",
+    "docs/LAB3_ANSWERS.md": REPO_ROOT / "docs" / "LAB3_ANSWERS.md",
+    "docs/LAB4_5_ANSWERS.md": REPO_ROOT / "docs" / "LAB4_5_ANSWERS.md",
+    "docs/LAB6_THREAT_MODEL.md": REPO_ROOT / "docs" / "LAB6_THREAT_MODEL.md",
     "docs/LAB7_ANSWERS.md": REPO_ROOT / "docs" / "LAB7_ANSWERS.md",
     "docs/INCIDENT_PLAYBOOK.md": REPO_ROOT / "docs" / "INCIDENT_PLAYBOOK.md",
-    "docs/LAB2_RTM.md": REPO_ROOT / "docs" / "LAB2_RTM.md",
-    "docs/LAB6_THREAT_MODEL.md": REPO_ROOT / "docs" / "LAB6_THREAT_MODEL.md",
     "docs/GREENHOUSE_DESIGN.md": REPO_ROOT / "docs" / "GREENHOUSE_DESIGN.md",
+    "docs/MINI_PROJECT_REPORT_APPENDICES.md": REPO_ROOT / "docs" / "MINI_PROJECT_REPORT_APPENDICES.md",
 }
 
 PROBES = [
@@ -527,16 +532,25 @@ class TelemetryCache:
             return {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}, {}
         try:
             b64 = base64.b64encode(VM_COLLECT_PY.encode("utf-8")).decode("ascii")
+            ssh_cmd = [
+                "ssh", "-i", str(SSH_KEY),
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=2",
+            ]
+            if KNOWN_HOSTS.exists():
+                ssh_cmd.extend([
+                    "-o", "HostKeyAlias=greenhouse-installed",
+                    "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
+                    "-o", "StrictHostKeyChecking=yes",
+                ])
+            else:
+                ssh_cmd.extend(["-o", "StrictHostKeyChecking=accept-new"])
+            ssh_cmd.extend([
+                "labadmin@192.168.56.10",
+                f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\"",
+            ])
             res = subprocess.run(
-                [
-                    "ssh", "-i", str(SSH_KEY),
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=NUL",
-                    "-o", "BatchMode=yes",
-                    "-o", "ConnectTimeout=2",
-                    "labadmin@192.168.56.10",
-                    f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\"",
-                ],
+                ssh_cmd,
                 capture_output=True, text=True, timeout=6.0, check=False,
             )
             if res.returncode == 0 and res.stdout.strip():

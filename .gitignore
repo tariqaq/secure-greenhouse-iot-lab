@@ -4,8 +4,13 @@ project_context/
 PROJECT_CONTEXT.md
 .local/
 .env
+.env.*
+!.env.example
 *.key
 *.pem
+*.p12
+*.pfx
+*.zip
 secrets.h
 __pycache__/
 .venv/

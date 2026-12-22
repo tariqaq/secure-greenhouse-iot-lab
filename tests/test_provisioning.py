@@ -35,16 +35,25 @@ class ProvisionTests(unittest.TestCase):
     def test_origins_and_scoped_acps(self):
         calls=self.exercise()
         aes=[x for x in calls if 'm2m:ae' in x[2]]
-        self.assertEqual([x[1]['headers']['X-M2M-Origin'] for x in aes],['Csensor01','Csensor02','Cbridge','Cdashboard'])
+        self.assertEqual([x[1]['headers']['X-M2M-Origin'] for x in aes],['Csensor01','Csensor02','Csensor02b','Cbridge','Cdashboard'])
         self.assertTrue(all(x[2]['m2m:ae']['acpi']==['ri-admin-acp'] for x in aes))
         containers=[x for x in calls if 'm2m:cnt' in x[2]]
+        self.assertEqual(len(containers), 3)
         self.assertTrue(all(x[2]['m2m:cnt']['acpi']==['ri-telemetry-acp'] for x in containers))
+        self.assertTrue(all(x[2]['m2m:cnt']['lbl']==['telemetry','greenhouse'] for x in containers))
+        groups=[x for x in calls if 'm2m:grp' in x[2]]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0][2]['m2m:grp']['rn'], 'grpLatest')
+        self.assertEqual(groups[0][2]['m2m:grp']['mt'], 0)
+        self.assertEqual(groups[0][2]['m2m:grp']['acpi'], ['ri-telemetry-acp'])
+        self.assertEqual(groups[0][2]['m2m:grp']['mid'], ['Mobius/sensor01/telemetry/la','Mobius/sensor02b/telemetry/la'])
         rules=calls[1][2]['m2m:acp']['pv']['acr']
         self.assertIn({'acor':['Cbridge'],'acop':1},rules)
         self.assertIn({'acor':['Cdashboard'],'acop':34},rules)
     def test_baseline_transition_requires_opt_in(self):
         def run(allow):
             attached = {}
+            labels = {}
             calls = []
             def request(method, url, **kw):
                 calls.append((method, url, kw))
@@ -56,12 +65,14 @@ class ProvisionTests(unittest.TestCase):
                     return Response({}, 4105)
                 if method == 'PUT':
                     kind = next(iter(kw['json']))
-                    attached[url] = kw['json'][kind]['acpi']
+                    if 'acpi' in kw['json'][kind]: attached[url] = kw['json'][kind]['acpi']
+                    if 'lbl' in kw['json'][kind]: labels[url] = kw['json'][kind]['lbl']
                     return Response({}, 2004)
                 name = url.rsplit('/', 1)[-1]
-                kind = 'm2m:cnt' if name == 'telemetry' else 'm2m:ae'
+                kind = 'm2m:cnt' if name == 'telemetry' else 'm2m:grp' if name == 'grpLatest' else 'm2m:ae'
                 obj = {'acpi': attached.get(url, [])}
                 if kind == 'm2m:ae': obj['aei'] = 'C' + name
+                if kind == 'm2m:cnt' and url in labels: obj['lbl'] = labels[url]
                 return Response({kind:obj}, 2000)
             with tempfile.TemporaryDirectory() as d:
                 secret=Path(d)/'secret'; secret.write_text(json.dumps({'superUser':'secret-admin'}))
@@ -72,11 +83,13 @@ class ProvisionTests(unittest.TestCase):
             return calls
         self.assertFalse(any(method == 'PUT' for method, _, _ in run(False)))
         puts = [(url, kw['json']) for method, url, kw in run(True) if method == 'PUT']
-        self.assertEqual(len(puts), 6)
+        self.assertEqual(len(puts), 9)
         for url, body in puts:
             kind = next(iter(body))
-            expected = 'ri-telemetry-acp' if url.endswith('/telemetry') else 'ri-admin-acp'
+            expected = 'ri-telemetry-acp' if (url.endswith('/telemetry') or url.endswith('/grpLatest')) else 'ri-admin-acp'
             self.assertEqual(body[kind]['acpi'], [expected])
+            if kind == 'm2m:cnt':
+                self.assertEqual(body[kind]['lbl'], ['telemetry', 'greenhouse'])
 
     def test_drift_rejected(self):
         for drift in ('rules','identity','acpi'):

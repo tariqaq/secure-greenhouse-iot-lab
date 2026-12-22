@@ -20,6 +20,8 @@ ExecStart=/opt/greenhouse/bridge-venv/bin/python /opt/greenhouse/project/src/bri
 Restart=on-failure
 UMask=0077
 NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
 [Install]
 WantedBy=multi-user.target
 UNIT

@@ -2,15 +2,19 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 
 def apply_update(document, signature, public_key, state_path):
+    try:
+        public_key.verify(signature, document, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature as exc:
+        raise ValueError("invalid signature") from exc
     data = json.loads(document)
     if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] < 1:
         raise ValueError("invalid version")
-    public_key.verify(signature, document, ec.ECDSA(hashes.SHA256()))
     state_path = Path(state_path)
     old = json.loads(state_path.read_text())['version'] if state_path.exists() else 0
     if data['version'] <= old:
