@@ -1,7 +1,7 @@
 /**
  * Smart Greenhouse 3D Digital Twin — Realistic Golden-Dusk Botanical Garden World
  * Procedural PBR canvas textures (zero external texture URLs), realistic glasshouse,
- * botanical plants, DHT22/ESP32 sensor nodes, pole-mounted gateway, and 3D-projected callouts.
+ * botanical plants, DHT22/ESP32 sensor nodes, pole-mounted broker and bridge box, and 3D-projected callouts.
  */
 
 import * as THREE from 'three';
@@ -1151,7 +1151,7 @@ class GreenhouseScene {
     post.receiveShadow = true;
     g.add(post);
 
-    // Weatherproof NEMA Edge Gateway enclosure
+    // Weatherproof NEMA enclosure for the broker and bridge
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(0.34, 0.44, 0.22),
       new THREE.MeshStandardMaterial({ color: 0x34383c, roughness: 0.45, metalness: 0.4 })
@@ -1314,7 +1314,7 @@ class GreenhouseScene {
   }
 
   _buildTrajectoryCurves() {
-    // Zone A & Zone B sensor -> Edge Gateway optical conduits
+    // Zone A & Zone B sensor -> broker and bridge optical conduits
     for (const id of ['sensor01', 'sensor02b']) {
       const start = this.sensorNodes[id].anchorWorld.clone();
       const end = this.gatewayAnchor.clone();
@@ -1343,7 +1343,7 @@ class GreenhouseScene {
       };
     }
 
-    // Edge Gateway / Bridge -> Mobius Platform (:8443) uplink optical conduit
+    // Broker and bridge -> Mobius Platform (:8443) uplink optical conduit
     if (this.gatewayAnchor && this.platformAnchor) {
       const start = this.gatewayAnchor.clone();
       const end = this.platformAnchor.clone();
@@ -1633,7 +1633,7 @@ class GreenhouseScene {
       }
     }
 
-    // Edge Gateway callout
+    // Broker & Bridge callout
     const gwUi = this.calloutEls.gateway;
     if (gwUi) {
       const fwd = this.state.bridge.forwarded;
@@ -2064,7 +2064,7 @@ class GreenhouseScene {
       }
     }
 
-    // Edge Gateway & Bridge -> Mobius Uplink conduit visuals
+    // Broker and bridge -> Mobius Uplink conduit visuals
     const gw = this.gatewayVisuals;
     const uplink = this.conduits.uplink;
     const plat = this.platformVisuals;

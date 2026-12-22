@@ -1,7 +1,7 @@
 # Lab 4, Lab 5, and Lab 5A — Hardening, oneM2M Security & Application Architecture Evidence
 
 **Project:** Smart Greenhouse Temperature & Humidity Monitoring System  
-**Testbed:** Windows 11 Host Gateway (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS Platform VM (`192.168.56.10`, fixed **3072 MB RAM / 4 vCPUs**, Hyper-V paravirtualization)  
+**Testbed:** Windows 11 Host Gateway (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS Platform VM (`192.168.56.10`, fixed **3072 MB RAM / 4 vCPUs**, Hyper-V paravirtualization when tested; `Default` since 23 December 2026)  
 **Verified Date:** 22 December 2026  
 
 ---
@@ -33,7 +33,7 @@ flowchart LR
         MQ["Mosquitto 2.1.2\n192.168.56.1:8883 mTLS + ACL + CRL\n(1883 plaintext CLOSED)"]
         BR["src/bridge.py\n(CN=bridge / X-M2M-Origin: Cbridge)"]
         WL["Windows logshipper.py\n(CN=logshipper)"]
-        CP["Control Panel\n127.0.0.1:8788 (local only)"]
+        CP["Control Panel\n127.0.0.1:8788 (view-only on LAN with --lan)"]
     end
 
     subgraph Z3["Zone 3: Platform Edge (Ubuntu VM 192.168.56.10 — UFW Default Deny)"]
@@ -85,7 +85,7 @@ flowchart LR
 | `nginx` default site (`/etc/nginx/sites-enabled/default`, `*:80`) | **Removed** | Plaintext HTTP listener is unused; removing it leaves `192.168.56.10:8443` (mTLS) as the sole nginx listener. |
 | Mosquitto plaintext listener (`:1883`) & TLS-PSK (`:8884`) | **Closed** | Replaced by mTLS `:8883` (`deploy/broker/secure.conf`); verified refused in `.local/evidence/lab3-broker/verify-mqtt.json`. |
 | Mobius direct HTTP (`7579/tcp`) | **Blocked externally (UFW DENY)** | Reached solely via local nginx mTLS proxy `127.0.0.1:7579`; external connection times out (`TimeoutError`). |
-| MySQL (`3306`), Node-RED (`1880`), Grafana (`3000`) | **Loopback-only (`127.0.0.1`)** | Prevents direct network access from devices or LAN; Grafana/Node-RED accessed only over authenticated SSH port forwarding. |
+| MySQL (`3306`), Node-RED (`1880`), Grafana (`3000`) | **Loopback-only (`127.0.0.1`)** | Prevents direct network access from devices or LAN; Grafana/Node-RED accessed only over authenticated SSH port forwarding. In LAN demo mode the host shares that forward with the local network; both keep their own logins. |
 | `unattended-upgrades` & `systemd-timesyncd` | **Enabled & active** | Ensures timely security patching and accurate UTC/+08 timestamps for X.509 certificate validity and cross-layer SIEM correlation. |
 
 - **SBOM files captured:** `.local/evidence/lab4-post-hardening/sbom_gateway.txt` (`dpkg-query -W`) and `.local/evidence/lab4-post-hardening/sbom_python.txt` (`pip freeze` for both VM `/opt/greenhouse-logshipper/venv` and host `.local` gateway venv).

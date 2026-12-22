@@ -7,7 +7,7 @@ This guide explains how to reproduce the **Smart Greenhouse Temperature & Humidi
 ## 1. Prerequisites
 
 - **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for host broker/firewall/hosts steps.
-- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=hyperv`). The live VM has been set to `Default` paravirtualization since 23 Dec 2026; the setup script still creates new VMs with `hyperv`.
+- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=default`). If a first install shows kernel soft lockups, power the VM off and try `--paravirtprovider hyperv`.
 - **Software**:
   - [Oracle VirtualBox](https://www.virtualbox.org/) (`VBoxManage.exe` at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`) with a Host-Only Ethernet Adapter configured at `192.168.56.1/24`.
   - [Python 3.11+](https://www.python.org/) on `PATH`.
@@ -57,7 +57,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 
 2. **`vm` (Ubuntu 24.04.5 LTS Server)**:
    - Downloads `ubuntu-24.04.5-live-server-amd64.iso` to `.local/downloads/` (with optional `-UbuntuIsoSha256` verification).
-   - Creates `iot_ubuntu_server` with **3072 MB RAM**, **4 vCPUs**, `paravirtprovider=hyperv`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`), and VRDE bound to `127.0.0.1`.
+   - Creates `iot_ubuntu_server` with **3072 MB RAM**, **4 vCPUs**, `paravirtprovider=default`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`), and VRDE bound to `127.0.0.1`.
    - Runs `scripts/install-ubuntu.ps1` to generate a fresh Ed25519 SSH key (`.local/lab-admin`), perform unattended cloud-init autoinstall, and record the verified host key under `greenhouse-installed` in `.local/known_hosts`.
 
 3. **`platform` (oneM2M Platform & VM Hardening)**:
@@ -74,10 +74,12 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 4. **`monitoring` (Security Monitoring & `netbug` Control Panel)**:
    - Auto-generates fresh `~/monitoring/.env` (`0600`) if missing, matching `deploy/monitoring/compose.yaml` and `settings.js` (`INFLUX_USERNAME`, `INFLUX_PASSWORD`, `INFLUX_ORG`, `INFLUX_BUCKET`, `INFLUX_TOKEN`, `GRAFANA_USER`, `GRAFANA_PASSWORD`, `NODE_RED_ADMIN_USER`, `NODE_RED_ADMIN_HASH`, `NODE_RED_CREDENTIAL_SECRET`, `DASHBOARD_PKI_DIR`).
    - Deploys `deploy/monitoring/compose.yaml` (`influxdb:2.7` with 30-day retention on internal `private` network, pinned Node-RED 5 with mTLS & `adminAuth`, `grafana/grafana:11.4.0` with `GF_SECURITY_ALLOW_EMBEDDING="true"`, `GF_SECURITY_COOKIE_SAMESITE="lax"`, `GF_SECURITY_COOKIE_SECURE="false"`, and `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH="/var/lib/grafana/dashboards/greenhouse.json"` so Grafana embeds cleanly and opens directly to the `Greenhouse security monitoring` dashboard while enforcing full native RBAC login), provisions Grafana Viewer RBAC (`operator`/`auditor`), and installs `deploy/monitoring/backup.sh` for InfluxDB + MySQL backups.
-   - Starts the combined SSH port-forward (`127.0.0.1:3000` Grafana + `127.0.0.1:1880` Node-RED), starts Windows `src/logshipper.py`, and launches the **`netbug`-styled Control Panel + Three.js 3D Greenhouse Twin** at `http://127.0.0.1:8788` (which polls VM telemetry via verified `.local/known_hosts` SSH, embeds live Grafana & Node-RED tabs with native RBAC login, syncs Live/3D Twin visuals to exact sensor/bridge/platform health, auto-scrolls Logs, and exports customizable CSV/ZIP datasets and Light/Dark A4/Letter PDF/HTML executive reports using headless Chrome/Edge under git-ignored `.local/chrome-profile` & `.local/export-tmp`).
+   - Starts the combined SSH port-forward (`127.0.0.1:3000` Grafana + `127.0.0.1:1880` Node-RED), starts Windows `src/logshipper.py`, and launches the **`netbug`-styled Control Panel + Three.js 3D Greenhouse Twin** at `http://127.0.0.1:8788` (which polls VM telemetry via verified `.local/known_hosts` SSH, embeds live Grafana & Node-RED tabs with native RBAC login, syncs Live/3D Twin visuals to exact sensor/bridge/platform health, auto-scrolls Logs, and exports customizable CSV/ZIP datasets and single-theme A4/Letter PDF/HTML reports using headless Chrome/Edge under git-ignored `.local/chrome-profile` & `.local/export-tmp`).
 
 5. **`verify` (Non-Destructive Checks)**:
    - Confirms `1883` closed, `8883` open, `8443` open, `7579` blocked externally, Grafana tunnel `3000`, Node-RED tunnel `1880`, and Control Panel `8788` reachable, and runs the offline Python unit test suite (`tests/`).
+
+The script starts the panel and tunnel for this computer only. To let other devices on the network view them, use the LAN commands in `RESUME.md`.
 
 ---
 
@@ -86,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 When bringing up the testbed on a fresh Windows 11 host (or migrating an existing VM `.vdi`/OVA):
 
 1. Clone the repository and inspect `AGENTS.md`, `STATE.md`, `RESUME.md`, and `scripts/setup-all.ps1`.
-2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **3072 MB RAM, 4 vCPUs, `paravirtprovider=hyperv`, NAT + Host-Only `192.168.56.10`**.
+2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **3072 MB RAM, 4 vCPUs, `paravirtprovider=default`, NAT + Host-Only `192.168.56.10`**.
 3. Run `scripts/setup-all.ps1 -Phase all -DryRun` first to verify preflight checks.
 4. Execute `-Phase host`, `-Phase vm`, `-Phase platform`, `-Phase monitoring`, and `-Phase verify` in order.
 5. Verify CRL freshness (`openssl crl -in .local/pki/revoked.crl -noout -nextupdate`) and confirm `mobius.service` + `warm-mysql-cache.conf` survive a clean VM reboot.
@@ -100,5 +102,5 @@ When bringing up the testbed on a fresh Windows 11 host (or migrating an existin
 - Never commit `.local/`, private keys, `.env*` (except `.env.example`), `*.p12`/`*.pfx`/`*.zip`, or raw packet captures.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-23 01:17 +08:00): Reproducible setup guide synced with Windows-host bridge, Control Panel v2 (embedded Grafana/Node-RED tabs, CSV/ZIP & PDF/HTML export modal, pipeline-accurate 3D Twin, auto-scrolling Logs, high-contrast polish), Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, RBAC intact), bootstrap.sh secure hardening, Mobius warm-mysql-cache.conf cold-boot drop-in, and corrected monitoring .env variables. VM allocation remains fixed at 3072 MB RAM / 4 cores; SR-13 ESP32 deferred. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

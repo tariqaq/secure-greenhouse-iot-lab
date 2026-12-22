@@ -10,9 +10,9 @@
 
 The system separates four trust boundaries:
 1. **Field / Sensor Boundary (`TB1`)**: Sensor nodes (`sensor01`, `sensor02b`; planned ESP32) producing environmental telemetry. Untrusted to publish on behalf of another device.
-2. **Windows Host Gateway Boundary (`TB2` — `192.168.56.1`)**: Mosquitto mTLS broker (`:8883`), Python MQTT→oneM2M bridge (`src/bridge.py`), Windows log shipper (`src/logshipper.py`), local Control Panel UI (`127.0.0.1:8788`), and offline PKI CA (`.local/pki/`).
+2. **Windows Host Gateway Boundary (`TB2` — `192.168.56.1`)**: Mosquitto mTLS broker (`:8883`), Python MQTT→oneM2M bridge (`src/bridge.py`), Windows log shipper (`src/logshipper.py`), Control Panel UI (`:8788`, loopback by default, view-only on the LAN with `--lan`), and offline PKI CA (`.local/pki/`).
 3. **Ubuntu Server VM Platform & Monitoring Boundary (`TB3` — `192.168.56.10`)**: Nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 oneM2M CSE (`*:7579`, UFW-blocked externally), MySQL (`127.0.0.1:3306`), Ubuntu host log shipper (`greenhouse-logshipper.service`), and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal-only InfluxDB `influxdb:8086`).
-4. **Admin / Operator Boundary (`TB4`)**: Named human accounts (`secadmin`, `operator`, `auditor`) for VM and Grafana roles. VM SSH (`:22`) is key-only and restricted to the `sudo` group (`AllowGroups sudo`), so `operator` and `auditor` have no SSH login; monitoring UIs are reached over SSH loopback tunnels.
+4. **Admin / Operator Boundary (`TB4`)**: Named human accounts (`secadmin`, `operator`, `auditor`) for VM and Grafana roles. VM SSH (`:22`) is key-only and restricted to the `sudo` group (`AllowGroups sudo`), so `operator` and `auditor` have no SSH login; monitoring UIs are reached over SSH tunnels, bound to loopback by default and to the LAN in demo mode.
 
 ```mermaid
 flowchart LR
@@ -208,5 +208,5 @@ All six validation tests were executed exclusively on the local host-only testbe
    - **Unauthorized ACP changes (`G06`, `G11`)**: Real-time Mobius subscription `acp-changed` critical alert (`0.243 s` in A5).
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Lab 6 COMPLETE & VERIFIED — OWASP Threat Dragon v2 JSON (`threatmodel/greenhouse-threat-model.json`) & PNG (`threatmodel/greenhouse-dfd.png`), harmonized `A1–A12` assets, 14-threat MTSFB 5×5 register with Clause 8.3 treatments + signed-off retained risk (`G13`), visual `G01` attack tree, 6 measured baseline-vs-current validations, Part F 6-point Secure-by-Default review, and Section 8 Q1–Q4 complete. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

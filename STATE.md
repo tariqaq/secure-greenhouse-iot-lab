@@ -21,13 +21,13 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Plus **A1** `tls_failure` **0.383 s** & **A7** `fail2ban_ban` **0.277 s**.
   - **10 high-res screenshots** in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip` (0 leaks).
   - Layered `sensor02` → `sensor02b` revocation & recovery verified across Mosquitto (`6.35 s`, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`), re-verified `2026-12-18T08:13:57Z`.
-- **Control Panel (`netbug` UI + 3D Twin + Exports + Embedded Dashboards):** `src/control_panel/server.py` + `src/control_panel/exporters.py` + `index.html`/`styles.css`/`app.js`/`scene3d.js` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts` with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`). Upgraded 23 Dec 2026 with:
+- **Control Panel (`netbug` UI + 3D Twin + Exports + Embedded Dashboards):** `src/control_panel/server.py` + `src/control_panel/exporters.py` + `index.html`/`styles.css`/`app.js`/`scene3d.js`/`minimal.js` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts` with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`). Upgraded 23 Dec 2026 with:
   - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **single-theme A4/Letter PDF/HTML report** (`POST /api/export/report`, `report.css`, bundled OFL fonts, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
-  - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Fullscreen/Reload controls, offline fallbacks, and native RBAC login intact.
+  - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Menu, Refresh and Open buttons, offline fallbacks, and native RBAC login intact.
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
-  - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`) and high-contrast dark & light theme polish.
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 14 new export/PDF tests in `tests/test_control_panel_export.py`) **24/24 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+  - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **25/25 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## 23 Dec 2026 Live-State Sync (observed)
@@ -46,9 +46,29 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - VM status needs two missed polls before showing offline. `unittest` 25/25 PASS.
 - Showcase videos finished, 1920x1080 at 60 fps with English captions, stored outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (2:15, ElevenLabs voice, 1,663 credits) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (2:54, local Chatterbox Multilingual voice). Music and effects are synthesised by `showcase/audio/score.py`. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
 
+## Running State (checked 23 Dec 2026, 04:50 +08:00)
+
+- All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up after a laptop reboot. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
+- Broker config, ACL, CRL, nginx site, Compose file, Node-RED flows and settings, Grafana dashboard, backup script and log shipper on the live system are identical to the repository.
+- Python `unittest` 25/25 PASS, `node tests/monitoring.test.cjs` PASS, `node --check` PASS on `app.js`, `scene3d.js` and `minimal.js`.
+
+### VM settings (user instruction, 23 Dec 2026)
+
+- The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU stay at 3072 MB and 4 cores. Leave these settings as they are.
+- Start the VM with its normal window. Headless was slow because Windows kept it on the efficiency cores.
+- First boot with `Default`: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host, no kernel lockups. The load average rose to about 8 in the first 7 minutes with the CPU about 90% idle, then fell below 3. VirtualBox logged four pauses of 4 to 5 seconds.
+- If the VM becomes slow, check `sudo dmesg | grep -i lockup`. KVM mode showed soft lockups during the first MySQL setup on 16 Dec.
+
+### Boot problems with the earlier Hyper-V setting (cause not fully known)
+
+- 04:03, headless: clock correct, load 10 to 14.
+- 04:21, window: guest clock ran about 29 times too fast on `tsc-early`. This command corrected it: `echo hpet | sudo tee /sys/devices/system/clocksource/clocksource0/current_clocksource`. Event timestamps from about 04:21 to 04:25 may be wrong.
+- 04:26, window: hung in early boot in the `raid6_pq` module and was powered off with `VBoxManage controlvm iot_ubuntu_server poweroff`. MySQL and Mobius had been stopped cleanly before this boot.
+- After each start, check that `/proc/uptime` advances at the same rate as the host clock.
+
 ## Remaining Deferred / Upcoming Items
-- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32 Hardware` swap mode ready).
-- **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 demo slides + backup screen video, and individual Week 14 peer evaluation forms.
+- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32` switch ready).
+- **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
 
 ## User Resource & Publication Constraints
 - Keep VM `iot_ubuntu_server` fixed at **3072 MB RAM and 4 CPU cores** (`paravirtprovider=default`, set by the user on 23 Dec 2026).
@@ -60,11 +80,5 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-**Running (2026-12-23 04:46 +08:00):** all 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up in LAN mode, after a laptop reboot.
-
-**VM setting changed by the user (23 Dec 2026):** Paravirtualization Interface is now `Default` (effective provider KVM) instead of Hyper-V. RAM and CPU stay at 3072 MB and 4 cores. Do not change it back unless the user asks. First boot: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host over 7 minutes, no kernel lockups. The load average climbs to about 8 while the CPU is about 90% idle and no task is waiting, so read CPU use instead. VirtualBox logs occasional pauses of about 4 to 5 seconds. KVM mode showed soft lockups during the first MySQL setup on this VM (see the 16 Dec notes), so check `sudo dmesg | grep -i lockup` if it slows down. `scripts/setup-all.ps1` and the dated lab documents still describe the original Hyper-V setting.
-
-**Earlier VM boot problems, with the Hyper-V setting (cause not fully known):** the VM ran well for 3 hours on the 00:47 boot. Later boots: (1) headless, 04:03: clock correct, but Windows kept it on the efficiency cores, load 10 to 14; (2) window, 04:21: fast, but the guest clock ran about 29 times too fast on `tsc-early`; switching to `hpet` with `echo hpet | sudo tee /sys/devices/system/clocksource/clocksource0/current_clocksource` corrected it; (3) window, 04:26: hung in early boot in the `raid6_pq` module, SSH never came up and ACPI shutdown was ignored, so it was powered off with `VBoxManage controlvm ... poweroff`. MySQL and Mobius had been stopped cleanly before boot 3. VirtualBox runs in its Hyper-V fallback mode (`VT-x is not available`), which was also true of the good boot. After each start, check that `/proc/uptime` advances at the same rate as the host clock. Event timestamps from about 04:21 to 04:25 may be wrong.
-
-Last running checkpoint (2026-12-23 03:45 +08:00, panel and tunnel running in LAN mode): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; all 7 systemd services + 3 Docker containers active). Live Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_SECURITY_COOKIE_SAMESITE=lax`, `GF_SECURITY_COOKIE_SECURE=false`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`) verified on `http://127.0.0.1:3000` (`X-Frame-Options` removed, `/api/health` ok, `/api/org` 401 RBAC intact) and Node-RED live on `http://127.0.0.1:1880`. Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & Chrome PDF export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` + `24/24` Python `unittest` PASS). Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs, and 22 Dec compliance remediation (`fa27dce`) COMPLETE; SR-13 physical ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

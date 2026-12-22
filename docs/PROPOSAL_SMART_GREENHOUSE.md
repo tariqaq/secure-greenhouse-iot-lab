@@ -59,7 +59,7 @@ flowchart LR
     MQ["Mosquitto 2.1.2<br/>mTLS 8883 + Per-Device ACL + CRL<br/>(Plaintext 1883 CLOSED)"]
     BR["Python Bridge (src/bridge.py)<br/>Payload Validation + Cert Identity"]
     LSW["Windows Logshipper<br/>secmon/windows/events"]
-    CP["netbug Dark UI + Three.js 3D Greenhouse<br/>127.0.0.1:8788"]
+    CP["netbug Dark UI + Three.js 3D Greenhouse<br/>:8788"]
   end
 
   subgraph VM["Platform & Monitoring Zone — Ubuntu 24.04.5 VM (192.168.56.10)"]
@@ -246,4 +246,4 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **Lab 5 & 5A** | oneM2M Platform Security | nginx `:8443` mTLS + CN-to-origin binding + structured `onem2m.json`; Mobius ACPs (`verify-platform.py` **12/12 PASS**); secure E2E verified. |
 | **Lab 6** | Threat Modelling | Greenhouse DFD, 14 rated STRIDE threats (`G01`–`G14`), `G01` attack tree, and 6 measured before/after comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md). |
 | **Lab 7** | Monitoring & Incident Response | Node-RED 5 / InfluxDB 2.7 (`30d`) / Grafana 11.4.0 (RBAC verified); Wave 3 all 5 alert rules fired `< 60 s`: **A5 `acp-changed` `0.243 s`**, **A2 `brute-force` `0.552 s`**, **A6 `implausible-value` `< 1 s`**, **A4 `brute-force` `2.035 s`** (`+ cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` `58.001 s`** (`n=11`), plus **A1 `tls_failure` `0.383 s`** & **A7 `fail2ban_ban` `0.277 s`**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation & recovery verified across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `HTTP 400`, Mobius `201/2001`). |
-| **Hardware** | Physical Node Integration | Pending physical ESP32-2432S028R + dual-DHT22 assembly (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32 Hardware` swap mode ready. |
+| **Hardware** | Physical Node Integration | Pending physical ESP32-2432S028R + dual-DHT22 assembly (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32` switch ready. |

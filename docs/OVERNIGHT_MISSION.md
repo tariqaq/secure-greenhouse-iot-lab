@@ -4,6 +4,7 @@
 - **Scheduled Start**: `2026-12-16 06:01 +08:00` (immediately after `2026-12-15T21:59:59Z` 5-hour quota reset to 100%)
 - **Mode**: Autonomous AFK swarm execution (user is sleeping; do NOT wait for user answers).
 - **Status**: `COMPLETE & VERIFIED (Archived 16 Dec Mission Spec — Superseded by 18 Dec Wave 3 & 22 Dec 2026 Compliance Audit)`
+- **Note**: kept as written on 16 December. Some settings have since changed; see `STATE.md`.
 
 ---
 

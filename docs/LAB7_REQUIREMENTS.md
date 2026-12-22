@@ -36,5 +36,5 @@ Minimum architecture: two sensor nodes (`sensor01`, `sensor02b` Python simulator
 - [x] All evidence was captured exclusively on the isolated host-only testbed (`192.168.56.1` / `192.168.56.10`) and packaged cleanly in `.local/Lab7_Complete_Evidence_Package.zip` and `.local/lab7_submission/` with zero secret leaks.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Lab 7 COMPLETE & VERIFIED on local testbed (3072 MB RAM / 4 cores). Wave 3 A1–A7 TTDs (all 5 alert rules `< 60 s`), layered `sensor02`->`sensor02b` revocation (`all_passed: true`), 6-phase playbook, backup script, 10 verified screenshots, and sanitized submission packages complete. Physical ESP32 (`SR-13`) honestly documented as deferred pending hardware availability. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

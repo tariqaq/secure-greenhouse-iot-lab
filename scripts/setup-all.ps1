@@ -6,7 +6,7 @@
 .DESCRIPTION
   Automates or dry-runs the full lab stack:
     - host:       Windows Mosquitto 8883 mTLS + ACL + CRL, Host-Only firewall rule, Python .local venv, EC P-256 PKI
-    - vm:         Ubuntu 24.04.5 LTS VM (fixed 3072 MB RAM, 4 vCPUs, Hyper-V paravirt, NAT + Host-Only 192.168.56.10)
+    - vm:         Ubuntu 24.04.5 LTS VM (fixed 3072 MB RAM, 4 vCPUs, default paravirt, NAT + Host-Only 192.168.56.10)
     - platform:   Mobius 3.0.1 + MySQL 8.0 (127.0.0.1:3306) + nginx mTLS 8443 + UFW/fail2ban/SSH/RBAC + ACPs + logshipper
     - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), SSH port-forwards, Control Panel
     - verify:     Non-destructive health, unit tests, and idempotency checks against host & VM
@@ -163,7 +163,7 @@ function Invoke-HostPhase {
 }
 
 function Invoke-VmPhase {
-    Write-Step "Phase: vm (Ubuntu 24.04.5 LTS, fixed 3072 MB RAM / 4 vCPUs, Hyper-V paravirt)"
+    Write-Step "Phase: vm (Ubuntu 24.04.5 LTS, fixed 3072 MB RAM / 4 vCPUs, default paravirt)"
 
     $vmExists = $false
     if (Test-Path -LiteralPath $VBoxManage) {
@@ -174,7 +174,7 @@ function Invoke-VmPhase {
     if ($vmExists) {
         Write-Host "  [OK] VM '$VmName' already exists (preserving existing VM; never wiping live VM)"
         if ($SkipExisting) { return }
-        Invoke-Action "Verify VM '$VmName' stays at 3072 MB RAM / 4 vCPUs / Hyper-V paravirt" {
+        Invoke-Action "Verify VM '$VmName' stays at 3072 MB RAM / 4 vCPUs / default paravirt" {
             $info = & $VBoxManage showvminfo $VmName --machinereadable
             $mem = ($info | Where-Object { $_ -match '^memory=' }) -replace '^memory=', ''
             $cpus = ($info | Where-Object { $_ -match '^cpus=' }) -replace '^cpus=', ''
@@ -198,10 +198,10 @@ function Invoke-VmPhase {
         }
     }
 
-    Invoke-Action "Create VirtualBox VM '$VmName' (3072 MB RAM, 4 vCPUs, Hyper-V paravirt, NAT + Host-Only)" {
+    Invoke-Action "Create VirtualBox VM '$VmName' (3072 MB RAM, 4 vCPUs, default paravirt, NAT + Host-Only)" {
         & $VBoxManage createvm --name $VmName --ostype Ubuntu_64 --register
         & $VBoxManage modifyvm $VmName `
-            --memory 3072 --cpus 4 --paravirtprovider hyperv `
+            --memory 3072 --cpus 4 --paravirtprovider default `
             --ioapic on --x2apic on --hpet on `
             --nic1 nat --nic2 hostonly --hostonlyadapter2 'VirtualBox Host-Only Ethernet Adapter' `
             --vrde on --vrdeaddress 127.0.0.1

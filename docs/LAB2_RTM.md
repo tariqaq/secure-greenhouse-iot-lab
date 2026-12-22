@@ -8,7 +8,7 @@
 
 ## 1. Part A — System Description
 
-The **Secure Smart Greenhouse Temperature & Humidity Monitoring System** is an advisory microclimate monitoring platform that collects real-time temperature (`°C`) and relative humidity (`% RH`) readings across greenhouse zones, stores telemetry in a oneM2M-compliant Mobius 3.0.1 IN-CSE, and provides continuous multi-layer security monitoring and incident response. The system operates across a **Windows 11 Host (`192.168.56.1`)** hosting Mosquitto 2.1.2, `src/bridge.py`, the `netbug` Control Panel (`127.0.0.1:8788`), and Windows `logshipper.py`, connected over an isolated VirtualBox Host-Only network to an **Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU`)** hosting nginx mTLS (`8443`), Mobius 3.0.1 (`*:7579`, UFW-blocked externally), MySQL 8 (`127.0.0.1:3306`), `greenhouse-logshipper.service`, and the Docker monitoring stack (Node-RED 5, InfluxDB 2.7, Grafana 11.4.0). No actuators are controlled; all outputs are strictly advisory.
+The **Secure Smart Greenhouse Temperature & Humidity Monitoring System** is an advisory microclimate monitoring platform that collects real-time temperature (`°C`) and relative humidity (`% RH`) readings across greenhouse zones, stores telemetry in a oneM2M-compliant Mobius 3.0.1 IN-CSE, and provides continuous multi-layer security monitoring and incident response. The system operates across a **Windows 11 Host (`192.168.56.1`)** hosting Mosquitto 2.1.2, `src/bridge.py`, the `netbug` Control Panel (`:8788`, loopback by default, view-only on the LAN with `--lan`), and Windows `logshipper.py`, connected over an isolated VirtualBox Host-Only network to an **Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU`)** hosting nginx mTLS (`8443`), Mobius 3.0.1 (`*:7579`, UFW-blocked externally), MySQL 8 (`127.0.0.1:3306`), `greenhouse-logshipper.service`, and the Docker monitoring stack (Node-RED 5, InfluxDB 2.7, Grafana 11.4.0). No actuators are controlled; all outputs are strictly advisory.
 
 | Item | Smart Greenhouse Specification |
 | --- | --- |
@@ -145,5 +145,5 @@ For **SR-05 (`M7` & `M8` — Mobius explicit ACPs + nginx CN-to-`X-M2M-Origin` b
 4. **Prove audit & detection trail:** Show the structured JSON entry in `/var/log/nginx/onem2m.json` and the corresponding Grafana alert (`brute-force` / `cse_denied 4103` fired in `< 3 s` during A4).
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): `docs/LAB2_RTM.md` upgraded to full Lab 2 compliance (Parts A–F, harmonized `A1–A12`, complete Table 14 Controls `1–29`, formal testable `SHALL` RTM with Wave 3 verified evidence for `SR-01`–`SR-12`, `SR-13` honestly marked `DEFERRED-HW`, and Q1–Q3 reflections). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

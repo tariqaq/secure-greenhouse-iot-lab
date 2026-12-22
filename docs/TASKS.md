@@ -7,20 +7,24 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **A — Reproducible Fresh Setup** | `broker-sec` | `scripts/setup-all.ps1` (phased `-Phase`, `-DryRun`, `-SkipExisting`, `.env` var alignment), `docs/REPRODUCIBLE_SETUP.md`, AST/syntax/dry-run & offline unit test verification | `done` |
 | **B — Full Labs 1–7 & Rubric Audit** | `vm-platform` | Audit Labs 1–7, Lab 5A, M1–M12, SR-01–SR-13, Week 13 demo readiness; author `docs/LAB_AUDIT_REPORT.md` & verify live VM health (`3072 MB / 4 cores`) | `done` |
 | **C — Updated Greenhouse Proposal** | `monitoring` | Rewrite submission-ready `docs/PROPOSAL_SMART_GREENHOUSE.md` (preserving UniKL MIIT / IIB20804 / lecturer & member metadata, harmonized `A1`–`A12`, Table 14 `1–29`, formal `SHALL` RTM) | `done` |
-| **D — Control Panel (`netbug` + 3D Twin)** | `ops-dashboard` | `src/control_panel/` (`netbug` dark UI, twilight Three.js 3D greenhouse with `InstancedMesh` & off-tab pause, 1 s non-blocking VM/Host polling via verified `.local/known_hosts` SSH, 7 live log streams, Customize popover, `ESP32 Hardware` swap mode, formatted Markdown doc viewer) | `done` |
+| **D — Control Panel (`netbug` + 3D Twin)** | `ops-dashboard` | `src/control_panel/` (`netbug` dark UI, twilight Three.js 3D greenhouse with `InstancedMesh` & off-tab pause, 1 s non-blocking VM/Host polling via verified `.local/known_hosts` SSH, 7 live log streams, Customize popover, `ESP32` switch, formatted Markdown doc viewer) | `done` |
 | **E — Repo Hygiene, README & Git Sync** | `verifier-docs` | `docs/TASKS.md`, secret-free Git hygiene (`.gitignore` guardrails, 0 leaks in history), lecturer-ready `README.md`, `STATE.md`/`RESUME.md`/`AGENTS.md` sync | `done` |
 | **F — 22 Dec Compliance Remediation** | `audit-*` swarm | 90-day CRL renewal, Lab 3 T6/T7 + PSK bytes + `lab3_tls.pcapng` + `docs/LAB3_ANSWERS.md`; Lab 4 SSH/nginx `:80`/upgrade/SBOM + Lab 5A `grpLatest`/`lbl` + orphan `/Mobius/greenhouse` removal + `docs/LAB4_5_ANSWERS.md`; Lab 1 `docs/LAB1_BASELINE.md` + Design Steps 1–10; Lab 6 Threat Dragon JSON/PNG + `G01` tree; Lab 7 backup script + screenshot/package rebuild; `docs/MINI_PROJECT_REPORT_APPENDICES.md` (§7 & Appendix E) | `done` |
 | **G — 23 Dec Live-State Sync** | `root` | Checked live VM/host against repo and docs; corrected Mosquitto, Node-RED, Mobius bind, Lynis, harness counts, SSH role wording and Lab 6 DFD; synced VM `compose.yaml` to pinned `nodered/node-red:5.0.10` | `done` |
 
+| **H — Dashboard, Report, Slides & Videos** | `root` | World/Minimal 3D views, compact 3-page PDF report, 8-slide presentation, English and Malay showcase videos, explanatory text removed | `done` |
+| **I — LAN Viewing** | `root` | Control Panel `--lan` (view-only for other devices), Grafana and Node-RED tunnel on the LAN | `done` |
+| **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; watching for slowdowns | `monitoring` |
+
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 5 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
-- [x] `netbug` Carbon Minimal Control Panel v2 (`http://127.0.0.1:8788`, `1758b31`): Three.js 3D Greenhouse Twin with pipeline-accurate state sync, CSV/ZIP & headless-Chrome PDF/HTML export modal, seamless embedded Grafana (`kiosk` + default home `greenhouse.json`) & Node-RED tabs, auto-scrolling Logs, verified SSH `known_hosts` polling, non-intrusive TCP listen check (`941a43a`), Windows 11 `Get-CimInstance` logshipper probe (`d0d7af8`), and strict UI copy cleanup.
+- [x] `netbug` Carbon Minimal Control Panel v2 (`http://127.0.0.1:8788`): Three.js 3D Greenhouse Twin with pipeline-accurate state sync, CSV/ZIP & headless-Chrome PDF/HTML export modal, seamless embedded Grafana (`kiosk` + default home `greenhouse.json`) & Node-RED tabs, auto-scrolling Logs, verified SSH `known_hosts` polling, non-intrusive TCP listen check (`941a43a`), Windows 11 `Get-CimInstance` logshipper probe (`d0d7af8`), and strict UI copy cleanup.
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32 Hardware` swap mode ready).
-- [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 demo slides + backup screen video, and individual Week 14 peer evaluation forms.
+- [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32` switch ready).
+- [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): All workstreams A–F complete with Wave 3 TTDs (all 5 alert rules <60 s), 10 screenshots, netbug 3D Control Panel, and 22 Dec compliance remediation. VM allocation remains 3072 MB RAM / 4 cores; SR-13 ESP32 deferred. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

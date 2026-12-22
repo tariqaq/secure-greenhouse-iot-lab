@@ -2,7 +2,7 @@
 
 **Course:** IIB20804 IoT Application Security (UniKL MIIT, Semester October 2026)  
 **Project:** Secure Smart Greenhouse Temperature & Humidity Monitoring System  
-**Updated:** 22 December 2026  
+**Updated:** 23 December 2026  
 **Template Alignment:** `Mini_Project_Report_Template.docx` (§7 *Residual Risk and Recommendations* & *Appendix E: Individual Contribution Statement and AI-Use Declaration*) and *IoT Security Mini Project Brief and Rubrics* (§7, §10).
 
 ---
@@ -34,6 +34,7 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). Production deployments must use on-device key generation with CSR signing.
 2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
 3. **Host-vs-VM clock skew (~0.75 s):** Observed in `A6` (`implausible-value` `<1 s`). Production requires synchronized NTP/chrony across all hosts.
+4. **LAN demo mode (since 23 December 2026):** the Control Panel, Grafana and Node-RED can be opened from the local network over plain HTTP. The panel is view-only for other devices, and Grafana and Node-RED keep their logins, but traffic and passwords are not encrypted on the LAN. Sign in only from the host, and return to loopback mode after demos.
 
 ---
 
@@ -62,8 +63,8 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 
 | Priority | Horizon | Action Item | Threat / Control Addressed |
 |---|---|---|---|
-| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-2432S028R + dual-DHT22** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and switch Control Panel to `ESP32 Hardware` mode | `SR-13`, `G13`, Brief §3 minimum physical node |
-| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo + record Week 12 backup screen video and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
+| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-2432S028R + dual-DHT22** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
+| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
 | **P1** | Near-Term Hardening | Enable synchronized `chrony`/NTP across Windows host and Ubuntu VM to eliminate ~0.75 s cross-host timestamp skew observed in `A6` | `G05`, `M10` forensic accuracy |
 | **P1** | Near-Term Hardening | Add short-window Mosquitto/broker rate-limit (`max_inflight_messages` / connection rate controls) alongside Welford 60 s z-score detection | `G09` (flood mitigation) |
 | **P2** | Pre-Production | Provision devices via on-device keygen + CSR signing backed by hardware secure element (`ATECC608A` / ESP32 Secure Boot V2 + Flash Encryption) | `G01`, `G04`, `G14`, Controls 10–11 |
@@ -99,5 +100,5 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Section 7 Residual Risk / MTSFB SSP Compliance Summary / Prioritised Roadmap and Appendix E Individual Contribution & AI-Use Declaration authored for Mini Project Report readiness. VM allocation remains 3072 MB RAM / 4 cores. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

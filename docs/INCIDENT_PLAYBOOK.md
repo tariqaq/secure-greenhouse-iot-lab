@@ -32,5 +32,5 @@
 | **Live Re-Verification (Wave 3 & Audit Fix)** | `2026-12-18T08:13:57.416Z` *(re-checked 22 Dec 2026)* | Confirmed `sensor02` in CRL, rejected by Mosquitto `:8883` and Nginx `:8443` (`HTTP 400`), `user sensor02` absent from live `C:\ProgramData\greenhouse-lab\acl` (`sensor02_absent_from_mosquitto_acl: true`, `all_passed: true`), and `sensor01` + `sensor02b` operational E2E (`.local/evidence/lab7-monitoring/revocation-drill.json`). Shared-host `192.168.56.1` UFW IP block intentionally omitted to avoid disrupting `sensor01`/`sensor02b`/bridge/SSH. |
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): 6-phase NIST SP 800-61 / MTSFB Control 20 playbook complete (incl. safety fail-safe note & PDPA/NACSA duties); layered `sensor02` revocation & `sensor02b` recovery verified (`6.35 s` broker recovery, Nginx CRL `HTTP 400`, live ACL verified `all_passed: true`, `sensor01` uninterrupted). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->
