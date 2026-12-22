@@ -28,6 +28,20 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 - **Ubuntu 24.04.5 Server VM (`iot_ubuntu_server`, `192.168.56.10/24`, `3072 MB / 4 cores`, Hyper-V paravirt):**
   - `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 5 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor` and `GF_SECURITY_ALLOW_EMBEDDING=true` for Control Panel iframe embedding).
 
+### Start everything (after a clean shutdown)
+
+Run from the repo root, in this order. Keep the last three running in their own terminals or background tasks.
+
+```powershell
+net start mosquitto                                                        # administrator shell
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm iot_ubuntu_server --type headless
+# Wait until the SSH check below answers; VM services and containers start by themselves.
+# Then open the SSH tunnel (LAN version below), and run:
+.local\Scripts\python.exe src\logshipper.py --log C:/ProgramData/greenhouse-lab/mosquitto.log --host 192.168.56.1 --port 8883 --topic-host windows --ca .local/pki/ca.crt --cert .local/pki/logshipper.crt --key .local/pki/logshipper.key
+.local\Scripts\python.exe src\control_panel\server.py --lan
+# Open http://127.0.0.1:8788 and press Start all.
+```
+
 ### Standard Verified SSH & Tunnel Commands
 
 ```powershell
@@ -73,5 +87,7 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-23 03:45 +08:00, panel and tunnel running in LAN mode): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & PDF/HTML export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` & `24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+**Stopped (2026-12-23 04:02 +08:00):** clean shutdown at the user's request before a Claude Code restart. Sensors, bridge, Control Panel, log shipper, SSH tunnel, VM and the Mosquitto service are all off. See "Start everything" above.
+
+Last running checkpoint (2026-12-23 03:45 +08:00, panel and tunnel running in LAN mode): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & PDF/HTML export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` & `24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->
