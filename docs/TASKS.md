@@ -22,6 +22,15 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
+- [ ] **Video narration redo (on hold, waiting for the user).** Make these spoken lines more technical in both languages, then update captions, cues and mix, and render with `--encoder h264_nvenc`. Malay is free (local Chatterbox). English uses ElevenLabs credits: do not generate until the user approves. Line IDs are in `showcase/film/src/captions.json`.
+  - `s2b` "sent their readings as plain text": say MQTT without TLS.
+  - `s4b` "only lets that sensor write to its own topic": name the ACL.
+  - `s4c` "makes sure the reading makes sense": say it validates the JSON payload.
+  - `s4d` "a gateway checks the identity once more": name nginx and the client certificate.
+  - `s7b` "Guessed passwords": SSH brute force.
+  - `s7c` "Fake identities": origin spoofing.
+  - `s7d` "Impossible readings": injected readings.
+  - `s8b` "We cut it off": say its certificate was revoked in the CRL.
 - [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32` switch ready).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
