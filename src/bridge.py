@@ -11,26 +11,31 @@ import requests
 DEVICE = re.compile(r"[A-Za-z0-9_-]+\Z")
 
 
+def is_number(value):
+    try:
+        return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+    except OverflowError:  # an integer too large for a float
+        return False
+
+
 def validate_payload(topic, raw, allowed_devices):
     parts = topic.split("/")
     if len(parts) != 3 or parts[0] != "greenhouse" or parts[2] != "telemetry" or not DEVICE.fullmatch(parts[1]) or parts[1] not in allowed_devices:
         raise ValueError("invalid or unauthorised topic")
     try:
         data = json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise ValueError("invalid JSON") from exc
     if not isinstance(data, dict) or not {"device", "temperature", "hum", "unit", "ts"} <= data.keys():
         raise ValueError("missing required fields")
     if data["device"] != parts[1]:
         raise ValueError("device does not match topic")
     for field in ("temperature", "hum"):
-        value = data[field]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if not is_number(data[field]):
             raise ValueError("invalid numeric value")
     if not 0 <= data["hum"] <= 100 or data["unit"] != "C":
         raise ValueError("invalid humidity or unit")
-    timestamp = data["ts"]
-    if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)) or not math.isfinite(timestamp):
+    if not is_number(data["ts"]):
         raise ValueError("invalid Unix timestamp")
     return {key: data[key] for key in ("device", "temperature", "hum", "unit", "ts")}
 

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 
 export const ROLE = { ground: 0, scenery: 1, structure: 2, plant: 3, device: 4, signal: 5, sky: 6, glass: 7 };
 
-const DURATION = 3.9;
+const DURATION = 2.1;
 const CENTER = new THREE.Vector3(0.4, 1.3, -0.4);
 const MAX_R = 150;
 const NEAR_R = 8.5;
@@ -108,6 +108,15 @@ vec4 anConstruct(vec4 src){
 }
 `;
 
+// Once the Minimal view has settled, its flat colours replace the lit result, so skip the lighting.
+const FRAG_EARLY = /* glsl */ `
+if (uAnS > 0.5 && uAnS < 1.5 && (uAnRole < 4.5 || uAnRole > 5.5)) {
+  if ((uAnRole > 0.5 && uAnRole < 3.5) || uAnRole > 6.5) discard;
+  gl_FragColor = anConstruct(vec4(0.0, 0.0, 0.0, 1.0));
+  return;
+}
+`;
+
 const FRAG_TAIL = /* glsl */ `
 if (uAnS > 0.5) {
   bool ghost = (uAnRole > 0.5 && uAnRole < 3.5) || uAnRole > 6.5;
@@ -149,9 +158,10 @@ export function patchMaterial(mat, role) {
       .replace('#include <project_vertex>', VERT_PROJECT);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + FRAG_EARLY)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + FRAG_TAIL);
   };
-  mat.customProgramCacheKey = () => 'minimal-v2';
+  mat.customProgramCacheKey = () => 'minimal-v3';
   mat.needsUpdate = true;
   return mat;
 }
@@ -267,6 +277,7 @@ export class MinimalLayer {
     this.on = false;
     this.edges = [];
     this.fields = [];
+    this.ghosts = [];
     this.trans = null;
     this.baseFov = host.camera.fov;
     this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -285,6 +296,7 @@ export class MinimalLayer {
     for (const mesh of meshes) {
       const role = roleOf(mesh);
       patchMaterial(mesh.material, role);
+      if ([ROLE.scenery, ROLE.structure, ROLE.plant, ROLE.glass].includes(role)) this.ghosts.push(mesh);
       if (!mats[role] || mesh.isInstancedMesh) continue;
       let geo = cache.get(mesh.geometry.uuid);
       if (!geo) {
@@ -331,6 +343,7 @@ export class MinimalLayer {
   _show(v) {
     for (const l of this.edges) l.visible = v && (Boolean(this.trans) || !l.material.uniforms.uGhost.value);
     for (const f of this.fields) f.visible = v && Boolean(this.trans);
+    for (const g of this.ghosts) g.visible = !this.settledOn;
   }
 
   _settle() {
@@ -341,6 +354,9 @@ export class MinimalLayer {
     this.host.camera.fov = this.baseFov;
     this.host.camera.updateProjectionMatrix();
   }
+
+  /** True once the Minimal view is fully in place. */
+  get settledOn() { return this.on && !this.trans; }
 
   /** Construct amount at the glasshouse, 0..1. */
   get amount() {

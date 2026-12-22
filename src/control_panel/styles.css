@@ -107,15 +107,6 @@ body {
   white-space: nowrap;
 }
 
-.ver {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .tabs {
   display: inline-flex;
   align-items: center;
@@ -857,12 +848,6 @@ body {
   color: var(--down);
 }
 
-.row-pid {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
 .row-s {
   font-size: 12.5px;
   color: var(--ink-2);
@@ -1299,15 +1284,6 @@ body {
   gap: 10px;
 }
 
-.fallback-k {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-2);
-}
-
 .fallback-title {
   font-size: 17px;
   font-weight: 600;
@@ -1399,12 +1375,6 @@ body {
   color: var(--ink-2);
 }
 .md-table-wrap,
-.doc-table-wrap {
-  overflow-x: auto;
-  margin: 14px 0;
-  border: 1px solid var(--hair);
-  border-radius: 12px;
-}
 .doc-body table {
   width: 100%;
   border-collapse: collapse;
@@ -1467,13 +1437,6 @@ body {
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink);
-}
-
-.modal-meta {
-  margin-top: 3px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-3);
 }
 
 .modal-close {
@@ -1917,7 +1880,6 @@ body.viewer #btn-stop-all,
 body.viewer #btn-log-clear {
   display: none;
 }
-body.viewer #tab-sensors .switch,
 body.viewer label:has(> #sw-esp32),
 body.viewer label:has(> #sw-s01),
 body.viewer label:has(> #sw-s02b),

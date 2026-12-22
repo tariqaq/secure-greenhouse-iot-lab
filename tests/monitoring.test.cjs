@@ -39,7 +39,13 @@ if (tailNode) {
     JSON.stringify({ status: 403, rsc: '4103', origin: 'Cdashboard', cn: 'dashboard', method: 'POST', uri: '/Mobius/sensor01/telemetry' }),
     JSON.stringify({ status: 403, rsc: '', origin: 'Cbridge', cn: 'dashboard', method: 'POST', uri: '/Mobius/sensor01/telemetry' })
   ].join('\n') + '\n');
-  let tState = {};
+  // First run after a restart starts at the end of the file: no alerts for old lines
+  let fresh = {};
+  assert.strictEqual(vm.runInNewContext(`(function(){${tailNode.func.replace('/logs/nginx/onem2m.json', tmpLog.replace(/\\/g, '/'))}})()`, {
+    msg: {}, global: { get: () => fs }, context: { get: k => fresh[k], set: (k, v) => fresh[k] = v }, Buffer
+  }), null);
+  assert.strictEqual(fresh.offset, fs.statSync(tmpLog).size);
+  let tState = { offset: 0 };
   const tailCode = tailNode.func.replace('/logs/nginx/onem2m.json', tmpLog.replace(/\\/g, '/'));
   const out = vm.runInNewContext(`(function(){${tailCode}})()`, {
     msg: {},
@@ -49,6 +55,8 @@ if (tailNode) {
   });
   fs.unlinkSync(tmpLog);
   assert.deepStrictEqual(Array.from(out[0].map(m => m.payload.type)), ['cse_denied', 'cse_origin_mismatch']);
+  // Source is the verified certificate name, not the origin the client claims
+  assert.deepStrictEqual(Array.from(out[0].map(m => m.payload.source)), ['dashboard', 'dashboard']);
 }
 
 // 5. Welford z-score statistical rate anomaly

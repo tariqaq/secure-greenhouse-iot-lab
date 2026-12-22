@@ -368,10 +368,10 @@ def _parse_nginx_entry(item: Any, ts_fmt: str) -> dict[str, str]:
                 status = str(obj.get("status", ""))
                 method = str(obj.get("method") or obj.get("request_method") or "")
                 uri = str(obj.get("uri") or obj.get("request_uri") or "")
-                client_dn = str(obj.get("ssl_client_s_dn") or obj.get("client_dn") or obj.get("ssl_client_cn") or "")
+                client_dn = str(obj.get("ssl_client_s_dn") or obj.get("client_dn") or obj.get("ssl_client_cn") or obj.get("cn") or "")
                 origin = str(obj.get("x_m2m_origin") or obj.get("origin") or "")
                 rsc = str(obj.get("x_m2m_rsc") or obj.get("rsc") or "")
-                remote_addr = str(obj.get("remote_addr") or obj.get("client_ip") or "")
+                remote_addr = str(obj.get("remote_addr") or obj.get("client_ip") or obj.get("src") or "")
                 summary = f"{method} {uri} status={status} rsc={rsc} origin={origin}".strip()
                 return {
                     "timestamp": format_timestamp(ts_raw, ts_fmt),
@@ -736,13 +736,20 @@ def export_csv(context: dict[str, Any], options: dict[str, Any] | None = None) -
 # Publication-grade HTML & Headless-Browser PDF Report Generation
 # ---------------------------------------------------------------------------
 
+def _sensor01_live(context: dict[str, Any]) -> bool:
+    """The simulator is live while its process runs; real hardware only while readings arrive."""
+    if context.get("mode") != "esp32":
+        return bool(((context.get("processes") or {}).get("sensor01") or {}).get("running"))
+    seen = (context.get("last_seen_ts") or {}).get("sensor01")
+    return seen is not None and time.time() - seen <= 30
+
+
 def _compute_pipeline_summary(context: dict[str, Any]) -> tuple[str, str, str]:
     """Return (headline, detail, tone) matching Control Panel state machine."""
     procs = context.get("processes") or {}
-    s1 = bool((procs.get("sensor01") or {}).get("running"))
+    s1 = _sensor01_live(context)
     s2 = bool((procs.get("sensor02b") or {}).get("running"))
     br = bool((procs.get("bridge") or {}).get("running"))
-    mode = context.get("mode", "virtual")
     vm = context.get("vm_stats") or {}
     vm_online = bool(vm.get("online"))
     p_map = {p.get("id"): p for p in (context.get("probes") or []) if isinstance(p, dict)}
@@ -754,13 +761,13 @@ def _compute_pipeline_summary(context: dict[str, Any]) -> tuple[str, str, str]:
     if not vm_online or not nginx_up:
         return "Platform Degraded", "Ubuntu VM or Nginx mTLS :8443 unreachable.", "danger"
 
-    active_sensors = (1 if (s1 or mode == "esp32") else 0) + (1 if s2 else 0)
+    active_sensors = (1 if s1 else 0) + (1 if s2 else 0)
     if active_sensors == 0:
         return "Sensors Offline", "No active sensor telemetry streams.", "warn"
     if not br:
         return "Bridge Paused", "MQTT local only — Mobius HTTPS forwarding halted.", "warn"
     if active_sensors == 1:
-        active_label = "Zone A (sensor01)" if (s1 or mode == "esp32") else "Zone B (sensor02b)"
+        active_label = "Zone A (sensor01)" if s1 else "Zone B (sensor02b)"
         return "Partial Telemetry", f"{active_label} active; secondary zone stopped.", "warn"
     return "Telemetry Streaming", "All systems nominal — mTLS :8883 -> Bridge -> Mobius :8443 active.", "ok"
 
@@ -983,7 +990,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
     probe = {p.get("id"): p for p in probes}
     esp32 = context.get("mode") == "esp32"
     stats = {dev: _sensor_stats(rows, dev) for dev, _, _ in SERIES}
-    running = {dev: bool((procs.get(dev) or {}).get("running")) or (esp32 and dev == "sensor01") for dev, _, _ in SERIES}
+    running = {"sensor01": _sensor01_live(context), "sensor02b": bool((procs.get("sensor02b") or {}).get("running"))}
     fwd, rej = bridge.get("forwarded") or 0, bridge.get("rejected") or 0
     parts: list[str] = []
 

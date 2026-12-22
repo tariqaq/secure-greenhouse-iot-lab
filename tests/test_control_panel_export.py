@@ -400,6 +400,29 @@ class ReportExportTests(unittest.TestCase):
                 exporters.export_report(self.ctx, {"format": "pdf"})
 
 
+class LiveStateTests(unittest.TestCase):
+    def test_nginx_log_fields_reach_the_csv(self):
+        row = exporters._parse_nginx_entry(json.dumps({"ts": "2026-12-22T17:10:00Z", "src": "192.168.56.1", "cn": "bridge", "status": 201}), "iso_utc")
+        self.assertEqual((row["client_dn"], row["remote_addr"]), ("bridge", "192.168.56.1"))
+
+    def test_esp32_mode_is_not_live_without_readings(self):
+        ctx = _sample_context()
+        ctx["mode"] = "esp32"
+        ctx["processes"]["sensor01"] = {"running": False, "pid": None}
+        self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Partial Telemetry")
+        ctx["last_seen_ts"]["sensor01"] = time.time()
+        self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Telemetry Streaming")
+
+    def test_clear_hides_collected_lines_only(self):
+        cache = server.TelemetryCache(start_thread=False)
+        cache.data["ext_logs"]["mosquitto"] = ["a", "b"]
+        cache.clear_logs("mosquitto")
+        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], [])
+        cache.data["ext_logs"]["mosquitto"] = ["a", "b", "c"]
+        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], ["c"])
+        self.assertEqual(cache.get()["log_counts"]["mosquitto"], 1)
+
+
 class ControlPanelHttpEndpointTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -415,6 +438,13 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
         cls.httpd.server_close()
+
+    def test_control_refuses_other_websites(self):
+        for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}):
+            req = urllib.request.Request(f"{self.base_url}/api/mode", data=b'{"mode": "virtual"}', headers=headers, method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(caught.exception.code, 403)
 
     def _request(self, method: str, path: str, body: dict | None = None):
         data = json.dumps(body).encode("utf-8") if body is not None else None

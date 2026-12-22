@@ -1,7 +1,13 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
 services:
   influxdb:
     image: influxdb:2.7
     restart: unless-stopped
+    logging: *logging
     env_file: .env
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
@@ -17,6 +23,7 @@ services:
   nodered:
     image: nodered/node-red:5.0.10
     restart: unless-stopped
+    logging: *logging
     env_file: .env
     ports:
       - "127.0.0.1:1880:1880"
@@ -30,6 +37,7 @@ services:
   grafana:
     image: grafana/grafana:11.4.0
     restart: unless-stopped
+    logging: *logging
     env_file: .env
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}

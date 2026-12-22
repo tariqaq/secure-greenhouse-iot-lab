@@ -132,8 +132,10 @@ def main():
             event = parse_event(line, layer=args.layer)
             if event:
                 with pub_lock:
-                    result = client.publish(topic, json.dumps(event), qos=1)
-                    result.wait_for_publish(timeout=5)
+                    try:
+                        client.publish(topic, json.dumps(event), qos=1).wait_for_publish(timeout=5)
+                    except (RuntimeError, ValueError) as exc:  # disconnected; paho keeps the event and reconnects
+                        print("publish delayed:", exc, flush=True)
 
     threads = []
     for item in log_list:

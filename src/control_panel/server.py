@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ctypes
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,8 @@ except ImportError:
 
 HOST = "127.0.0.1"  # --lan listens on every interface; other devices are view-only
 PORT = 8788
+VM_STALE_SECONDS = 15
+LOG_TAIL_BYTES = 262144
 LOCAL_ONLY_PATHS = ("/api/control", "/api/mode", "/api/logs/clear")
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
@@ -98,63 +101,67 @@ MOSQUITTO_LOG_CANDIDATES = [
 VM_COLLECT_PY = """
 from collections import deque
 import json, shutil, subprocess, time
+dk, dm = [], []
 def read_cpu():
     parts = open('/proc/stat').readline().split()[1:]
     vals = [int(x) for x in parts[:8]]
     idle = vals[3] + vals[4]
     return idle, sum(vals)
-try:
-    i1, t1 = read_cpu()
-    time.sleep(0.2)
-    i2, t2 = read_cpu()
-    dt = max(1, t2 - t1)
-    cpu_pct = round(max(0.0, min(100.0, (1.0 - (i2 - i1) / dt) * 100.0)), 1)
-except Exception:
-    cpu_pct = None
-up = open('/proc/uptime').read().split()[0]
-la = open('/proc/loadavg').read().split()[:3]
-if cpu_pct is None:
-    cpu_pct = min(100.0, round(float(la[0]) * 25.0, 1))
-mi = {}
-for l in open('/proc/meminfo'):
-    if ':' in l:
-        mi[l.split(':')[0]] = int(l.split()[1])
-tot = round(mi.get('MemTotal', 0) / 1024)
-avail = round(mi.get('MemAvailable', 0) / 1024)
-used = max(0, tot - avail)
-ram_pct = round((used * 100.0 / tot), 1) if tot > 0 else 0.0
-du = shutil.disk_usage('/')
-disk_pct = round(du.used * 100.0 / du.total, 1)
-disk_used_gb = round(du.used / (1024 ** 3), 1)
-disk_total_gb = round(du.total / (1024 ** 3), 1)
 def cmd(a, timeout=2.5):
     try:
         return subprocess.check_output(a, stderr=subprocess.DEVNULL, text=True, timeout=timeout).strip()
     except Exception:
         return ''
-svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')}
-dk_raw = [l for l in cmd(['sudo', '-n', 'docker', 'ps', '--format', '{{.Names}}|{{.Status}}|{{.Image}}']).splitlines() if l]
-dk = []
-for row in dk_raw:
-    p = row.split('|', 2)
-    if len(p) == 3:
-        dk.append({'name': p[0], 'status': p[1], 'image': p[2]})
 def tail(p, n=500):
     try:
         with open(p, 'r', errors='replace') as f:
             return [x.rstrip() for x in deque(f, maxlen=n)]
     except Exception:
         return []
-ng = tail('/var/log/nginx/onem2m.json', 500)
-au = tail('/var/log/auth.log', 500) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '200', '--no-pager']).splitlines() if l]
-dm = [l for l in cmd(['sudo', '-n', 'docker', 'logs', '--tail', '500', 'monitoring-nodered-1'], timeout=3.5).splitlines() if l]
-print(json.dumps({
-    'cpu_pct': cpu_pct, 'uptime_s': int(float(up)), 'load_avg': la,
-    'ram_used_mb': used, 'ram_total_mb': tot, 'ram_pct': ram_pct,
-    'disk_pct': disk_pct, 'disk_used_gb': disk_used_gb, 'disk_total_gb': disk_total_gb,
-    'services': svcs, 'docker': dk,
-    'logs': {'nginx_onem2m': ng[-500:], 'ubuntu_auth': au[-500:], 'docker_monitoring': dm[-500:]}
-}))
+def docker():
+    rows = [r.split('|', 2) for r in cmd(['sudo', '-n', 'docker', 'ps', '--format', '{{.Names}}|{{.Status}}|{{.Image}}']).splitlines()]
+    logs = cmd(['sudo', '-n', 'docker', 'logs', '--tail', '500', 'monitoring-nodered-1'], timeout=3.5).splitlines()
+    return [{'name': r[0], 'status': r[1], 'image': r[2]} for r in rows if len(r) == 3], [l for l in logs if l]
+tick = 0
+while True:
+    if tick % 10 == 0:
+        dk, dm = docker()
+    tick += 1
+    try:
+        i1, t1 = read_cpu()
+        time.sleep(0.2)
+        i2, t2 = read_cpu()
+        dt = max(1, t2 - t1)
+        cpu_pct = round(max(0.0, min(100.0, (1.0 - (i2 - i1) / dt) * 100.0)), 1)
+    except Exception:
+        cpu_pct = None
+    up = open('/proc/uptime').read().split()[0]
+    la = open('/proc/loadavg').read().split()[:3]
+    if cpu_pct is None:
+        cpu_pct = min(100.0, round(float(la[0]) * 25.0, 1))
+    mi = {}
+    for l in open('/proc/meminfo'):
+        if ':' in l:
+            mi[l.split(':')[0]] = int(l.split()[1])
+    tot = round(mi.get('MemTotal', 0) / 1024)
+    avail = round(mi.get('MemAvailable', 0) / 1024)
+    used = max(0, tot - avail)
+    ram_pct = round((used * 100.0 / tot), 1) if tot > 0 else 0.0
+    du = shutil.disk_usage('/')
+    disk_pct = round(du.used * 100.0 / du.total, 1)
+    disk_used_gb = round(du.used / (1024 ** 3), 1)
+    disk_total_gb = round(du.total / (1024 ** 3), 1)
+    svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')}
+    ng = tail('/var/log/nginx/onem2m.json', 500)
+    au = tail('/var/log/auth.log', 500) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '200', '--no-pager']).splitlines() if l]
+    print(json.dumps({
+        'cpu_pct': cpu_pct, 'uptime_s': int(float(up)), 'load_avg': la,
+        'ram_used_mb': used, 'ram_total_mb': tot, 'ram_pct': ram_pct,
+        'disk_pct': disk_pct, 'disk_used_gb': disk_used_gb, 'disk_total_gb': disk_total_gb,
+        'services': svcs, 'docker': dk,
+        'logs': {'nginx_onem2m': ng[-500:], 'ubuntu_auth': au[-500:], 'docker_monitoring': dm[-500:]}
+    }), flush=True)
+    time.sleep(3)
 """.strip()
 
 
@@ -429,6 +436,9 @@ class ProcessManager:
         if mode not in ("virtual", "esp32"):
             return {"ok": False, "error": "mode must be 'virtual' or 'esp32'"}
         with self.lock:
+            if mode != self.mode:
+                self.telemetry["sensor01"] = None
+                self.last_seen_ts["sensor01"] = None
             self.mode = mode
             self._log("mode", f"switched to {mode}")
         if mode == "esp32":
@@ -456,6 +466,7 @@ class ProcessManager:
                 "bridge": dict(self.bridge_stats),
                 "logs": list(self.logs)[-STATE_PROC_LOG_TAIL:],
                 "proc_streams": {k: list(v)[-STATE_PROC_LOG_TAIL:] for k, v in self.stream_logs.items()},
+                "log_counts": {k: len(v) for k, v in self.stream_logs.items()},
             }
 
     def export_snapshot(self) -> dict:
@@ -476,6 +487,9 @@ class ProcessManager:
             }
 
 
+VM_OFFLINE = {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}
+
+
 class TelemetryCache:
     """Non-blocking background collector so GET /api/state stays <20ms."""
 
@@ -487,7 +501,7 @@ class TelemetryCache:
         self.data = {
             "probes": [dict(p, up=False, latency_ms=None) for p in PROBES],
             "git": {"head": "unknown", "branch": "main"},
-            "vm_stats": {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []},
+            "vm_stats": dict(VM_OFFLINE),
             "host_stats": {"cpu_pct": 0.0, "cpu_cores": os.cpu_count() or 0, "ram_pct": 0, "ram_used_gb": 0, "ram_total_gb": 0, "mosquitto_service": "unknown", "logshipper_running": False},
             "ext_logs": {
                 "mosquitto": [],
@@ -497,17 +511,41 @@ class TelemetryCache:
             },
             "collected_at": None,
         }
+        self._cleared = {}
+        self._vm_seen = None
+        self._vm_proc = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         if start_thread:
             self._thread.start()
+            threading.Thread(target=self._vm_loop, daemon=True).start()
 
     def stop(self):
         self._stop.set()
+        if self._vm_proc is not None:
+            self._vm_proc.kill()
+
+    def clear_logs(self, stream: str = "all"):
+        """Hide the lines collected so far; the log files themselves stay untouched."""
+        with self.lock:
+            for key, lines in self.data["ext_logs"].items():
+                if stream in ("all", key) and lines:
+                    self._cleared[key] = lines[-1]
+
+    def _visible(self, key: str, lines: list) -> list:
+        marker = self._cleared.get(key)
+        if marker is not None and marker in lines:
+            return lines[len(lines) - lines[::-1].index(marker):]
+        return list(lines)
+
+    def _vm_online(self) -> bool:
+        return self._vm_seen is not None and time.monotonic() - self._vm_seen < VM_STALE_SECONDS
 
     def _probe_tcp(self, item: dict, timeout: float = 0.35) -> dict:
         start = time.perf_counter()
         ok = False
+        if item["id"] == "vm_ssh" and self._vm_online():
+            return {**item, "up": True, "expect_closed": False, "url": None, "latency_ms": None}
         listening = _is_local_tcp_listening(item["host"], item["port"]) if item.get("local_listen") else None
         if listening is not None:
             ok = listening
@@ -619,67 +657,58 @@ class TelemetryCache:
         for path in MOSQUITTO_LOG_CANDIDATES:
             if path.exists():
                 try:
-                    with path.open("r", encoding="utf-8", errors="replace") as fh:
-                        return [line.rstrip("\r\n") for line in deque(fh, maxlen=EXPORT_LOG_MAXLEN)]
+                    with path.open("rb") as fh:
+                        fh.seek(max(0, path.stat().st_size - LOG_TAIL_BYTES))
+                        return fh.read().decode("utf-8", errors="replace").splitlines()[-EXPORT_LOG_MAXLEN:]
                 except OSError:
                     continue
         return []
 
-    def _collect_vm(self) -> tuple:
-        if not SSH_KEY.exists():
-            return {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}, {}
-        try:
-            b64 = base64.b64encode(VM_COLLECT_PY.encode("utf-8")).decode("ascii")
-            ssh_cmd = [
-                "ssh", "-i", str(SSH_KEY),
-                "-o", "BatchMode=yes",
-                "-o", "ConnectTimeout=2",
-            ]
-            if KNOWN_HOSTS.exists():
-                ssh_cmd.extend([
-                    "-o", "HostKeyAlias=greenhouse-installed",
-                    "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
-                    "-o", "StrictHostKeyChecking=yes",
-                ])
-            else:
-                ssh_cmd.extend(["-o", "StrictHostKeyChecking=accept-new"])
-            ssh_cmd.extend([
-                "labadmin@192.168.56.10",
-                f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\"",
-            ])
-            res = subprocess.run(
-                ssh_cmd,
-                capture_output=True, text=True, timeout=6.0, check=False,
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                payload = json.loads(res.stdout.strip().splitlines()[-1])
-                up_s = int(payload.get("uptime_s", 0))
-                hrs, rem = divmod(up_s, 3600)
-                mins = rem // 60
-                load_vals = payload.get("load_avg") or ["0", "0", "0"]
-                vm_stats = {
-                    "online": True,
-                    "cpu_pct": payload.get("cpu_pct", 0.0),
-                    "ram_used_mb": payload.get("ram_used_mb", 0),
-                    "ram_total_mb": payload.get("ram_total_mb", 3072),
-                    "ram_pct": payload.get("ram_pct", 0.0),
-                    "load_avg": " ".join(load_vals),
-                    "disk_pct": payload.get("disk_pct", 0.0),
-                    "disk_used_gb": payload.get("disk_used_gb", 0.0),
-                    "disk_total_gb": payload.get("disk_total_gb", 0.0),
-                    "uptime_s": up_s,
-                    "uptime": f"{hrs}h {mins}m",
-                    "services": payload.get("services", {}),
-                    "docker": payload.get("docker", []),
-                }
-                return vm_stats, payload.get("logs", {})
-        except Exception:
-            pass
-        return {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}, {}
+    def _vm_command(self) -> list:
+        b64 = base64.b64encode(VM_COLLECT_PY.encode("utf-8")).decode("ascii")
+        cmd = ["ssh", "-i", str(SSH_KEY), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+               "-o", "ServerAliveInterval=4", "-o", "ServerAliveCountMax=3"]
+        if KNOWN_HOSTS.exists():
+            cmd += ["-o", "HostKeyAlias=greenhouse-installed", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}", "-o", "StrictHostKeyChecking=yes"]
+        else:
+            cmd += ["-o", "StrictHostKeyChecking=accept-new"]
+        return cmd + ["labadmin@192.168.56.10", f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\""]
+
+    def _store_vm(self, payload: dict):
+        up_s = int(payload.get("uptime_s", 0))
+        hrs, rem = divmod(up_s, 3600)
+        keys = ("cpu_pct", "ram_used_mb", "ram_total_mb", "ram_pct", "disk_pct", "disk_used_gb", "disk_total_gb", "services", "docker")
+        vm_stats = {**VM_OFFLINE, **{k: payload[k] for k in keys if k in payload}, "online": True, "uptime_s": up_s,
+                    "uptime": f"{hrs}h {rem // 60}m", "load_avg": " ".join(payload.get("load_avg") or ["0", "0", "0"])}
+        logs = payload.get("logs", {})
+        with self.lock:
+            self.data["vm_stats"] = vm_stats
+            for key in ("nginx_onem2m", "ubuntu_auth", "docker_monitoring"):
+                if key in logs:
+                    self.data["ext_logs"][key] = list(logs[key])[-EXPORT_LOG_MAXLEN:]
+            self._vm_seen = time.monotonic()
+
+    def _vm_loop(self):
+        """Hold one SSH session open; a login per refresh would fill the VM's own auth log."""
+        while not self._stop.is_set():
+            if SSH_KEY.exists():
+                try:
+                    self._vm_proc = subprocess.Popen(
+                        self._vm_command(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                    )
+                    for line in self._vm_proc.stdout:
+                        try:
+                            self._store_vm(json.loads(line))
+                        except (ValueError, TypeError, AttributeError):
+                            continue
+                    self._vm_proc.wait()
+                except OSError:
+                    pass
+            self._stop.wait(5)
 
     def _loop(self):
         tick = 0
-        vm_misses = 0
         while not self._stop.is_set():
             refresh_slow = (tick % 6 == 0)
             with ThreadPoolExecutor(max_workers=len(PROBES) + 2) as pool:
@@ -693,25 +722,13 @@ class TelemetryCache:
                 host_stats = host_fut.result()
 
             mosq_log = self._collect_mosquitto_log()
-            vm_stats = None
-            vm_logs = None
-            if tick % 2 == 0:
-                vm_stats, vm_logs = self._collect_vm()
-                vm_misses = 0 if vm_stats["online"] else vm_misses + 1
-                if vm_misses == 1 and self.data["vm_stats"].get("online"):
-                    vm_stats = None  # one slow reply is not an outage
-
             with self.lock:
                 self.data["probes"] = probes
                 self.data["git"] = git_info
                 self.data["host_stats"] = host_stats
                 self.data["ext_logs"]["mosquitto"] = mosq_log[-EXPORT_LOG_MAXLEN:]
-                if vm_stats is not None:
-                    self.data["vm_stats"] = vm_stats
-                if vm_logs:
-                    for key in ("nginx_onem2m", "ubuntu_auth", "docker_monitoring"):
-                        if key in vm_logs:
-                            self.data["ext_logs"][key] = list(vm_logs[key])[-EXPORT_LOG_MAXLEN:]
+                if not self._vm_online():
+                    self.data["vm_stats"] = dict(VM_OFFLINE)
                 self.data["collected_at"] = datetime.now(timezone.utc).isoformat()
 
             tick += 1
@@ -719,19 +736,15 @@ class TelemetryCache:
 
     def get(self, compact: bool = True) -> dict:
         with self.lock:
-            if compact:
-                ext_logs = {
-                    k: list(v)[-STATE_EXT_LOG_TAIL.get(k, 80):]
-                    for k, v in self.data["ext_logs"].items()
-                }
-            else:
-                ext_logs = {k: list(v) for k, v in self.data["ext_logs"].items()}
+            visible = {k: self._visible(k, v) for k, v in self.data["ext_logs"].items()}
+            ext_logs = {k: v[-STATE_EXT_LOG_TAIL.get(k, 80):] for k, v in visible.items()} if compact else visible
             return {
                 "probes": list(self.data["probes"]),
                 "git": dict(self.data["git"]),
                 "vm_stats": dict(self.data["vm_stats"]),
                 "host_stats": dict(self.data["host_stats"]),
                 "ext_logs": ext_logs,
+                "log_counts": {k: len(v) for k, v in visible.items()},
                 "collected_at": self.data["collected_at"],
             }
 
@@ -760,6 +773,7 @@ def build_state() -> dict:
     snap["git"] = cached["git"]
     snap["vm_stats"] = cached["vm_stats"]
     snap["host_stats"] = cached["host_stats"]
+    snap["log_counts"].update(cached["log_counts"])
     snap["log_streams"] = log_streams
     snap["export_capabilities"] = exporters.get_export_capabilities()
     snap["timestamp"] = datetime.now(timezone.utc).isoformat()
@@ -841,6 +855,18 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         client = self.client_address[0]
         return client.startswith("127.") or client == self.connection.getsockname()[0]
 
+    def _is_same_site(self) -> bool:
+        """Refuse control requests that another website makes through this browser."""
+        host = self.headers.get("Host", "")
+        name = urlparse(f"//{host}").hostname or ""
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            if name not in ("localhost", socket.gethostname().lower()):
+                return False
+        origin = self.headers.get("Origin")
+        return origin is None or urlparse(origin).netloc == host
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path in STATIC_FILES:
@@ -873,6 +899,9 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         if parsed.path in LOCAL_ONLY_PATHS and not self._is_local():
             self._send_json(403, {"ok": False, "error": "Controls are available on the host computer only"})
             return
+        if parsed.path in LOCAL_ONLY_PATHS and not self._is_same_site():
+            self._send_json(403, {"ok": False, "error": "Request came from another site"})
+            return
 
         if parsed.path == "/api/control":
             target = body.get("target", "")
@@ -889,6 +918,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send_json(200 if res.get("ok") else 400, res)
         elif parsed.path == "/api/logs/clear":
             MANAGER.clear_logs(body.get("stream", "all"))
+            CACHE.clear_logs(body.get("stream", "all"))
             self._send_json(200, {"ok": True})
         elif parsed.path == "/api/export/csv":
             try:
@@ -913,11 +943,48 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "Not found"})
 
 
+class PanelServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def kill_children_on_exit():
+    """Put this process in a Windows job, so sensors and the bridge end even if the panel is killed."""
+    if sys.platform != "win32":
+        return None
+
+    class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [
+            ("times", ctypes.c_int64 * 2), ("flags", ctypes.c_uint32), ("working_set", ctypes.c_size_t * 2),
+            ("process_limit", ctypes.c_uint32), ("affinity", ctypes.c_size_t), ("classes", ctypes.c_uint32 * 2),
+            ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4),
+        ]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = k32.GetCurrentProcess.restype = ctypes.c_void_p
+    k32.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    k32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    job = k32.CreateJobObjectW(None, None)
+    limits = Limits(flags=0x2000)  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not (job and k32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+            and k32.AssignProcessToJobObject(job, k32.GetCurrentProcess())):
+        print("Warning: sensors may keep running if the panel is killed", flush=True)
+    return job
+
+
 def main():
     parser = argparse.ArgumentParser(description="Smart Greenhouse Control Panel")
     parser.add_argument("--lan", action="store_true", help="let other devices on the network view the panel")
     host = "0.0.0.0" if parser.parse_args().lan else HOST
-    server = ThreadingHTTPServer((host, PORT), ControlPanelHandler)
+    try:
+        server = PanelServer((host, PORT), ControlPanelHandler)
+    except OSError:
+        raise SystemExit(f"Port {PORT} is already in use. Is the panel already running?")
+    kill_children_on_exit()
     print(f"Smart Greenhouse Control Panel listening on http://{host}:{PORT}", flush=True)
     try:
         server.serve_forever()

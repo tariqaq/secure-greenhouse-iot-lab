@@ -47,10 +47,6 @@
     },
   };
 
-  const DOC_ALIASES = {
-    "docs/RTM.md": "docs/LAB2_RTM.md",
-  };
-
   const DEFAULT_PREFS = {
     widgets: { scene3d: true, probes: true, tiles: true },
     streams: {
@@ -84,7 +80,6 @@
   let DOC_LOADED = false;
   let GRAFANA_KIOSK = true;
   const EMBED_LOADED = { grafana: false, nodered: false };
-  const EMBED_FORCE_LOAD = { grafana: false, nodered: false };
 
   /* Export modal state */
   const EXPORT_CFG = {
@@ -172,7 +167,7 @@
 
     const isUp = Boolean(probe.up);
     const isActiveTab = CURRENT_TAB === key;
-    if (isUp || EMBED_FORCE_LOAD[key]) {
+    if (isUp) {
       offline?.classList.add("hidden");
       iframe?.classList.remove("hidden");
       if (isActiveTab && !EMBED_LOADED[key] && iframe) {
@@ -745,7 +740,7 @@
         sysEp.innerHTML = (d.probes || []).map(p => {
           let dotCls = p.up ? "ok" : "down";
           let rCls = p.up ? "ok" : "down";
-          let label = p.up ? `UP · ${p.latency_ms}ms` : "DOWN";
+          let label = p.up ? (p.latency_ms == null ? "UP" : `UP · ${p.latency_ms}ms`) : "DOWN";
           if (p.expect_closed) {
             dotCls = p.up ? "down" : "ok";
             rCls = p.up ? "down" : "ok";
@@ -753,7 +748,7 @@
           }
           const embedTab = p.id === "grafana_3000" ? "grafana" : (p.id === "nodered_1880" ? "nodered" : null);
           const embedBtn = embedTab ? `<button class="s-pill" type="button" data-go-embed="${embedTab}">Embed</button>` : "";
-          const openLink = p.url ? `<a class="quick-pill" href="${esc(p.url)}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
+          const openLink = p.url ? `<a class="quick-pill" href="${esc(p.url.replace("127.0.0.1", PAGE_HOST))}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
           return `<div class="sys-row">
             <div class="sys-row-l">
               <span class="dot ${dotCls}"></span>
@@ -832,16 +827,16 @@
     const d = LAST_STATE;
     if (!d) return;
 
-    const streams = d.log_streams || {};
+    const counts = d.log_counts || {};
     const histCnt = d.telemetry_history_count ?? 0;
     const dsCounts = {
       telemetry: histCnt,
-      mosquitto: (streams.mosquitto || []).length,
-      nginx_onem2m: (streams.nginx_onem2m || []).length,
-      ubuntu_auth: (streams.ubuntu_auth || []).length,
-      docker_monitoring: (streams.docker_monitoring || []).length,
-      bridge: (streams.bridge || []).length,
-      sensors_proc: (streams.sensor01 || []).length + (streams.sensor02b || []).length,
+      mosquitto: counts.mosquitto,
+      nginx_onem2m: counts.nginx_onem2m,
+      ubuntu_auth: counts.ubuntu_auth,
+      docker_monitoring: counts.docker_monitoring,
+      bridge: counts.bridge,
+      sensors_proc: (counts.sensor01 || 0) + (counts.sensor02b || 0),
     };
     document.querySelectorAll("[data-ds-count]").forEach(el => {
       const k = el.dataset.dsCount;
@@ -1035,8 +1030,9 @@
         const htmlText = await res.text();
         const blob = new Blob([htmlText], { type: "text/html; charset=utf-8" });
         const url = URL.createObjectURL(blob);
-        const win = window.open(url, "_blank", "noopener");
+        const win = window.open(url, "_blank");
         if (win) {
+          win.opener = null;
           setExpStatus("export-pdf-status", "", "");
         } else {
           setExpStatus(
@@ -1148,8 +1144,7 @@
     return out.join("\n");
   }
 
-  async function loadDoc(rawName) {
-    const name = DOC_ALIASES[rawName] || rawName;
+  async function loadDoc(name) {
     const body = document.getElementById("doc-body");
     if (body) body.innerHTML = "<p>Loading…</p>";
     try {
@@ -1186,7 +1181,6 @@
         await poll();
         const pMap = Object.fromEntries((LAST_STATE?.probes || []).map(p => [p.id, p]));
         if (pMap[cfg.probeId]?.up) {
-          EMBED_FORCE_LOAD[key] = false;
           syncEmbedWorkspace(key);
         }
       });

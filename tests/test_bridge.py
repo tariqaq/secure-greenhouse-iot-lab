@@ -19,6 +19,9 @@ class ValidationTests(unittest.TestCase):
                 with self.subTest(field=field, value=value):
                     data = dict(self.data, **{field:value})
                     with self.assertRaises(ValueError): self.validate(data)
+    def test_hostile_json_is_rejected_not_raised(self):
+        for raw in ("[" * 100000, json.dumps(self.data).replace("25", "9" * 400, 1)):
+            with self.assertRaises(ValueError): validate_payload("greenhouse/sensor01/telemetry", raw, {"sensor01"})
     def test_humidity_bounds(self):
         for value in (-1, 101):
             with self.assertRaises(ValueError): self.validate(dict(self.data, hum=value))

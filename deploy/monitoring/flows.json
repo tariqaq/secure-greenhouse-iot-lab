@@ -7,22 +7,122 @@
     "info": "Lab 7 security monitoring flows: gateway MQTT, nginx platform logs, Mobius ACP notifications, and telemetry rate/range anomaly detection."
   },
   {
+    "id": "g_inputs",
+    "type": "group",
+    "z": "tab",
+    "name": "Inputs",
+    "style": {
+      "label": true,
+      "stroke": "#6f6f6a",
+      "color": "#a8a8a2"
+    },
+    "nodes": [
+      "nginx_poll",
+      "http",
+      "mqtttelemetry",
+      "mqttevents",
+      "tick",
+      "nginx_tail",
+      "http_notify"
+    ],
+    "x": 49,
+    "y": 99,
+    "w": 477,
+    "h": 382
+  },
+  {
+    "id": "g_http",
+    "type": "group",
+    "z": "tab",
+    "name": "HTTP reply",
+    "style": {
+      "label": true,
+      "stroke": "#6f6f6a",
+      "color": "#a8a8a2"
+    },
+    "nodes": [
+      "ack",
+      "response"
+    ],
+    "x": 614,
+    "y": 99,
+    "w": 432,
+    "h": 82
+  },
+  {
+    "id": "g_detect",
+    "type": "group",
+    "z": "tab",
+    "name": "Detection",
+    "style": {
+      "label": true,
+      "stroke": "#6f6f6a",
+      "color": "#a8a8a2"
+    },
+    "nodes": [
+      "process"
+    ],
+    "x": 614,
+    "y": 259,
+    "w": 212,
+    "h": 82
+  },
+  {
+    "id": "g_store",
+    "type": "group",
+    "z": "tab",
+    "name": "Storage",
+    "style": {
+      "label": true,
+      "stroke": "#6f6f6a",
+      "color": "#a8a8a2"
+    },
+    "nodes": [
+      "influx",
+      "debug"
+    ],
+    "x": 854,
+    "y": 259,
+    "w": 417,
+    "h": 82
+  },
+  {
+    "id": "g_onem2m",
+    "type": "group",
+    "z": "tab",
+    "name": "oneM2M reply",
+    "style": {
+      "label": true,
+      "stroke": "#6f6f6a",
+      "color": "#a8a8a2"
+    },
+    "nodes": [
+      "notify_ack",
+      "notify_response"
+    ],
+    "x": 614,
+    "y": 399,
+    "w": 432,
+    "h": 82
+  },
+  {
     "id": "http",
     "type": "http in",
     "z": "tab",
-    "name": "JSON event ingest",
+    "name": "HTTP events",
     "url": "/events",
     "method": "post",
     "upload": false,
     "swaggerDoc": "",
-    "x": 150,
-    "y": 80,
+    "x": 370,
+    "y": 140,
     "wires": [
       [
         "process",
         "ack"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "ack",
@@ -35,13 +135,14 @@
     "syntax": "mustache",
     "template": "{\"accepted\":true}",
     "output": "json",
-    "x": 400,
+    "x": 710,
     "y": 140,
     "wires": [
       [
         "response"
       ]
-    ]
+    ],
+    "g": "g_http"
   },
   {
     "id": "response",
@@ -52,33 +153,35 @@
     "headers": {
       "content-type": "application/json"
     },
-    "x": 600,
+    "x": 950,
     "y": 140,
-    "wires": []
+    "wires": [],
+    "g": "g_http"
   },
   {
     "id": "http_notify",
     "type": "http in",
     "z": "tab",
-    "name": "Mobius oneM2M notify",
+    "name": "Mobius notifications",
     "url": "/onem2m/notify",
     "method": "post",
     "upload": false,
     "swaggerDoc": "",
-    "x": 160,
-    "y": 200,
+    "x": 390,
+    "y": 440,
     "wires": [
       [
         "process",
         "notify_ack"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "notify_ack",
     "type": "function",
     "z": "tab",
-    "name": "oneM2M X-M2M-Rsc 2000",
+    "name": "Acknowledge",
     "func": "msg.statusCode = 200;\nmsg.headers = {\n  \"Content-Type\": \"application/json\",\n  \"X-M2M-Rsc\": \"2000\"\n};\nmsg.payload = { \"m2m:rsp\": { rsc: 2000 } };\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
@@ -86,30 +189,32 @@
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 420,
-    "y": 240,
+    "x": 710,
+    "y": 440,
     "wires": [
       [
         "notify_response"
       ]
-    ]
+    ],
+    "g": "g_onem2m"
   },
   {
     "id": "notify_response",
     "type": "http response",
     "z": "tab",
-    "name": "oneM2M HTTP 200",
+    "name": "HTTP 200",
     "statusCode": "200",
     "headers": {},
-    "x": 650,
-    "y": 240,
-    "wires": []
+    "x": 950,
+    "y": 440,
+    "wires": [],
+    "g": "g_onem2m"
   },
   {
     "id": "nginx_poll",
     "type": "inject",
     "z": "tab",
-    "name": "Poll nginx JSON log (2s)",
+    "name": "Every 2 s",
     "props": [
       {
         "p": "payload"
@@ -122,59 +227,62 @@
     "topic": "",
     "payload": "",
     "payloadType": "date",
-    "x": 160,
-    "y": 460,
+    "x": 170,
+    "y": 380,
     "wires": [
       [
         "nginx_tail"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "nginx_tail",
     "type": "function",
     "z": "tab",
-    "name": "Tail and classify /logs/nginx/onem2m.json",
-    "func": "const fs = global.get(\"fs\");\nif (!fs) return null;\nconst logPath = \"/logs/nginx/onem2m.json\";\nif (!fs.existsSync(logPath)) return null;\nlet stat;\ntry {\n  stat = fs.statSync(logPath);\n} catch (err) {\n  return null;\n}\nlet offset = context.get(\"offset\") || 0;\nlet remainder = context.get(\"remainder\") || \"\";\nif (stat.size < offset) {\n  offset = 0;\n  remainder = \"\";\n}\nif (stat.size === offset) return null;\nconst len = stat.size - offset;\nconst buf = Buffer.alloc(len);\nlet fd;\ntry {\n  fd = fs.openSync(logPath, \"r\");\n  fs.readSync(fd, buf, 0, len, offset);\n} catch (err) {\n  return null;\n} finally {\n  if (fd !== undefined) fs.closeSync(fd);\n}\ncontext.set(\"offset\", stat.size);\nconst chunk = remainder + buf.toString(\"utf8\");\nconst lines = chunk.split(/\\r?\\n/);\ncontext.set(\"remainder\", lines.pop() || \"\");\nconst out = [];\nfor (const raw of lines) {\n  const line = raw.trim();\n  if (!line) continue;\n  let entry;\n  try {\n    entry = JSON.parse(line);\n  } catch (err) {\n    continue;\n  }\n  const verify = String(entry.ssl_client_verify || \"\");\n  const status = Number(entry.status || 0);\n  const rsc = String(entry.m2m_rsc || entry.upstream_http_x_m2m_rsc || entry.rsc || \"\");\n  const method = String(entry.method || entry.request_method || \"\").toUpperCase();\n  const uri = String(entry.uri || entry.request_uri || \"\");\n  const cn = String(entry.cn || entry.ssl_client_s_dn || \"\");\n  const source = String(entry.x_m2m_origin || entry.origin || cn || entry.remote_addr || entry.src || \"unknown\");\n  let type = null;\n  if ((verify && verify !== \"SUCCESS\" && verify !== \"-\") || status === 495 || status === 496 || (status === 400 && (!cn || cn === \"-\"))) {\n    type = \"tls_no_client_cert\";\n  } else if (rsc === \"4103\") {\n    type = \"cse_denied\";\n  } else if ((status === 403 && !rsc) || entry.origin_mismatch === true) {\n    type = \"cse_origin_mismatch\";\n  } else if (uri.toLowerCase().includes(\"acp\") && [\"POST\", \"PUT\", \"DELETE\"].includes(method)) {\n    type = \"cse_acp_change\";\n  } else if (method === \"DELETE\") {\n    type = \"cse_delete\";\n  }\n  if (type) {\n    out.push({\n      payload: {\n        type,\n        source,\n        identity: cn || source || \"none\",\n        detail: `${entry.origin || \"-\"} ${method} ${uri} -> ${status}/${rsc || \"-\"}`,\n        layer: \"platform\",\n        status,\n        method,\n        uri,\n        m2m_rsc: rsc\n      }\n    });\n  }\n}\nif (out.length === 0) return null;\nreturn [out];",
+    "name": "Classify nginx log",
+    "func": "const fs = global.get(\"fs\");\nif (!fs) return null;\nconst logPath = \"/logs/nginx/onem2m.json\";\nif (!fs.existsSync(logPath)) return null;\nlet stat;\ntry {\n  stat = fs.statSync(logPath);\n} catch (err) {\n  return null;\n}\nlet offset = context.get(\"offset\");\nif (offset === undefined) {\n  // After a restart, begin at the end so old denials do not alert again.\n  context.set(\"offset\", stat.size);\n  return null;\n}\nlet remainder = context.get(\"remainder\") || \"\";\nif (stat.size < offset) {\n  offset = 0;\n  remainder = \"\";\n}\nif (stat.size === offset) return null;\nconst len = stat.size - offset;\nconst buf = Buffer.alloc(len);\nlet fd;\ntry {\n  fd = fs.openSync(logPath, \"r\");\n  fs.readSync(fd, buf, 0, len, offset);\n} catch (err) {\n  return null;\n} finally {\n  if (fd !== undefined) fs.closeSync(fd);\n}\ncontext.set(\"offset\", stat.size);\nconst chunk = remainder + buf.toString(\"utf8\");\nconst lines = chunk.split(/\\r?\\n/);\ncontext.set(\"remainder\", lines.pop() || \"\");\nconst out = [];\nfor (const raw of lines) {\n  const line = raw.trim();\n  if (!line) continue;\n  let entry;\n  try {\n    entry = JSON.parse(line);\n  } catch (err) {\n    continue;\n  }\n  const verify = String(entry.ssl_client_verify || \"\");\n  const status = Number(entry.status || 0);\n  const rsc = String(entry.m2m_rsc || entry.upstream_http_x_m2m_rsc || entry.rsc || \"\");\n  const method = String(entry.method || entry.request_method || \"\").toUpperCase();\n  const uri = String(entry.uri || entry.request_uri || \"\");\n  const cn = String(entry.cn || entry.ssl_client_s_dn || \"\");\n  // The certificate name is verified; the origin header is whatever the client sends.\n  const source = String((cn !== \"-\" && cn) || entry.src || entry.remote_addr || \"unknown\");\n  let type = null;\n  if ((verify && verify !== \"SUCCESS\" && verify !== \"-\") || status === 495 || status === 496 || (status === 400 && (!cn || cn === \"-\"))) {\n    type = \"tls_no_client_cert\";\n  } else if (rsc === \"4103\") {\n    type = \"cse_denied\";\n  } else if ((status === 403 && !rsc) || entry.origin_mismatch === true) {\n    type = \"cse_origin_mismatch\";\n  } else if (uri.toLowerCase().includes(\"acp\") && [\"POST\", \"PUT\", \"DELETE\"].includes(method)) {\n    type = \"cse_acp_change\";\n  } else if (method === \"DELETE\") {\n    type = \"cse_delete\";\n  }\n  if (type) {\n    out.push({\n      payload: {\n        type,\n        source,\n        identity: cn || source || \"none\",\n        detail: `${entry.origin || \"-\"} ${method} ${uri} -> ${status}/${rsc || \"-\"}`,\n        layer: \"platform\",\n        status,\n        method,\n        uri,\n        m2m_rsc: rsc\n      }\n    });\n  }\n}\nif (out.length === 0) return null;\nreturn [out];",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 450,
-    "y": 460,
+    "x": 390,
+    "y": 380,
     "wires": [
       [
         "process"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "process",
     "type": "function",
     "z": "tab",
-    "name": "Detect and create Influx line protocol",
-    "func": "const e = msg.payload;\nif (!e || typeof e !== \"object\" || Array.isArray(e)) return null;\nconst now = Date.now();\nconst safe = s => String(s).replace(/[^a-zA-Z0-9_-]/g, \"_\");\nconst escField = s => String(s || \"\").replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, \"\\\\\\\"\").replace(/[\\r\\n]+/g, \" \").slice(0, 240);\nconst isTelemetry = Boolean(msg.topic && msg.topic.startsWith(\"greenhouse/\"));\nconst isGatewayEvent = Boolean(msg.topic && msg.topic.startsWith(\"secmon/\"));\nconst telemetryDevice = isTelemetry ? msg.topic.split(\"/\")[1] : null;\nconst source = String(e.source || e.device || telemetryDevice || \"unknown\");\nconst identity = String(e.identity || e.cn || e.device || source || \"none\");\nconst detail = String(e.detail || e.message || e.raw || (isTelemetry ? `temp=${e.temperature ?? e.temp} hum=${e.hum}` : (e.type || \"event\")));\nconst layer = String(e.layer || (isTelemetry ? \"device\" : (isGatewayEvent ? \"gateway\" : \"platform\")));\nlet alerts = [];\nlet rateLines = [];\n\n// Brute-force rule: 5 auth/TLS/SSH/denial failures per source within 60s\nlet failures = context.get(\"failures\") || {};\nconst authFailTypes = [\n  \"auth_failure\",\n  \"tls_failure\",\n  \"mqtt_tls_fail\",\n  \"acl_denied\",\n  \"mqtt_acl_deny\",\n  \"ssh_auth_failure\",\n  \"ssh_fail\",\n  \"ssh_invalid_user\",\n  \"tls_no_client_cert\",\n  \"cse_origin_mismatch\",\n  \"cse_denied\"\n];\nif (authFailTypes.includes(e.type)) {\n  let timestamps = (failures[source] || []).filter(t => now - t < 60000);\n  timestamps.push(now);\n  failures[source] = timestamps;\n  if (timestamps.length === 5) {\n    alerts.push({ rule: \"brute-force\", legacy: \"five_auth_failures_60s\", severity: \"high\", source, detail: `5 failures in 60s (${e.type})` });\n  }\n}\ncontext.set(\"failures\", failures);\n\n// Flow 3: Mobius oneM2M ACP change notification or nginx cse_acp_change\nconst notification = e[\"m2m:sgn\"];\nconst isAcpNotify = Boolean(\n  notification &&\n  !notification.vrq &&\n  JSON.stringify(notification).toLowerCase().includes(\"acp\")\n);\nif (e.type === \"acp_change\" || e.type === \"cse_acp_change\" || isAcpNotify) {\n  const acpSrc = isAcpNotify && notification.sur ? String(notification.sur) : source;\n  const acpDetail = isAcpNotify ? `Mobius ACP notification (${notification.sur || \"acp\"})` : detail;\n  alerts.push({ rule: \"acp-changed\", legacy: \"acp_change\", severity: \"critical\", source: acpSrc, detail: acpDetail });\n}\n\n// Flow 4: Telemetry message rate (Welford z-score) + implausible temperature check\nlet rates = context.get(\"rates\") || {};\nif (isTelemetry && telemetryDevice) {\n  rates[telemetryDevice] = rates[telemetryDevice] || { count: 0, n: 0, mean: 0, m2: 0 };\n  rates[telemetryDevice].count++;\n  const temp = e.temperature !== undefined ? e.temperature : (e.temp !== undefined ? e.temp : e.t);\n  if (typeof temp === \"number\" && !Number.isNaN(temp) && (temp < -10 || temp > 60)) {\n    alerts.push({ rule: \"implausible-value\", legacy: \"implausible_value\", severity: \"high\", source: telemetryDevice, detail: `temp=${temp}C out of [-10,60]` });\n  }\n}\nif (msg.tick) {\n  for (const [device, s] of Object.entries(rates)) {\n    const sd = s.n > 1 ? Math.sqrt(s.m2 / (s.n - 1)) : 0;\n    if (s.n >= 10 && s.count > s.mean + 3 * sd && s.count > s.mean) {\n      alerts.push({ rule: \"rate-anomaly\", legacy: \"message_rate_anomaly\", severity: \"medium\", source: device, detail: `rate=${s.count}/min mean=${s.mean.toFixed(1)} sd=${sd.toFixed(1)} n=${s.n}` });\n    }\n    const devTag = safe(device);\n    rateLines.push(\"rates,device=\" + devTag + \" count=\" + s.count + \"i\");\n    rateLines.push(\"telemetry_rate,device=\" + devTag + \" count=\" + s.count + \"i\");\n    s.n++;\n    const delta = s.count - s.mean;\n    s.mean += delta / s.n;\n    s.m2 += delta * (s.count - s.mean);\n    s.count = 0;\n  }\n}\ncontext.set(\"rates\", rates);\n\nconst eventType = safe(e.type || (isTelemetry ? \"telemetry\" : (msg.tick ? \"rate_tick\" : \"notification\")));\nlet lines = [\n  \"secevents,type=\" + eventType + \",source=\" + safe(source) + \",identity=\" + safe(identity) + \",layer=\" + safe(layer) + \" count=1i,detail=\\\"\" + escField(detail) + \"\\\"\",\n  \"security_event,type=\" + eventType + \",source=\" + safe(source) + \",layer=\" + safe(layer) + \" count=1i\"\n];\nlines.push(...rateLines);\nfor (const a of alerts) {\n  lines.push(\"alerts,rule=\" + safe(a.rule) + \",severity=\" + safe(a.severity) + \",source=\" + safe(a.source) + \" count=1i,detail=\\\"\" + escField(a.detail) + \"\\\"\");\n  lines.push(\"security_alert,rule=\" + safe(a.legacy) + \",source=\" + safe(a.source) + \" count=1i\");\n}\nnode.warn(JSON.stringify({ timestamp: new Date(now).toISOString(), source, layer, type: eventType, alerts }));\nmsg.payload = lines.join(\"\\n\");\nmsg.headers = {\n  Authorization: \"Token \" + env.get(\"INFLUX_TOKEN\"),\n  \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg.url = \"http://influxdb:8086/api/v2/write?org=\" + encodeURIComponent(env.get(\"INFLUX_ORG\")) + \"&bucket=\" + encodeURIComponent(env.get(\"INFLUX_BUCKET\")) + \"&precision=ms\";\nreturn msg;",
+    "name": "Detect attacks",
+    "func": "const e = msg.payload;\nif (!e || typeof e !== \"object\" || Array.isArray(e)) return null;\nconst now = Date.now();\nconst safe = s => String(s).replace(/[^a-zA-Z0-9_-]/g, \"_\");\nconst escField = s => String(s || \"\").replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, \"\\\\\\\"\").replace(/[\\r\\n]+/g, \" \").slice(0, 240);\nconst isTelemetry = Boolean(msg.topic && msg.topic.startsWith(\"greenhouse/\"));\nconst isGatewayEvent = Boolean(msg.topic && msg.topic.startsWith(\"secmon/\"));\nconst telemetryDevice = isTelemetry ? msg.topic.split(\"/\")[1] : null;\nconst source = String(e.source || e.device || telemetryDevice || \"unknown\");\nconst identity = String(e.identity || e.cn || e.device || source || \"none\");\nconst detail = String(e.detail || e.message || e.raw || (isTelemetry ? `temp=${e.temperature ?? e.temp} hum=${e.hum}` : (e.type || \"event\")));\nconst layer = String(e.layer || (isTelemetry ? \"device\" : (isGatewayEvent ? \"gateway\" : \"platform\")));\nlet alerts = [];\nlet rateLines = [];\n\n// Brute-force rule: 5 auth/TLS/SSH/denial failures per source within 60s\nlet failures = context.get(\"failures\") || {};\nconst authFailTypes = [\n  \"auth_failure\",\n  \"tls_failure\",\n  \"mqtt_tls_fail\",\n  \"acl_denied\",\n  \"mqtt_acl_deny\",\n  \"ssh_auth_failure\",\n  \"ssh_fail\",\n  \"ssh_invalid_user\",\n  \"tls_no_client_cert\",\n  \"cse_origin_mismatch\",\n  \"cse_denied\"\n];\nif (authFailTypes.includes(e.type)) {\n  let timestamps = (failures[source] || []).filter(t => now - t < 60000);\n  timestamps.push(now);\n  failures[source] = timestamps;\n  if (timestamps.length === 5) {\n    alerts.push({ rule: \"brute-force\", legacy: \"five_auth_failures_60s\", severity: \"high\", source, detail: `5 failures in 60s (${e.type})` });\n  }\n}\ncontext.set(\"failures\", failures);\n\n// Flow 3: Mobius oneM2M ACP change notification or nginx cse_acp_change\nconst notification = e[\"m2m:sgn\"];\nconst isAcpNotify = Boolean(\n  notification &&\n  !notification.vrq &&\n  JSON.stringify(notification).toLowerCase().includes(\"acp\")\n);\nif (e.type === \"acp_change\" || e.type === \"cse_acp_change\" || isAcpNotify) {\n  const acpSrc = isAcpNotify && notification.sur ? String(notification.sur) : source;\n  const acpDetail = isAcpNotify ? `Mobius ACP notification (${notification.sur || \"acp\"})` : detail;\n  alerts.push({ rule: \"acp-changed\", legacy: \"acp_change\", severity: \"critical\", source: acpSrc, detail: acpDetail });\n}\n\n// Flow 4: Telemetry message rate (Welford z-score) + implausible temperature check\nlet rates = context.get(\"rates\") || {};\nif (isTelemetry && telemetryDevice) {\n  rates[telemetryDevice] = rates[telemetryDevice] || { count: 0, n: 0, mean: 0, m2: 0 };\n  rates[telemetryDevice].count++;\n  const temp = e.temperature !== undefined ? e.temperature : (e.temp !== undefined ? e.temp : e.t);\n  if (typeof temp === \"number\" && !Number.isNaN(temp) && (temp < -10 || temp > 60)) {\n    alerts.push({ rule: \"implausible-value\", legacy: \"implausible_value\", severity: \"high\", source: telemetryDevice, detail: `temp=${temp}C out of [-10,60]` });\n  }\n}\nif (msg.tick) {\n  for (const [device, s] of Object.entries(rates)) {\n    const sd = s.n > 1 ? Math.sqrt(s.m2 / (s.n - 1)) : 0;\n    if (s.n >= 10 && s.count > s.mean + 3 * sd && s.count > s.mean) {\n      alerts.push({ rule: \"rate-anomaly\", legacy: \"message_rate_anomaly\", severity: \"medium\", source: device, detail: `rate=${s.count}/min mean=${s.mean.toFixed(1)} sd=${sd.toFixed(1)} n=${s.n}` });\n    }\n    const devTag = safe(device);\n    rateLines.push(\"rates,device=\" + devTag + \" count=\" + s.count + \"i\");\n    rateLines.push(\"telemetry_rate,device=\" + devTag + \" count=\" + s.count + \"i\");\n    s.n++;\n    const delta = s.count - s.mean;\n    s.mean += delta / s.n;\n    s.m2 += delta * (s.count - s.mean);\n    s.count = 0;\n  }\n}\ncontext.set(\"rates\", rates);\n\nconst eventType = safe(e.type || (isTelemetry ? \"telemetry\" : (msg.tick ? \"rate_tick\" : \"notification\")));\nlet lines = [\n  \"secevents,type=\" + eventType + \",source=\" + safe(source) + \",identity=\" + safe(identity) + \",layer=\" + safe(layer) + \" count=1i,detail=\\\"\" + escField(detail) + \"\\\"\",\n  \"security_event,type=\" + eventType + \",source=\" + safe(source) + \",layer=\" + safe(layer) + \" count=1i\"\n];\nlines.push(...rateLines);\nfor (const a of alerts) {\n  lines.push(\"alerts,rule=\" + safe(a.rule) + \",severity=\" + safe(a.severity) + \",source=\" + safe(a.source) + \" count=1i,detail=\\\"\" + escField(a.detail) + \"\\\"\");\n  lines.push(\"security_alert,rule=\" + safe(a.legacy) + \",source=\" + safe(a.source) + \" count=1i\");\n}\nif (alerts.length || !(isTelemetry || msg.tick)) node.warn(JSON.stringify({ timestamp: new Date(now).toISOString(), source, layer, type: eventType, alerts }));\nmsg.payload = lines.join(\"\\n\");\nmsg.headers = {\n  Authorization: \"Token \" + env.get(\"INFLUX_TOKEN\"),\n  \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg.url = \"http://influxdb:8086/api/v2/write?org=\" + encodeURIComponent(env.get(\"INFLUX_ORG\")) + \"&bucket=\" + encodeURIComponent(env.get(\"INFLUX_BUCKET\")) + \"&precision=ms\";\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 460,
-    "y": 320,
+    "x": 720,
+    "y": 300,
     "wires": [
       [
         "influx"
       ]
-    ]
+    ],
+    "g": "g_detect"
   },
   {
     "id": "influx",
     "type": "http request",
     "z": "tab",
-    "name": "Write InfluxDB",
+    "name": "Write to InfluxDB",
     "method": "POST",
     "ret": "txt",
     "paytoqs": "ignore",
@@ -186,19 +294,20 @@
     "authType": "",
     "senderr": false,
     "headers": [],
-    "x": 740,
-    "y": 320,
+    "x": 970,
+    "y": 300,
     "wires": [
       [
         "debug"
       ]
-    ]
+    ],
+    "g": "g_store"
   },
   {
     "id": "debug",
     "type": "debug",
     "z": "tab",
-    "name": "Influx result",
+    "name": "Result",
     "active": true,
     "tosidebar": true,
     "console": false,
@@ -207,9 +316,10 @@
     "targetType": "msg",
     "statusVal": "",
     "statusType": "auto",
-    "x": 940,
-    "y": 320,
-    "wires": []
+    "x": 1170,
+    "y": 300,
+    "wires": [],
+    "g": "g_store"
   },
   {
     "id": "broker",
@@ -242,7 +352,7 @@
     "id": "mqtttelemetry",
     "type": "mqtt in",
     "z": "tab",
-    "name": "Telemetry",
+    "name": "Sensor telemetry",
     "topic": "greenhouse/+/telemetry",
     "qos": "1",
     "datatype": "json",
@@ -251,19 +361,20 @@
     "rap": true,
     "rh": 0,
     "inputs": 0,
-    "x": 150,
-    "y": 280,
+    "x": 380,
+    "y": 200,
     "wires": [
       [
         "process"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "mqttevents",
     "type": "mqtt in",
     "z": "tab",
-    "name": "Security events",
+    "name": "Broker and SSH events",
     "topic": "secmon/+/events",
     "qos": "1",
     "datatype": "json",
@@ -272,19 +383,20 @@
     "rap": true,
     "rh": 0,
     "inputs": 0,
-    "x": 150,
-    "y": 340,
+    "x": 400,
+    "y": 260,
     "wires": [
       [
         "process"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   },
   {
     "id": "tick",
     "type": "inject",
     "z": "tab",
-    "name": "60-second rate tick",
+    "name": "Every 60 s",
     "props": [
       {
         "p": "payload"
@@ -302,12 +414,13 @@
     "topic": "",
     "payload": "{}",
     "payloadType": "json",
-    "x": 150,
-    "y": 400,
+    "x": 370,
+    "y": 320,
     "wires": [
       [
         "process"
       ]
-    ]
+    ],
+    "g": "g_inputs"
   }
 ]

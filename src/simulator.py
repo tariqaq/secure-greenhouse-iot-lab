@@ -23,8 +23,11 @@ def main():
         payload = {"device": device, "temperature": round(random.uniform(22, 34), 1), "hum": round(random.uniform(45, 85), 1), "unit": "C", "ts": time.time()}
         if os.getenv("INVALID_SCHEMA") == "1":
             payload.pop("hum")
-        client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1).wait_for_publish(timeout=5)
-        print(json.dumps(payload), flush=True)
+        try:
+            client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1).wait_for_publish(timeout=5)
+            print(json.dumps(payload), flush=True)
+        except (RuntimeError, ValueError) as exc:  # disconnected; paho reconnects by itself
+            print("publish failed:", exc, flush=True)
         samples += 1
         if int(os.getenv("MAX_SAMPLES", "0")) and samples >= int(os.environ["MAX_SAMPLES"]):
             break

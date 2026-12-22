@@ -6,7 +6,10 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MinimalLayer, ROLE, patchMaterial } from '/minimal.js';
+
+const SHADOW_INTERVAL = 1 / 12;
 
 const COLORS = {
   bg: 0x0c0c0c,
@@ -56,9 +59,7 @@ function ensureOverlayStyles() {
   gap: 2px;
   padding: 5px 9px;
   border-radius: 8px;
-  background: rgba(15, 15, 15, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(15, 15, 15, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
   font: 500 12px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -303,6 +304,8 @@ class GreenhouseScene {
     this._camLerp = null;
     this._clockLast = 0;
     this._elapsed = 0;
+    this._onScreen = true;
+    this._shadowAge = Infinity;
     this._pulseTimers = { sensor01: 0.4, sensor02b: 1.4, uplink: 0.9 };
     this._pendingPreset = null;
     this._idleResumeTimer = null;
@@ -337,6 +340,7 @@ class GreenhouseScene {
       this._buildGardenEnvironment();
       this._buildGlasshouse();
       this._buildPlantersAndBotanicals();
+      this._mergeStaticMeshes();
       this._buildSensorNodes();
       this._buildPoleGateway();
       this._buildPlatformRelay();
@@ -355,6 +359,12 @@ class GreenhouseScene {
       this.resizeObserver.observe(this.container);
       this._onVisibilityChange = () => this._checkResumeLoop();
       document.addEventListener('visibilitychange', this._onVisibilityChange);
+      // Stop drawing while the canvas is scrolled out of view
+      this.intersectionObserver = new IntersectionObserver((entries) => {
+        this._onScreen = entries[entries.length - 1].isIntersecting;
+        this._checkResumeLoop();
+      });
+      this.intersectionObserver.observe(this.container);
       this.resize();
 
       this.ready = true;
@@ -402,13 +412,14 @@ class GreenhouseScene {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
     this.renderer.setClearColor(COLORS.bg, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // refreshed in _animate at SHADOW_INTERVAL
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -816,6 +827,7 @@ class GreenhouseScene {
       clearcoat: 1.0,
       clearcoatRoughness: 0.06,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     });
 
@@ -1003,6 +1015,48 @@ class GreenhouseScene {
           );
         }
       }
+    }
+  }
+
+  /**
+   * Joins meshes that never move on their own into one mesh per material.
+   * Each plant and tree keeps its own group so it can still sway.
+   */
+  _mergeStaticMeshes() {
+    const swaying = [...this.plants, ...this.trees].map((p) => p.group);
+    const inSwaying = (o) => { for (; o; o = o.parent) if (swaying.includes(o)) return true; return false; };
+    for (const group of swaying) this._mergeByMaterial(group, () => true);
+    this._mergeByMaterial(this.scene, (o) => !inSwaying(o));
+  }
+
+  _mergeByMaterial(root, accept) {
+    root.updateWorldMatrix(true, true);
+    const toRoot = root.matrixWorld.clone().invert();
+    const buckets = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !accept(o)) return;
+      const role = this._roleFor(o);
+      if (role === ROLE.sky || role === ROLE.ground || role === ROLE.glass) return;
+      const key = [o.material.uuid, role, o.castShadow, o.receiveShadow].join();
+      if (!buckets.has(key)) buckets.set(key, { role, meshes: [] });
+      buckets.get(key).meshes.push(o);
+    });
+    for (const { role, meshes } of buckets.values()) {
+      if (meshes.length < 2) continue;
+      const indexed = meshes.every((m) => m.geometry.index);
+      const parts = meshes.map((m) => {
+        const g = indexed || !m.geometry.index ? m.geometry.clone() : m.geometry.toNonIndexed();
+        return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld));
+      });
+      const geometry = mergeGeometries(parts);
+      parts.forEach((g) => g.dispose());
+      if (!geometry) continue;
+      const merged = new THREE.Mesh(geometry, meshes[0].material);
+      merged.castShadow = meshes[0].castShadow;
+      merged.receiveShadow = meshes[0].receiveShadow;
+      merged.userData.role = role;
+      for (const m of meshes) m.removeFromParent();
+      root.add(merged);
     }
   }
 
@@ -2294,8 +2348,9 @@ class GreenhouseScene {
     this._lastH = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h, false);
+    this._shadowAge = Infinity;
     this._checkResumeLoop();
   }
 
@@ -2307,7 +2362,7 @@ class GreenhouseScene {
 
   _checkResumeLoop() {
     if (!this.ready || this.disposed) return;
-    if (!document.hidden && this.container && this.container.clientWidth >= 10 && this.container.clientHeight >= 10) {
+    if (!document.hidden && this._onScreen && this.container && this.container.clientWidth >= 10 && this.container.clientHeight >= 10) {
       this._startLoop();
     }
   }
@@ -2344,8 +2399,8 @@ class GreenhouseScene {
       return;
     }
 
-    // Auto-pause rAF when tab is hidden or off-tab (0% GPU burn!)
-    if (document.hidden || !this.container || this.container.clientWidth < 10 || this.container.clientHeight < 10) {
+    // Pause while the page is hidden, on another tab or scrolled out of view
+    if (document.hidden || !this._onScreen || !this.container || this.container.clientWidth < 10 || this.container.clientHeight < 10) {
       this.rafId = null;
       return;
     }
@@ -2371,20 +2426,24 @@ class GreenhouseScene {
 
     this.minimal?.update(dt);
     const construct = this.minimal ? this.minimal.amount : 0;
-    if (this.fireflies) this.fireflies.material.opacity = this._fireflyOpacity * (1 - construct);
+    const garden = !this.minimal?.settledOn; // false once only the devices are left
+    if (this.fireflies) {
+      this.fireflies.visible = garden;
+      this.fireflies.material.opacity = this._fireflyOpacity * (1 - construct);
+    }
     for (const m of this._heavyLanes) m.visible = construct > 0.5;
 
     // Sway plants & garden trees in the twilight breeze
-    for (const p of this.plants) {
+    if (garden) for (const p of this.plants) {
       p.group.rotation.z = Math.sin(this._elapsed * p.speed + p.phase) * p.amp;
       p.group.rotation.x = Math.cos(this._elapsed * (p.speed * 0.8) + p.phase) * (p.amp * 0.65);
     }
-    for (const tr of this.trees) {
+    if (garden) for (const tr of this.trees) {
       tr.group.rotation.z = Math.sin(this._elapsed * 0.85 + tr.phase) * tr.amp;
     }
 
     // Drifting golden fireflies
-    if (this.fireflies) {
+    if (this.fireflies && garden) {
       const attr = this.fireflies.geometry.attributes.position;
       for (let i = 0; i < this.fireflyBase.length; i++) {
         const b = this.fireflyBase[i];
@@ -2555,6 +2614,12 @@ class GreenhouseScene {
     }
 
     if (this.controls) this.controls.update();
+    // Shadows only change with the slow sway, and the Minimal view has none
+    this._shadowAge += dt;
+    if (garden && this._shadowAge >= SHADOW_INTERVAL) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this._shadowAge = 0;
+    }
     this.renderer.render(this.scene, this.camera);
     this._updateCallouts();
   }
