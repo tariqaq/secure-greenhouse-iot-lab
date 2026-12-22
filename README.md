@@ -1,29 +1,30 @@
 # Secure Smart Greenhouse IoT Monitoring
 
-End-to-end IoT security testbed for advisory greenhouse temperature and humidity monitoring (IIB20804, Labs 1–7). Built with Windows Mosquitto, an Ubuntu 24.04 VirtualBox gateway/platform VM (`3072 MB RAM / 4 vCPU`), Mobius 3.0.1 oneM2M IN-CSE, and a Dockerized Node-RED + InfluxDB 2.7 + Grafana 11.4.0 security monitoring stack.
+End-to-end IoT security testbed for advisory greenhouse temperature and humidity monitoring (IIB20804, Labs 1–7 & Lab 5A). Built with Windows Mosquitto + Windows-host Python bridge/simulators, an Ubuntu 24.04.5 VirtualBox platform/monitoring VM (`3072 MB RAM / 4 vCPU`, Hyper-V paravirtualization), Mobius 3.0.1 oneM2M IN-CSE, and a Dockerized Node-RED + InfluxDB 2.7 + Grafana 11.4.0 security monitoring stack.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   subgraph Sensors["Sensor Layer"]
-    S1["sensor01 (Python simulator)"]
-    S2["sensor02 / sensor02b (Python simulator)"]
+    S1["sensor01 (Python simulator -> Planned ESP32 + Dual DHT22)"]
+    S2["sensor02b (Python simulator; replaces revoked sensor02)"]
   end
 
   subgraph WinHost["Windows Host (192.168.56.1)"]
-    MQ["Mosquitto Broker (mTLS :8883, ACL + CRL)"]
+    MQ["Mosquitto Broker (mTLS :8883, ACL + 90d CRL)"]
+    BR["src/bridge.py (Cbridge, managed by Control Panel)"]
     WLOG["Windows logshipper.py"]
+    CP["netbug Control Panel + 3D Twin (:8788)"]
   end
 
   subgraph UbuntuVM["Ubuntu Server VM (192.168.56.10, UFW + fail2ban + RBAC)"]
-    BR["src/bridge.py (Cbridge)"]
-    NGX["nginx Reverse Proxy (HTTPS mTLS :8443, CN-Origin)"]
-    MOB["Mobius 3.0.1 IN-CSE (:7579 local)"]
-    DB[("MySQL (:3306 local)")]
+    NGX["nginx Reverse Proxy (HTTPS mTLS :8443, CN-Origin + CRL)"]
+    MOB["Mobius 3.0.1 IN-CSE (:7579 local, ACPs + grpLatest)"]
+    DB[("MySQL 8 (:3306 local)")]
     ULOG["greenhouse-logshipper.service"]
-    NR["Node-RED 4 (:1880 local)"]
-    INF[("InfluxDB 2.7 (30d retention)")]
+    NR["Node-RED 4 (:1880 local, adminAuth)"]
+    INF[("InfluxDB 2.7 (30d retention, private net)")]
     GF["Grafana 11.4.0 (:3000 local, RBAC)"]
   end
 
@@ -31,8 +32,8 @@ flowchart LR
   S2 -->|"MQTT mTLS :8883"| MQ
   WLOG -->|"secmon/windows/events (mTLS :8883)"| MQ
   ULOG -->|"secmon/greenhouse/events (mTLS :8883)"| MQ
-  MQ -->|"mTLS :8883"| BR
-  BR -->|"HTTPS mTLS :8443"| NGX
+  MQ -->|"greenhouse/+/telemetry (mTLS :8883)"| BR
+  BR -->|"HTTPS mTLS :8443 (Cbridge)"| NGX
   NGX -->|"HTTP :7579"| MOB
   MOB --> DB
   MQ -->|"secmon/+/events & telemetry"| NR
@@ -40,49 +41,61 @@ flowchart LR
   MOB -->|"ACP notify :1880"| NR
   NR --> INF
   INF --> GF
+  CP -.->|"Manages simulators/bridge & probes"| WinHost
 ```
+
+> *Note:* `src/bridge.py` runs on the Windows Host (`192.168.56.1`) under `src/control_panel/server.py` (with an optional hardened Linux systemd template in `deploy/platform/install-bridge.sh` for headless deployments).
 
 ## Labs 1–7 Verification Summary
 
 | Lab | Scope | Verified Result |
 |---|---|---|
-| **Lab 1** | Isolated baseline & attacks | End-to-end plaintext `1883` → `7579` telemetry + 3 baseline attacks captured (wildcard sniff, anonymous injection, cross-topic/origin spoof). |
-| **Lab 2** | Context, assets & RTM | Greenhouse design, asset inventory, and `SR-01`–`SR-12` traced to live evidence (`docs/LAB2_RTM.md`). |
-| **Lab 3** | PKI, mTLS, ACLs & signed updates | Port `1883` closed; `8883` mTLS + per-device ACL + CRL (`verify-mqtt.py` **7/7 PASS**); TLS-PSK `8884` compared & closed; `updater.py` **5/5 PASS** across restarts. |
-| **Lab 4** | Gateway hardening & RBAC | Named RBAC (`secadmin`, `operator`, `auditor`), SSH key-only, `fail2ban` active, UFW `22`/`8443` only, Lynis **59 → 61**. |
-| **Lab 5** | Platform TLS & ACPs | nginx `8443` CN-to-`X-M2M-Origin` binding + explicit Mobius ACPs (`verify-platform.py` **7/7 PASS**, `403/4103` default-deny, structured `/var/log/nginx/onem2m.json`). |
-| **Lab 6** | Threat model & validation | DFD, 14 STRIDE risks (`G01`–`G14`), G01 attack tree, and 6 measured baseline-vs-current comparisons (`docs/LAB6_THREAT_MODEL.md`). |
-| **Lab 7** | Monitoring, A1–A7 & revocation | Multi-layer ingestion + Grafana RBAC; live alert TTDs **A6 1.080 s**, **A2 2.279 s**, **A4 3.545 s** (all <60 s), A7 `fail2ban` live ban; layered `sensor02` → `sensor02b` revocation/recovery verified across broker (**6.35 s**, `sensor01` uninterrupted) and platform (nginx CRL + Mobius `201/2001`). |
+| **Lab 1** | Isolated baseline & attacks | End-to-end plaintext `1883` → `7579` telemetry + baseline attacks captured (wildcard sniff, anonymous injection `99.9 °C`, cross-topic/origin spoof); findings `F1`–`F7` & Q1–Q4 documented in [docs/LAB1_BASELINE.md](docs/LAB1_BASELINE.md). |
+| **Lab 2** | Context, assets & RTM | Greenhouse context, harmonized assets `A1`–`A12`, MTSFB Table 14 controls `1–29`, and `SR-01`–`SR-12` traced to live evidence (`SR-13` deferred hardware) in [docs/LAB2_RTM.md](docs/LAB2_RTM.md). |
+| **Lab 3** | PKI, mTLS, ACLs & signed updates | Port `1883` closed; `8883` mTLS (`tls_version tlsv1.2`) + per-device ACL + 90-day CRL (`verify-mqtt.py` T1–T7 incl. throwaway-CA & SAN mismatch); TLS-PSK `8884` valid+invalid compared & closed; `updater.py` **5/5 PASS** across restarts (verify-before-parse); Q1–Q4 & X.509/PSK table in [docs/LAB3_ANSWERS.md](docs/LAB3_ANSWERS.md). |
+| **Lab 4** | Gateway hardening & RBAC | Named RBAC (`secadmin`, `operator`, `auditor` in `systemd-journal`), SSH key-only (`MaxAuthTries 3`, `LoginGraceTime 30`, `AllowGroups sudo`), `fail2ban` (`30m` ban), UFW `22`/`8443` host-only, unused nginx `:80` removed, packages upgraded, Lynis before/after & SBOM captured ([docs/LAB4_5_ANSWERS.md](docs/LAB4_5_ANSWERS.md)). |
+| **Lab 5 & 5A** | Platform TLS, ACPs & Mobius 3.0.1 | nginx `8443` CN-to-`X-M2M-Origin` binding + CRL + `/var/log/nginx/onem2m.json`; explicit Mobius ACPs (`403/4103` default-deny), container `lbl`, `<group>` `grpLatest` fan-out (`/Mobius/grpLatest/fopt`), Part G monitor-only scope (`verify-platform.py` positive/negative PASS; [docs/LAB4_5_ANSWERS.md](docs/LAB4_5_ANSWERS.md)). |
+| **Lab 6** | Threat model & validation | OWASP Threat Dragon v2 JSON/PNG DFD (`threatmodel/`), 14 STRIDE risks (`G01`–`G14`), `G01` Mermaid attack tree, 6 measured baseline-vs-current comparisons, and Secure-by-Default review ([docs/LAB6_THREAT_MODEL.md](docs/LAB6_THREAT_MODEL.md)). |
+| **Lab 7** | Monitoring, A1–A7 & revocation | Multi-layer ingestion + Grafana RBAC + backup script (`deploy/monitoring/backup.sh`); **all 5 alert rules fired `<60 s`** in Wave 3: **A5 `acp-changed` 0.243 s**, **A2 `brute-force` 0.552 s**, **A6 `implausible-value` `<1 s`**, **A4 `brute-force` 2.035 s** (+ `cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` 58.001 s** (`n=11`), plus **A1 `tls_failure` 0.383 s** & **A7 `fail2ban_ban` 0.277 s**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation/recovery verified across broker (**6.35 s**, `sensor01` uninterrupted) and platform (nginx CRL `400` + Mobius `201/2001`). |
 
-> **Hardware note (`SR-13`):** Two Python random-data sensor simulators (`sensor01`, `sensor02`/`sensor02b`) are used for the current verified rebuild; physical ESP32 + dual-DHT22 integration remains pending hardware availability.
+> **Hardware note (`SR-13`):** Two Python random-data sensor simulators (`sensor01`, `sensor02b`) are used for the current verified rebuild; physical ESP32-2432S028R + dual-DHT22 integration remains deferred pending hardware availability.
 
 ## Documentation
 
 | Document | Purpose |
 |---|---|
-| [docs/PROPOSAL_SMART_GREENHOUSE.md](docs/PROPOSAL_SMART_GREENHOUSE.md) | Rewritten Smart Greenhouse project proposal (UniKL MIIT / IIB20804, MTSFB TC GXXX:2026) |
+| [docs/PROPOSAL_SMART_GREENHOUSE.md](docs/PROPOSAL_SMART_GREENHOUSE.md) | Submission-ready Smart Greenhouse project proposal (UniKL MIIT / IIB20804, MTSFB TC GXXX:2026) |
+| [docs/GREENHOUSE_DESIGN.md](docs/GREENHOUSE_DESIGN.md) | System architecture, IoT Design Methodology Steps 1–10, trust boundaries, schema, and STRIDE overview |
+| [docs/LAB1_BASELINE.md](docs/LAB1_BASELINE.md) | Lab 1 insecure baseline architecture, Findings `F1`–`F7`, credential assessment, and reflection Q1–Q4 |
+| [docs/LAB2_RTM.md](docs/LAB2_RTM.md) | Context classification, harmonized assets `A1`–`A12`, Table 14 controls `1–29`, and `SR-01`–`SR-13` RTM |
+| [docs/LAB3_ANSWERS.md](docs/LAB3_ANSWERS.md) | Lab 3 reflection Q1–Q4, X.509 vs TLS-PSK comparison, Secure Boot V2/Flash Encryption, and `F1`–`F6` update |
+| [docs/LAB4_5_ANSWERS.md](docs/LAB4_5_ANSWERS.md) | Lab 4 hardening/RBAC/zones & Q1–Q4; Lab 5 ACP bit matrix & Q1–Q4; Lab 5A `grpLatest`/`lbl` & Part G monitor-only |
+| [docs/LAB6_THREAT_MODEL.md](docs/LAB6_THREAT_MODEL.md) | Greenhouse DFD, 14 rated threats, `G01` attack tree, 6 measured comparisons, and Secure-by-Default review |
+| [docs/LAB7_REQUIREMENTS.md](docs/LAB7_REQUIREMENTS.md) | Lab 7 submission requirements and completed acceptance checklist |
+| [docs/LAB7_ANSWERS.md](docs/LAB7_ANSWERS.md) | Measured Wave 3 A1–A7 attack table (TTDs) and Lab 7 reflection answers |
+| [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | 6-phase NIST SP 800-61 / MTSFB Control 20 playbook & `sensor02` revocation timeline |
+| [docs/MINI_PROJECT_REPORT_APPENDICES.md](docs/MINI_PROJECT_REPORT_APPENDICES.md) | Report §7 Residual Risk / SSP Compliance Summary / Roadmap & Appendix E Contribution + AI-Use Declaration |
 | [docs/LAB_AUDIT_REPORT.md](docs/LAB_AUDIT_REPORT.md) | Full Labs 1–7, Lab 5A, `M1`–`M12`, `SR-01`–`SR-13` & Week 13 demo rubric audit |
 | [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) | Fresh Windows 11 + VirtualBox reproducible setup guide (`scripts/setup-all.ps1`) |
-| [docs/GREENHOUSE_DESIGN.md](docs/GREENHOUSE_DESIGN.md) | System architecture, trust boundaries, schema, and STRIDE register |
-| [docs/LAB2_RTM.md](docs/LAB2_RTM.md) | Requirements Traceability Matrix (`SR-01`–`SR-13`) with verified evidence |
-| [docs/LAB6_THREAT_MODEL.md](docs/LAB6_THREAT_MODEL.md) | Greenhouse DFD, 14 rated threats, attack tree, and 6 measured comparisons |
-| [docs/LAB7_REQUIREMENTS.md](docs/LAB7_REQUIREMENTS.md) | Lab 7 submission requirements and completed acceptance checklist |
-| [docs/LAB7_ANSWERS.md](docs/LAB7_ANSWERS.md) | Measured A1–A7 attack table (TTDs) and Lab 7 reflection answers |
-| [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | 1-page NIST SP 800-61 / MTSFB Control 20 playbook & `sensor02` revocation timeline |
 | [STATE.md](STATE.md) / [RESUME.md](RESUME.md) / [docs/TASKS.md](docs/TASKS.md) | Operational checkpoint, runbook, and mission task tracker |
 
 ## Quick Start (Control Panel & Reproducible Setup)
 
-- **Local Control Panel (`netbug` UI + 3D Greenhouse Twin):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (realistic twilight Three.js 3D greenhouse with `InstancedMesh` GPU optimization & off-tab pause, live clamped callouts for `sensor01`/`sensor02b`/`Gateway · Mosquitto 8883`, unobstructed `Zone A`/`Zone B`/`Inside` camera views, 4s idle slow-orbit, equal-weight Temp+Humidity hero readouts, 1s non-blocking VM/Host telemetry, 7 live log streams, Customize popover, Grafana `:3000` + Node-RED `:1880` quick-launch, and formatted Markdown doc viewer).
+- **Local Control Panel (`netbug` UI + 3D Greenhouse Twin):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (realistic twilight Three.js 3D greenhouse with `InstancedMesh` GPU optimization & off-tab pause, live clamped callouts for `sensor01`/`sensor02b`/`Gateway · Mosquitto 8883`, unobstructed `Zone A`/`Zone B`/`Inside` camera views, 4 s idle slow-orbit, equal-weight Temp+Humidity hero readouts, 1 s non-blocking VM/Host telemetry via verified SSH `known_hosts`, 7 live log streams, Customize popover, `ESP32 Hardware` swap mode, Grafana `:3000` + Node-RED `:1880` quick-launch, and formatted Markdown doc viewer).
 - **Reproduce on Fresh Windows 11 + VirtualBox:** `powershell -ExecutionPolicy Bypass -File scripts/setup-all.ps1 -Phase all -DryRun` (see [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) for phased execution).
 
 ## Repository Layout
 
-- `src/` — Sensor simulator (`simulator.py`), secure/baseline bridges (`bridge.py`, `baseline_bridge.py`), signed updater (`updater.py`), and log shipper (`logshipper.py`).
-- `deploy/` — Mosquitto configs/ACLs (`broker/`), Ubuntu/Mobius/nginx/systemd (`platform/`), and Docker Compose/Node-RED/Grafana (`monitoring/`).
-- `scripts/` — PKI & CRL tooling (`generate_pki.py`, `manage_crl.py`), broker setup, and live verification harnesses (`verify-mqtt.py`, `verify-platform.py`).
-- `tests/` — Offline unit tests (`10/10` Python + Node monitoring test passing).
+- `src/` — Sensor simulator (`simulator.py`), secure/baseline bridges (`bridge.py`, `baseline_bridge.py`), signed updater (`updater.py`), log shipper (`logshipper.py`), and `netbug` Control Panel (`control_panel/`).
+- `deploy/` — Mosquitto configs/ACLs (`broker/`), Ubuntu/Mobius/nginx/systemd (`platform/`), and Docker Compose/Node-RED/Grafana/backup (`monitoring/`).
+- `threatmodel/` — OWASP Threat Dragon v2 model JSON and rendered DFD PNG (`Lab 6`).
+- `scripts/` — PKI & 90-day CRL tooling (`generate_pki.py`, `manage_crl.py`), broker setup, phased reproducibility (`setup-all.ps1`), and live verification harnesses (`verify-mqtt.py`, `verify-platform.py`).
+- `tests/` — Offline unit tests (`unittest` Python suite + Node monitoring test).
 
 ## Security & Publication Scope
 
 Original course materials, private keys, `.env` secrets, credentials, and raw live evidence captures remain local under git-ignored directories (`.local/`, `mainfiles/`, `project_context/`) and are excluded from this public repository.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-22 19:20 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), and 22 Dec 2026 compliance remediation verified on live testbed. VM allocation remains 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred pending hardware.
+<!-- /live-checkpoint -->

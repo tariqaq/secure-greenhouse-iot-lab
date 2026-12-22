@@ -1,76 +1,43 @@
-# Rebuild state
+# Project Operational State
 
-## Active Phase 1 — Infrastructure & Baseline Bring-Up (Completed 16 Dec 2026)
-16 December 2026 (01:38 +08:00): Phase 1 + Lab 1 live baseline + Lab 4 pre-hardening baseline verified.
-- **Ubuntu VM (`iot_ubuntu_server`, 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** Guest reboot/SSH verified; corrupted `/var/lib/mysql` reinitialized; `dpkg --audit` clean. MySQL bound to `127.0.0.1:3306`; Mobius 3.0.1 (`cd6aa2a`) active on `*:7579` with UFW baseline allowing `22/tcp` & `7579/tcp` from `192.168.56.1` only.
-- **Lab 1 live baseline (verified):** End-to-end `sensor01`/`sensor02` -> Mosquitto `192.168.56.1:1883` -> `src/baseline_bridge.py` -> Mobius `192.168.56.10:7579` (`HTTP 200 / RSC 2000` on `/Mobius/sensor01/telemetry` & `/Mobius/sensor02/telemetry`). All 3 baseline attacks captured under ignored `.local/evidence/lab1-baseline/`: plaintext wildcard sniff (`greenhouse/#`), anonymous MQTT injection (`temperature: 99.9`), and cross-topic device/origin spoofing (`sensor01` -> `sensor02`, plus direct `X-M2M-Origin: Cattacker` `HTTP 201 / RSC 2001`).
-- **Lab 4 pre-hardening baseline (verified):** Captured `nmap -sV -Pn 192.168.56.10` (`22/tcp`, `80/tcp` open) and `lynis audit system --quick` (Hardening index: 59, Warnings: 1, Suggestions: 50) under ignored `.local/evidence/lab4-pre-hardening/`.
-- **Offline tests:** 10/10 Python unit tests pass (`.local\Scripts\python.exe`). `tests/monitoring.test.cjs` pending VM Node runtime.
-- **Mission Control:** Live at `http://127.0.0.1:8788`.
-- **Lab 3 live broker mTLS/ACL/PSK/updater (verified):** Windows Mosquitto switched to mTLS `8883` + per-device ACL + CRL (`1883` closed). `scripts/verify-mqtt.py` 7/7 PASS (`plaintext_1883_closed`, `tls_8883_reachable`, `no_certificate_rejected`, `wrong_ca_rejected`, `own_topic_delivered`, `cross_topic_absent`, `cross_topic_broker_denial_observed`). TLS-PSK 8884 comparison completed and 8884 closed. `src/updater.py` 5/5 live accept/tamper/replay/rollback checks PASS across restarts. Evidence under `.local/evidence/lab3-broker/`.
-- **Lab 4 VM hardening (verified):** Named RBAC accounts (`secadmin`, `operator`, `auditor`; `labadmin` key login preserved), SSH hardened (`PermitRootLogin no`, `PasswordAuthentication no`), `fail2ban` sshd jail active, UFW allowing `22/tcp` & `8443/tcp` from `192.168.56.1` only (`7579/tcp` denied externally, MySQL `3306` loopback-only). Lynis hardening index improved **59 -> 61** (`.local/evidence/lab4-post-hardening/`).
-- **Lab 5 nginx 8443 + Mobius ACPs (verified):** Re-signed `.local/pki/*.crt` with SKI/AKI (keys untouched); deployed `/etc/greenhouse/pki/` + `nginx.conf` (structured JSON `/var/log/nginx/onem2m.json`); provisioned per-device/app AEs & explicit ACPs (`provision_resources.py`); `scripts/verify-platform.py` **7/7 PASS** (dashboard retrieve 200/2000, bridge create 201/2001, dashboard create denied 403/4103, bridge delete denied 403/4103, origin spoof denied 403, no client cert 400, external 7579 timeout). Evidence under `.local/evidence/lab5-platform/`.
-- **Lab 7 monitoring & secure E2E (verified):** Secure E2E telemetry (`sensor01`/`sensor02` -> mTLS 8883 -> `src/bridge.py` -> HTTPS 8443 -> Mobius, `HTTP 200 / RSC 2000`) verified in `.local/evidence/lab5-platform/secure-e2e.json`. Mobius ACP-change subscriptions (`HTTP 201 / RSC 2001`) created in `.local/evidence/lab5-platform/acp-subscription.json`. Monitoring stack deployed on Ubuntu VM: `node tests/monitoring.test.cjs` **PASS**, InfluxDB 2.7 (`720h0m0s` 30-day retention) ingesting live events, Node-RED 4 (`127.0.0.1:1880`, `adminAuth`, mTLS 8883, `/onem2m/notify` 200/2000), Grafana 11.4.0 (`127.0.0.1:3000`, RBAC `secadmin`/`operator`/`auditor` verified), Windows `logshipper.py` daemon running.
-- **Lab 7 attacks A1–A7 & broker revocation (verified):** Ubuntu `greenhouse-logshipper.service` active (`deploy/platform/greenhouse-logshipper.service`). All 7 attacks A1–A7 executed (`attack-starts.json`), with A7 live-triggering `fail2ban` sshd 600s ban on `192.168.56.1` (~01:47 → ~01:57:30 +08:00). Broker-layer `sensor02` CRL revocation & `sensor02b` recovery **PASS** (`revocation-drill.json`, 6.35 s recovery, `sensor01` uninterrupted). Updated `docs/LAB2_RTM.md`, `docs/LAB6_THREAT_MODEL.md`, and `docs/INCIDENT_PLAYBOOK.md`.
-- **Lab 7 final verification (COMPLETE 16 Dec 2026, 01:53 +08:00):** `192.168.56.1` unbanned after saving `fail2ban-a7.txt` (`Total failed: 5`, `Currently banned: 1`). Platform revocation/recovery complete (`revoked.crl` reloaded on nginx, `/Mobius/sensor02b` & `/Mobius/sensor02b/telemetry` provisioned `201/2001`, `platform-revocation-recovery.json`). InfluxDB A1–A7 TTDs measured (`attacks-a1-a7.json`): live alert TTDs **A6 1.080 s**, **A2 2.279 s**, **A4 3.545 s** (all <60 s), A1 event `1.327 s`, A3 flood rate `50` recorded, A5 blocked `403/4103`, A7 live-banned by `fail2ban`. Grafana live on `http://127.0.0.1:3000` (SSH tunnel); Mission Control live on `http://127.0.0.1:8788`. All Lab 2/6/7 docs finalized (`docs/LAB2_RTM.md`, `docs/LAB6_THREAT_MODEL.md`, `docs/LAB7_REQUIREMENTS.md`, `docs/LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`). Only physical ESP32 hardware (`SR-13`) remains pending hardware availability.
+Updated: 22 December 2026 (Asia/Kuala_Lumpur).
 
-## Prior checkpoint (16 Dec 2026 01:01 — historical)
-16December2026: user instructed stop all work, update all Markdown, commit/push/sync immediately and stop. No further setup, installation, guest diagnostics or tests are authorized until the user resumes. Root is saving this checkpoint only; local SSH command sessions are being cancelled. VM is left in its current state rather than issuing another guest operation.
+## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
-Last operation before stop: clean ACPI shutdown did not stop the kernel-locked guest; VM was powered off, paravirtualization changed fromKVM toHyper-V withIOAPIC/x2APIC on, then started. **3072MB/4cores unchanged.** Installed Ubuntu boot/SSH had previously worked. The recovery reboot's success is unverified. Package setup was interrupted by the prior kernel lockup/restart; inspect and repair dpkg after explicit resume before rerunning bootstrap. No Mobius/monitoring deployment success is claimed.
+- **Repository & Live Host:** `D:\iot_secure_gh\iotproject` (`https://github.com/tariqaq/secure-greenhouse-iot-lab`, `main`), verified on the current Windows 11 host (`192.168.56.1`) after commit `941a43a` + 22 Dec 2026 rubric compliance fixes.
+- **Ubuntu Server VM (`iot_ubuntu_server`, fixed 3072 MB RAM / 4 cores, Hyper-V paravirtualization):** `192.168.56.10/24` host-only + NAT; `mysql` (`127.0.0.1:3306`), `mobius` (`127.0.0.1:7579`, Mobius 3.0.1 `cd6aa2a` with cold-boot `warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` mTLS + CRL + `/var/log/nginx/onem2m.json`, unused `:80` default removed), `fail2ban` (`30m` sshd ban), `ufw` (`22/tcp` & `8443/tcp` from `192.168.56.1` only), `greenhouse-logshipper.service`, and `docker` all `active`.
+- **Lab 1 Baseline (verified):** Plaintext `1883` -> `baseline_bridge.py` -> Mobius `7579` (`HTTP 200 / RSC 2000`) and baseline attacks (wildcard sniff, anonymous `99.9 °C` injection, cross-device/origin spoof) archived under `.local/evidence/lab1-baseline/`; Findings `F1`–`F7` & Q1–Q4 in `docs/LAB1_BASELINE.md`.
+- **Lab 2 Context & RTM (verified):** Context classification, harmonized `A1`–`A12` assets, Table 14 controls `1–29`, IoT Design Methodology Steps 1–10 (`docs/GREENHOUSE_DESIGN.md`), and `SR-01`–`SR-12` traced to live evidence in `docs/LAB2_RTM.md` (`SR-13` physical ESP32 honestly deferred).
+- **Lab 3 Broker mTLS / ACL / CRL / PSK / Updater (verified):** Windows Mosquitto `192.168.56.1:8883` (`1883` closed, `tls_version tlsv1.2`, `per_listener_settings true`) + per-device ACL + **90-day CRL** (`sensor02` revoked). `scripts/verify-mqtt.py` T1–T7 PASS (incl. throwaway-CA & SAN hostname mismatch); TLS-PSK `8884` valid+invalid compared with handshake bytes and closed; `nmap-gateway.txt` & `lab3_tls.pcapng` captured; `src/updater.py` **5/5 PASS** across restarts (verify-before-parse). Full write-up in `docs/LAB3_ANSWERS.md`.
+- **Lab 4 Gateway Hardening & RBAC (verified):** Named RBAC (`secadmin`, `operator`, `auditor` in `systemd-journal`), SSH key-only (`PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `AllowGroups sudo`), `fail2ban` (`30m` ban, live-verified on A7), UFW host-only `22`/`8443`, unused `:80` removed, packages upgraded, pre/post `nmap`, Lynis, and SBOMs under `.local/evidence/lab4-*-hardening/` (`docs/LAB4_5_ANSWERS.md`).
+- **Lab 5 & 5A oneM2M Platform (verified):** nginx `:8443` mTLS CN-to-`X-M2M-Origin` binding + CRL; Mobius per-device/app AEs (`/Mobius/sensor01`, `sensor02b`, `bridge`, `dashboard`), explicit `/admin-acp` & `/telemetry-acp`, orphan `/Mobius/greenhouse` removed, container `lbl`, `<group>` `grpLatest` (`/Mobius/grpLatest/fopt` `200/2000`), Part G monitor-only scope, `scripts/verify-platform.py` positive/negative PASS (`403/4103` default-deny, discovery `?fu=1&ty=4`), secure E2E telemetry (`secure-e2e.json`), and ACP-change subscriptions (`acp-subscription.json`).
+- **Lab 6 Threat Model (verified):** OWASP Threat Dragon v2 JSON + PNG DFD (`threatmodel/`), 14 STRIDE risks (`G01`–`G14`, harmonized `A1`–`A12`), Mermaid `G01` attack tree, 6 measured baseline-vs-current comparisons, Part F Secure-by-Default review, and Q1–Q4 (`docs/LAB6_THREAT_MODEL.md`).
+- **Lab 7 Monitoring, Wave 3 A1–A7 & Layered Revocation (verified):** Node-RED 4 (`127.0.0.1:1880`, `adminAuth`), InfluxDB 2.7 (`720h0m0s` 30d retention, `private` Docker net), Grafana 11.4.0 (`127.0.0.1:3000`, RBAC `secadmin`/`operator`/`auditor`), Windows & Ubuntu logshippers, and `deploy/monitoring/backup.sh`. **All 5 alert rules fired `<60 s`** in Wave 3 (`.local/evidence/lab7-monitoring/attacks-a1-a7.json`):
+  - **A5** `acp-changed`: **0.243 s**
+  - **A2** `brute-force` (`acl_denied`): **0.552 s**
+  - **A6** `implausible-value` (`99.9 °C`): **`<1 s`** (~0.75 s host-vs-VM clock offset noted)
+  - **A4** `brute-force` (`cse_origin_mismatch`): **2.035 s** (+ `cse_denied 4103` **0.999 s**)
+  - **A3** Welford `rate-anomaly`: **58.001 s** (`rate=309/min`, `mean=12.0`, `n=11`)
+  - Plus **A1** `tls_failure` **0.383 s** & **A7** `fail2ban_ban` **0.277 s**.
+  - **10 high-res screenshots** in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip` (0 leaks).
+  - Layered `sensor02` → `sensor02b` revocation & recovery verified across Mosquitto (`6.35 s`, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`), re-verified `2026-12-18T08:13:57Z`.
+- **Control Panel (`netbug` UI + 3D Twin):** `src/control_panel/server.py` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts`, with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`).
+- **Offline Tests:** Python `unittest` suite (`tests/`) and VM `node tests/monitoring.test.cjs` PASS.
+- **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
-## Current blocker — guest kernel soft lockups
-During platform prerequisite package setup, Ubuntu console showed watchdog soft lockups on CPUs0–3, including mysqld and swapper. SSH sessions23918 and61580 stopped responding. Last successful log showed apt unpacking hundreds of prerequisites; install completion is NOT established. Pause/resume did not restore sustained responsiveness. Keep3072MB/4cores. Next attempt: change only paravirtualization/clock provider toHyper-V and restart guest, then inspect/repair dpkg before resuming bootstrap. No host Hyper-V/VBS changes authorized by this step.
+## Remaining Deferred / Upcoming Items
+- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32 Hardware` swap mode ready).
+- **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 demo slides + backup screen video, and individual Week 14 peer evaluation forms.
 
-## Live milestone — installed Ubuntu verified
-16 December2026: Installed disk boot confirmed (hostname greenhouse), labadmin key-based SSH and passwordless sudo pass, static192.168.56.10 correct. VM remains3072MB/4cores. About2.5GB RAM available, existing2.9GB swap,17GB free disk. Installed SSH alias greenhouse-installed in.local/known_hosts; public fingerprint expected SHA256:bSUy0FGkosUakmzet+qwue9CUSZze1I8K84sMy8/KuM. Pause/resume was needed once for initial SSH responsiveness. Platform bootstrap installation now starting; completion not yet verified.
+## User Resource & Publication Constraints
+- Keep VM `iot_ubuntu_server` fixed at **3072 MB RAM and 4 CPU cores** (`paravirtprovider=hyperv`).
+- Publish only authored implementation, tests, and sanitized docs; keep `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, and raw captures local and git-ignored.
 
-**LATEST CHECKPOINT — 16 December 2026:** Read [RESUME.md](RESUME.md) first. User requires **3072 MB RAM / 4 cores**; restored and verified. Ubuntu24.04.5 installer over SSH last reported **`curtin: Installation finished.`** Installed reboot/login not yet verified; live installer still had `/target` mounted. All platform, monitoring and Lab7 live acceptance work remains pending. Older resource experiments below are history. GitHub checkpoint is being synced at the user's explicit request.
-
-Updated: 16 December 2026 (Asia/Kuala_Lumpur).
-
-## Objective
-Rebuild Labs 1–7 for a smart greenhouse monitor, with Lab 7 demonstration due in two days according to the user. Host: Windows Mosquitto. Guest: Ubuntu platform/monitoring. All measured results remain pending until executed.
-
-## User resource constraint (latest)
-The user explicitly requires 3072 MB RAM and 4 CPU cores. Restored this allocation and restarted the VM after the user's correction. Keep these values; earlier resource experiments below are history, not current configuration.
-
-## Observed
-- Existing VM iot_ubuntu_server (UUID 5354decb-1f5a-471f-beae-f0394e922bdd) is powered off and user reports no OS installed.
-- Attached Ubuntu server ISO: C:\Users\trq\Downloads\ubuntu-26.04.1-live-server-amd64.iso.
-- Disk: 25 GB. Current allocation 4 GB RAM, 2 vCPU; 3D disabled; DVD then disk boot. Initial 8 GB was reduced after observing only 5 GB host memory free.
-- Adapter 1 already NAT. Configured adapter 2 host-only on VirtualBox Host-Only Ethernet Adapter; Windows address 192.168.56.1.
-- Restricted VirtualBox remote-display bind address to 127.0.0.1.
-- GitHub CLI works as tariqaq outside the sandbox. Sandbox credential check gave a misleading authentication failure; use elevated execution for authenticated gh operations.
-- Source materials and previous context remain local and excluded from public git.
-
-## Next
-1. Verify install media and unattended install capability, install Ubuntu and establish SSH.
-2. Install Windows Mosquitto and create isolated baseline with real evidence.
-3. Deploy platform and security controls, execute positive/negative tests, monitoring and incident drill.
-4. Complete sanitized evidence, RTM, Lab 7 answers and repeatable startup documentation.
-
-## Completion gates
-No Lab 1–7 completion claimed. See docs/LAB7_REQUIREMENTS.md. Physical sensor availability/integration is unverified; two simulators alone do not satisfy the final project's physical-node requirement.
-
-## Session progress
-- Public repository created and initial commit pushed: https://github.com/tariqaq/secure-greenhouse-iot-lab (main).
-- User clarified: no hardware available; explicitly requests two random-data Python simulators for now, physical replacement later.
-- Simulator/bridge created; five offline validation tests pass, integration not run. Unix numeric timestamps, schema validation and oneM2M status checks implemented.
-- Monitoring Compose and Node-RED flows scaffolded, not deployed or acceptance-tested.
-- Ubuntu unattended install started with local SSH keys and static guest address 192.168.56.10. Boot hit a kernel soft lockup/stall before installation. Hard powered off blank installer, disabled large pages and paravirtualization, reduced to 2 CPUs and restarted. Installation completion and SSH remain unverified.
-- Initial VirtualBox unattended CLI unexpectedly echoed generated installer password to tool output. Logging now redacts password lines. Rotate guest password after first SSH access; current credentials/install media are ignored under .local. Do not print them.
-- Mosquitto 2.1.4 installed and service running; UAC helper applied host-only baseline configuration. Real anonymous hello publish/subscribe at192.168.56.1:1883 passed (ignored .local/baseline-probe.json).
-- SSH commands to guest require execution outside sandbox; sandbox gives permission denied. Known-host file must remain .local/known_hosts.
-- Downloaded Ubuntu24.04.5 LTS and verified SHA256 against Canonical SHA256SUMS. Retried unattended install; installer password rotated and output now redacted. Current VM: 1vCPU,3072MB,KVM paravirtualization,IOAPIC+x2APIC enabled,HPET on,largepages off. This configuration progressed past the previous essential-drivers stall as of last observation; installation not confirmed complete.
-- VBox log shows Windows Hyper-V/NEM fallback (AMD-V unavailable to VBox), a likely contributor to boot stalls. No host Hyper-V/security settings were disabled.
-- Fresh EC PKI generated under ignored .local/pki, with certificate inventory. .local directory Windows ACL inheritance removed and access granted only current user,SYSTEM,Administrators before key generation.
-- Six offline Python tests pass (validation and signed-update persistent version checks); Node monitoring tests also pass. All live platform/detection acceptance tests still pending.
-- Latest: eight offline Python tests pass and Node monitoring tests pass after provisioning test additions.
-- Actual two-node baseline probe passed: six random readings received at five-second intervals from sensor01 and sensor02. Raw local record .local/simulator-baseline.json. This does not yet establish forwarding to Mobius.
-- Four-core Ubuntu boot progressed after pause/resume (no allocation change). SSH to live installer ubuntu-server@192.168.56.10 established with .local/lab-admin key; cloud-init done; installer logs show successful partitioning and active image extraction to /target. Do not interrupt disk installation. Installed labadmin login remains pending.
-- Live installer host key is in .local/known_hosts; installed OS may generate a new host key. Verify its public key/fingerprint through console before updating the local known-host entry.
+## Archived Bring-Up History (16 Dec 2026 — Historical Reference Only)
+- Early Ubuntu 26.04.1 ISO boot stalled; switched to SHA256-verified Ubuntu 24.04.5 LTS under `.local/downloads/` with unattended cloud-init (`labadmin` SSH key).
+- Transient VirtualBox KVM paravirtualization watchdog soft lockups during initial MySQL bootstrap were resolved permanently by switching to `paravirtprovider=hyperv` with IOAPIC/x2APIC enabled (keeping `3072 MB RAM / 4 cores`), repairing `dpkg`, reinitializing MySQL, and completing Labs 1–7 live verification on 16 Dec 2026 and Wave 3 on 18 Dec 2026.
+- Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-18 16:33 +08:00): Wave 3 & 4 Lab 7 COMPLETE & VERIFIED (VM fixed 3072MB RAM/4cores). All 5 alert rules fired <60s (A5 `acp-changed` 0.243s, A2 `brute-force` 0.552s, A6 `implausible-value` <1s, A4 `brute-force` 2.035s + `cse_denied` 4103 0.999s, A3 Welford `rate-anomaly` 58.001s with n=11), plus A1 `tls_failure` 0.383s & A7 `fail2ban_ban` 0.277s. 10 high-res screenshots captured; sanitized `.local/Lab7_Complete_Evidence_Package.zip` built & secret-scanned (0 leaks).
+Current checkpoint (2026-12-22 19:20 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation COMPLETE & VERIFIED. VM fixed at 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred.
 <!-- /live-checkpoint -->
