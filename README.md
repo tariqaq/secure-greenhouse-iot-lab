@@ -28,7 +28,7 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 | MQTT | Mutual TLS on 8883 only, one ACL entry per device, plain 1883 closed |
 | Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs |
 | Server | UFW allows only 22 and 8443 from the laptop, SSH keys only, fail2ban |
-| Monitoring | Five alert rules in Node-RED, 30-day retention, Grafana roles |
+| Monitoring | Four alert rules in Node-RED, 30-day retention, Grafana roles |
 | Updates | Signed updates, verified before they are read |
 
 ### Measured results
