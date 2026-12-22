@@ -6,11 +6,17 @@ if (!$IsoPath) { $IsoPath = Join-Path $privateDir 'downloads\ubuntu-24.04.5-live
 New-Item -ItemType Directory -Path $privateDir -Force | Out-Null
 $passwordFile = Join-Path $privateDir 'ubuntu-password.txt'
 if (!(Test-Path -LiteralPath $passwordFile)) {
-    $password = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(36))
+    $bytes = New-Object byte[] 36
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $password = [Convert]::ToBase64String($bytes)
     [IO.File]::WriteAllText($passwordFile, $password)
 }
 $key = Join-Path $privateDir 'lab-admin'
-if (!(Test-Path -LiteralPath $key)) { & ssh-keygen -q -t ed25519 -N '' -C 'greenhouse-lab-admin' -f $key; if ($LASTEXITCODE) { throw 'SSH key generation failed' } }
+if (!(Test-Path -LiteralPath $key)) {
+    # One argument string: PowerShell 5.1 drops an empty '' argument
+    $keygen = Start-Process -FilePath 'ssh-keygen' -ArgumentList "-q -t ed25519 -N `"`" -C greenhouse-lab-admin -f `"$key`"" -NoNewWindow -Wait -PassThru
+    if ($keygen.ExitCode) { throw 'SSH key generation failed' }
+}
 $pub = (Get-Content -LiteralPath ($key + '.pub') -Raw).Trim()
 $template = @'
 #cloud-config
@@ -50,5 +56,6 @@ autoinstall:
 '@
 $templatePath = Join-Path $privateDir 'autoinstall-template.yaml'
 [IO.File]::WriteAllText($templatePath, $template.Replace('PUBLIC_KEY_PLACEHOLDER', $pub))
-& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install iot_ubuntu_server "--iso=$IsoPath" '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended24-" '--start-vm=headless' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
+$ErrorActionPreference = 'Continue'  # VBoxManage reports progress on stderr, which PowerShell 5.1 would treat as an error
+& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install iot_ubuntu_server "--iso=$IsoPath" '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended24-" '--start-vm=gui' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
 if ($LASTEXITCODE) { throw 'VirtualBox unattended install failed' }

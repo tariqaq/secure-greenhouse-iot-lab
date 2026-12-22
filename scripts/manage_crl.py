@@ -7,7 +7,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 
 parser=argparse.ArgumentParser()
-parser.add_argument('--revoke',choices=['sensor01','sensor02','bridge','dashboard','logshipper','admin'])
+parser.add_argument('--revoke',choices=['sensor01','sensor02','sensor02b','bridge','dashboard','logshipper','admin'])
 args=parser.parse_args()
 folder=Path('.local/pki')
 ca=x509.load_pem_x509_certificate((folder/'ca.crt').read_bytes())

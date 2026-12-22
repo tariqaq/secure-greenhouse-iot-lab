@@ -554,7 +554,7 @@ class GreenhouseScene {
     );
     for (let i = 0; i < farCount; i++) {
       const a = (i / farCount) * Math.PI * 2 + (i % 2) * 0.12;
-      const r = 10.5 + (i % 5) * 3.4;
+      const r = 14 + (i % 5) * 2.6; // outside the orbit of the overview camera
       const tx = Math.cos(a) * r;
       const tz = Math.sin(a) * r;
       const sc = 0.95 + (i % 4) * 0.35;
@@ -1524,7 +1524,7 @@ class GreenhouseScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.75;
+    this.controls.autoRotateSpeed = 1.5; // one turn in 40 s
     this.controls.minDistance = 1.4;
     this.controls.maxDistance = 16;
     this.controls.minPolarAngle = 0.35;
@@ -1548,7 +1548,7 @@ class GreenhouseScene {
     if (this._idleResumeTimer) clearTimeout(this._idleResumeTimer);
     this._idleResumeTimer = setTimeout(() => {
       if (!this.controls || this._camLerp) return;
-      this.controls.autoRotateSpeed = 0.75;
+      this.controls.autoRotateSpeed = 1.5; // one turn in 40 s
       this.controls.autoRotate = true;
     }, 4000);
   }
@@ -2613,7 +2613,7 @@ class GreenhouseScene {
       }
     }
 
-    if (this.controls) this.controls.update();
+    if (this.controls) this.controls.update(dt); // same speed at any refresh rate
     // Shadows only change with the slow sway, and the Minimal view has none
     this._shadowAge += dt;
     if (garden && this._shadowAge >= SHADOW_INTERVAL) {

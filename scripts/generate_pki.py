@@ -34,6 +34,7 @@ def main():
         'platform': 'Ubuntu VM nginx reverse proxy (/etc/greenhouse/pki/platform.crt)',
         'sensor01': 'Sensor node 1 (.local/pki/sensor01.crt; simulated)',
         'sensor02': 'Sensor node 2 (.local/pki/sensor02.crt; revoked)',
+        'sensor02b': 'Sensor node 2 replacement (.local/pki/sensor02b.crt; simulated)',
         'bridge': 'Bridge service (.local/pki/bridge.crt)',
         'dashboard': 'Dashboard/Node-RED client (.local/pki/dashboard.crt & VM monitoring)',
         'logshipper': 'Windows & Ubuntu logshipper services (.local/pki/logshipper.crt & /etc/greenhouse/pki/)',
@@ -47,7 +48,7 @@ def main():
         (dest / (label + '.crt')).write_bytes(cert.public_bytes(serialization.Encoding.PEM))
         inventory.append({'subject': cert.subject.rfc4514_string(), 'serial': str(cert.serial_number), 'expires': cert.not_valid_after_utc.isoformat(), 'location': locations.get(label, f'.local/pki/{label}.crt')})
     save_key('ca', ca_key); save_cert('ca', ca)
-    for label in ('broker','platform','sensor01','sensor02','bridge','dashboard','logshipper','admin'):
+    for label in ('broker','platform','sensor01','sensor02','sensor02b','bridge','dashboard','logshipper','admin'):
         key = ec.generate_private_key(ec.SECP256R1())
         subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, label)])
         builder = (

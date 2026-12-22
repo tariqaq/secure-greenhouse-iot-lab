@@ -1,4 +1,9 @@
 *.sh text eol=lf
+*.ps1 text eol=lf
+*.bat text eol=crlf
+*.svg text eol=lf
+*.jpg binary
+*.service text eol=lf
 *.py text eol=lf
 *.cjs text eol=lf
 *.js text eol=lf

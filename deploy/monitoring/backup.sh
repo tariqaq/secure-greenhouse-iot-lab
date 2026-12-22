@@ -17,10 +17,11 @@ if [ ! -f "${MONITORING_DIR}/.env" ]; then
   exit 1
 fi
 
-set -a
+# +u: an unquoted bcrypt hash in .env contains "$2b", which is not a variable
+set -a +u
 # shellcheck disable=SC1091
 . "${MONITORING_DIR}/.env"
-set +a
+set +a -u
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="${BACKUP_ROOT}/${STAMP}"

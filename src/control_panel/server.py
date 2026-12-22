@@ -669,7 +669,7 @@ class TelemetryCache:
         cmd = ["ssh", "-i", str(SSH_KEY), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
                "-o", "ServerAliveInterval=4", "-o", "ServerAliveCountMax=3"]
         if KNOWN_HOSTS.exists():
-            cmd += ["-o", "HostKeyAlias=greenhouse-installed", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}", "-o", "StrictHostKeyChecking=yes"]
+            cmd += ["-o", "HostKeyAlias=greenhouse-installed", "-o", "UserKnownHostsFile=.local/known_hosts", "-o", "StrictHostKeyChecking=yes"]
         else:
             cmd += ["-o", "StrictHostKeyChecking=accept-new"]
         return cmd + ["labadmin@192.168.56.10", f"python3 -c \"import base64;exec(base64.b64decode('{b64}'))\""]
@@ -694,7 +694,7 @@ class TelemetryCache:
             if SSH_KEY.exists():
                 try:
                     self._vm_proc = subprocess.Popen(
-                        self._vm_command(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        self._vm_command(), cwd=str(REPO_ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                     )
                     for line in self._vm_proc.stdout:

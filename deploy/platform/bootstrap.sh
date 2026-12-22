@@ -9,7 +9,9 @@ install)
   apt-get update
   apt-get install -y mysql-server nodejs npm nginx python3-venv python3-requests docker.io docker-compose-v2 git ufw build-essential tcpdump nmap lynis fail2ban
   id mobius >/dev/null 2>&1 || useradd --system --home /opt/greenhouse --shell /usr/sbin/nologin mobius
-  install -d -m 0750 -o mobius -g mobius /opt/greenhouse /etc/greenhouse
+  install -d -m 0750 -o mobius -g mobius /opt/greenhouse
+  # Other service accounts read their own files below; each secret has its own mode
+  install -d -m 0755 /etc/greenhouse
   test ! -e "$repo" || { echo 'Mobius checkout exists; inspect before retry' >&2; exit 1; }
   git clone https://github.com/IoTKETI/Mobius.git "$repo"
   git -C "$repo" checkout --detach cd6aa2ac8f4e1bea0b42e1251bc06285fa995d62
@@ -49,6 +51,28 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 UNIT
+  install -m 0755 /dev/stdin /usr/local/bin/warm-mysql-cache <<'WARM'
+#!/bin/sh
+# Wait for MySQL, then log in once so its caching_sha2_password cache is warm for Mobius.
+MYSQL_PWD=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mobius-secret.json"))["dbpass"])') || exit 1
+export MYSQL_PWD
+i=0
+while [ "$i" -lt 60 ]; do
+  mysql -h 127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1 && exit 0
+  i=$((i+1))
+  sleep 1
+done
+echo 'MySQL did not accept a login within 60 tries' >&2
+exit 1
+WARM
+  install -d -m 0755 /etc/systemd/system/mobius.service.d
+  install -m 0644 /dev/stdin /etc/systemd/system/mobius.service.d/warm-mysql-cache.conf <<'DROPIN'
+[Unit]
+PartOf=mysql.service
+[Service]
+ExecStartPre=/usr/local/bin/warm-mysql-cache
+TimeoutStartSec=120
+DROPIN
   systemctl daemon-reload
   systemctl enable --now mobius
   ;;
