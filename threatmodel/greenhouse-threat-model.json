@@ -1,0 +1,651 @@
+{
+  "version": "2.2.0",
+  "summary": {
+    "title": "grp-greenhouse",
+    "owner": "Abdul Guddus Tariq (Context & Risk Lead)",
+    "description": "OWASP Threat Dragon v2 STRIDE Threat Model for the Secure Smart Greenhouse Temperature & Humidity Monitoring System (IIB20804 Lab 6, MCMC MTSFB TC GXXX:2026).",
+    "id": 0
+  },
+  "detail": {
+    "contributors": [
+      { "name": "Abdul Guddus Tariq" },
+      { "name": "Ahmad Amjad Hakim Bin Roslan" },
+      { "name": "Fadhil 'Imran bin Abd. Ghani" },
+      { "name": "Dasuki Bin Luqman" }
+    ],
+    "diagrams": [
+      {
+        "id": 0,
+        "title": "Smart Greenhouse IoT Security DFD (STRIDE)",
+        "diagramType": "STRIDE",
+        "placeholder": "Smart Greenhouse Temperature & Humidity Monitoring System",
+        "thumbnail": "./public/content/images/thumbnail.stride.jpg",
+        "version": "2.2.0",
+        "cells": [
+          {
+            "position": { "x": 20, "y": 40 },
+            "size": { "width": 250, "height": 540 },
+            "shape": "trust-boundary-box",
+            "id": "tb1-field",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB1: Field / Sensor Nodes (Python Simulators; Planned ESP32)",
+              "description": "Sensor execution boundary (sensor01, sensor02b). Untrusted to publish for other identities.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 310, "y": 40 },
+            "size": { "width": 320, "height": 540 },
+            "shape": "trust-boundary-box",
+            "id": "tb2-host",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB2: Windows Host Gateway (192.168.56.1)",
+              "description": "Mosquitto mTLS broker (:8883), Python bridge (src/bridge.py), Windows logshipper, offline PKI CA.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 670, "y": 40 },
+            "size": { "width": 520, "height": 540 },
+            "shape": "trust-boundary-box",
+            "id": "tb3-vm",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB3: Ubuntu Server VM Platform & Monitoring (192.168.56.10)",
+              "description": "Nginx mTLS (:8443), Mobius 3.0.1 (:7579), MySQL (:3306), Ubuntu logshipper, Docker Node-RED/InfluxDB/Grafana.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 1230, "y": 40 },
+            "size": { "width": 220, "height": 540 },
+            "shape": "trust-boundary-box",
+            "id": "tb4-users",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB4: Operators & Admins",
+              "description": "Named human accounts accessing VM via key-only SSH and loopback tunnels.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 70, "y": 140 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "process",
+            "id": "p1-sensors",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "1.0 Sensor Nodes\n(sensor01, sensor02b)",
+              "description": "Two Python sensor simulators (physical ESP32 + dual-DHT22 planned under SR-13) publishing JSON temperature/humidity telemetry.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G04",
+                  "title": "Install malicious or older firmware/config",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 1x5=5 Low).",
+                  "mitigation": "ECDSA SHA-256 signature verification prior to parsing + persistent monotonic anti-rollback state in src/updater.py (SR-09, Lab 3)."
+                },
+                {
+                  "id": "G13",
+                  "title": "Physical sensor manipulation (Retained)",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Tampering",
+                  "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained Residual 2x4=8 Low; Risk Owner Sign-Off: Tariq).",
+                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and planned dual-DHT22 disagreement check (SR-13)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 70, "y": 360 },
+            "size": { "width": 150, "height": 80 },
+            "shape": "store",
+            "id": "d1-device-store",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D1 Device Certs &\nUpdater State",
+              "description": "Per-device EC P-256 leaf certs/keys and monotonic update version file.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G14",
+                  "title": "Physical extraction of device private key",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Information disclosure",
+                  "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 2x4=8 Low).",
+                  "mitigation": "Layered CRL revocation (Mosquitto 8883 + Nginx 8443), ACL/ACP removal, replacement cert sensor02b (6.35s recovery), and ESP32 Flash Encryption planned (SR-01, SR-12)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 385, "y": 110 },
+            "size": { "width": 170, "height": 90 },
+            "shape": "process",
+            "id": "p2-mosquitto",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "2.0 Mosquitto Broker\n(mTLS :8883, ACL, CRL)",
+              "description": "Windows Mosquitto broker on 192.168.56.1:8883 with plaintext :1883 closed, require_certificate true, per-device ACL, and active CRL.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G01",
+                  "title": "Impersonate sensor or cross-topic publish",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "Rogue client connects without cert or publishes to another sensor's topic (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
+                  "mitigation": "Unique EC P-256 mTLS certs, :1883 closed, use_identity_as_username + per-device ACL, and CRL revocation (SR-01, SR-02, SR-03, Lab 3)."
+                },
+                {
+                  "id": "G09",
+                  "title": "Broker telemetry flood / gateway DoS",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Denial of service",
+                  "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 2x4=8 Low).",
+                  "mitigation": "Host-only segmentation, fail2ban sshd jail, Node-RED Welford z-score rate-anomaly alert (58.001s), and layered CRL revocation (SR-08, SR-10, SR-12)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 385, "y": 265 },
+            "size": { "width": 170, "height": 85 },
+            "shape": "process",
+            "id": "p3-bridge",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "3.0 Python Bridge\n(src/bridge.py)",
+              "description": "Windows-host MQTT-to-oneM2M bridge validating telemetry schema and forwarding as Cbridge over HTTPS mTLS :8443.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G11",
+                  "title": "Compromised bridge gains admin authority",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Elevation of privilege",
+                  "description": "Compromised bridge attempts to delete resources or alter Mobius ACPs (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 1x5=5 Low).",
+                  "mitigation": "Least-privilege Cbridge ACP (create/retrieve telemetry only; DELETE and ACP PUT return 403/4103) and unprivileged execution (SR-04, SR-05, Lab 5)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 385, "y": 455 },
+            "size": { "width": 170, "height": 80 },
+            "shape": "process",
+            "id": "p4-win-logshipper",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "4.0 Windows Logshipper\n(src/logshipper.py)",
+              "description": "Tails C:/ProgramData/greenhouse-lab/mosquitto.log and ships classified JSON events to secmon/windows/events over mTLS :8883.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 385, "y": 365 },
+            "size": { "width": 170, "height": 70 },
+            "shape": "store",
+            "id": "d2-broker-log-pki",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D2 Mosquitto Log &\nOffline PKI / CRL",
+              "description": "Mosquitto audit log and offline EC P-256 CA key (.local/pki/, never copied to VM).",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 700, "y": 110 },
+            "size": { "width": 175, "height": 90 },
+            "shape": "process",
+            "id": "p5-nginx",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "5.0 Nginx Proxy\n(mTLS :8443, CN=Origin)",
+              "description": "TLS 1.2/1.3 reverse proxy binding client cert CN to X-M2M-Origin, enforcing CRL, and writing /var/log/nginx/onem2m.json.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G02",
+                  "title": "Spoof oneM2M X-M2M-Origin header",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "Attacker sends forged X-M2M-Origin to bypass AE isolation (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
+                  "mitigation": "Nginx :8443 mTLS maps client CN to X-M2M-Origin (403 on mismatch, 400 on missing cert) and UFW blocks :7579 externally (SR-02, SR-05, Lab 5)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 965, "y": 110 },
+            "size": { "width": 185, "height": 90 },
+            "shape": "process",
+            "id": "p6-mobius",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "6.0 Mobius 3.0.1 CSE\n(127.0.0.1:7579, ACPs)",
+              "description": "oneM2M IN-CSE enforcing explicit /admin-acp and /telemetry-acp default-deny (4103) and ACP-change subscriptions.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G06",
+                  "title": "Unattributed or unauthorized ACP change",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Repudiation",
+                  "description": "ACP modification occurs without audit trail or real-time alert (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low).",
+                  "mitigation": "Structured Nginx onem2m.json audit log + Mobius ACP subscription firing critical acp-changed alert in 0.243s (SR-05, SR-10, Labs 5 & 7)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 965, "y": 245 },
+            "size": { "width": 185, "height": 75 },
+            "shape": "store",
+            "id": "d3-mysql",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D3 MySQL DB\n(127.0.0.1:3306)",
+              "description": "Mobius backend database bound strictly to loopback with 0600 backups.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G08",
+                  "title": "Unauthorized access to DB dumps or logs",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 2x3=6 Low).",
+                  "mitigation": "MySQL loopback-only, InfluxDB private Docker network, 0600 .env and backup.sh snapshots, zero secrets in Git (SR-06, SR-07, SR-08)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 700, "y": 245 },
+            "size": { "width": 175, "height": 75 },
+            "shape": "store",
+            "id": "d4-nginx-log",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D4 Nginx JSON Log\n(onem2m.json)",
+              "description": "Structured JSON oneM2M request/denial log mounted read-only into Node-RED.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 700, "y": 385 },
+            "size": { "width": 205, "height": 115 },
+            "shape": "process",
+            "id": "p7-monitoring",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "7.0 Monitoring Stack\n(Node-RED :1880, Grafana :3000,\nUbuntu Logshipper)",
+              "description": "Multi-layer event processor (Node-RED 5.0.10 adminAuth), Grafana 11.4.0 RBAC dashboard, and greenhouse-logshipper.service (sshd/ufw/fail2ban).",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G12",
+                  "title": "Viewer escalates to edit dashboards/resources",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Elevation of privilege",
+                  "description": "Read-only operator/auditor modifies Grafana panels, Node-RED flows, or Mobius data (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low).",
+                  "mitigation": "Grafana Viewer RBAC (operator edit -> 403, anon -> 401), Node-RED adminAuth (401), and Mobius default-deny ACPs (4103) (SR-04, SR-05, Labs 5 & 7)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 965, "y": 400 },
+            "size": { "width": 185, "height": 85 },
+            "shape": "store",
+            "id": "d5-influxdb",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D5 InfluxDB 2.7\n(private :8086, 30d)",
+              "description": "Internal-only time-series database storing secevents, alerts, and rates with 720h0m0s retention.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G10",
+                  "title": "Unbounded log/metric growth exhausts VM disk",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Denial of service",
+                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 2x3=6 Low).",
+                  "mitigation": "InfluxDB 30-day retention (720h0m0s), logrotate, and 30-day backup pruning via backup.sh (SR-06, Lab 7)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 1265, "y": 150 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "actor",
+            "id": "e1-secadmin",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E1 Security Admin\n(secadmin)",
+              "description": "Named privileged administrator managing PKI/CRL, SSH hardening, Mobius ACPs, Node-RED, and Grafana Admin.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G05",
+                  "title": "Deny administrative or SSH change",
+                  "status": "Mitigated",
+                  "severity": "Low",
+                  "type": "Repudiation",
+                  "description": "Admin denies modifying configuration or executing commands (MTSFB T-Sec-3; Initial 3x3=9 Low -> Residual 1x3=3 Very Low).",
+                  "mitigation": "Named RBAC accounts, key-only SSH audit logging, greenhouse-logshipper.service -> InfluxDB 30-day retention (SR-04, SR-10, Labs 4 & 7)."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 1265, "y": 360 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "actor",
+            "id": "e2-operator-auditor",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E2 Operator / Auditor\n(operator, auditor)",
+              "description": "Read-only Grafana Viewer and scoped VM operator/auditor accounts.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f1-sensor-mqtt",
+            "zIndex": 3,
+            "source": { "cell": "p1-sensors" },
+            "target": { "cell": "p2-mosquitto" },
+            "labels": [
+              { "attrs": { "text": { "text": "F1: MQTT/TLS :8883 mTLS (EC P-256 + ACL)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F1: MQTT/TLS :8883 mTLS (EC P-256 + ACL)",
+              "protocol": "MQTT over TLS 1.2/1.3 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": [
+                {
+                  "id": "G03",
+                  "title": "Modify telemetry in transit",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "On-path attacker alters sensor readings between node and broker (MTSFB T-Sec-4; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
+                  "mitigation": "Enforced mTLS on :8883 and :8443, bridge schema validation, and Node-RED implausible-value alerting (SR-02, SR-03, SR-10)."
+                },
+                {
+                  "id": "G07",
+                  "title": "Sniff plaintext MQTT or HTTP traffic",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "Passive sniffing reads plaintext telemetry or headers (MTSFB T-Sec-4; Initial 4x3=12 Medium -> Residual 1x3=3 Very Low).",
+                  "mitigation": "Close :1883, UFW-block :7579, enforce TLS 1.2/1.3 mTLS on :8883 and :8443 (SR-02, Labs 3 & 5)."
+                }
+              ]
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f2-broker-bridge",
+            "zIndex": 3,
+            "source": { "cell": "p2-mosquitto" },
+            "target": { "cell": "p3-bridge" },
+            "labels": [
+              { "attrs": { "text": { "text": "F2: MQTT/TLS :8883 mTLS (bridge cert)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F2: MQTT/TLS :8883 mTLS (bridge cert)",
+              "protocol": "MQTT over TLS 1.2/1.3 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f3-logshipper-broker",
+            "zIndex": 3,
+            "source": { "cell": "p4-win-logshipper" },
+            "target": { "cell": "p2-mosquitto" },
+            "labels": [
+              { "attrs": { "text": { "text": "F3: MQTT/TLS :8883 mTLS (logshipper, secmon/windows/events)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F3: MQTT/TLS :8883 mTLS (logshipper, secmon/windows/events)",
+              "protocol": "MQTT over TLS 1.2/1.3 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f4-broker-monitoring",
+            "zIndex": 3,
+            "source": { "cell": "p2-mosquitto" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F4: MQTT/TLS :8883 mTLS (dashboard cert, secmon/# + telemetry)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F4: MQTT/TLS :8883 mTLS (dashboard cert, secmon/# + telemetry)",
+              "protocol": "MQTT over TLS 1.2/1.3 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f5-bridge-nginx",
+            "zIndex": 3,
+            "source": { "cell": "p3-bridge" },
+            "target": { "cell": "p5-nginx" },
+            "labels": [
+              { "attrs": { "text": { "text": "F5: HTTPS/TLS :8443 mTLS (Cbridge CN-bound)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F5: HTTPS/TLS :8443 mTLS (Cbridge CN-bound)",
+              "protocol": "HTTPS over TLS 1.2/1.3 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f6-nginx-mobius",
+            "zIndex": 3,
+            "source": { "cell": "p5-nginx" },
+            "target": { "cell": "p6-mobius" },
+            "labels": [
+              { "attrs": { "text": { "text": "F6: HTTP loopback 127.0.0.1:7579 (UFW blocked ext)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F6: HTTP loopback 127.0.0.1:7579 (UFW blocked ext)",
+              "protocol": "HTTP (loopback only)",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f7-mobius-mysql",
+            "zIndex": 3,
+            "source": { "cell": "p6-mobius" },
+            "target": { "cell": "d3-mysql" },
+            "labels": [
+              { "attrs": { "text": { "text": "F7: MySQL loopback 127.0.0.1:3306" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F7: MySQL loopback 127.0.0.1:3306",
+              "protocol": "MySQL TCP (loopback only)",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f8-mobius-notify",
+            "zIndex": 3,
+            "source": { "cell": "p6-mobius" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F8: HTTP POST loopback :1880/onem2m/notify (ACP subs)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F8: HTTP POST loopback :1880/onem2m/notify (ACP subs)",
+              "protocol": "HTTP POST (loopback only)",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f9-monitoring-influx",
+            "zIndex": 3,
+            "source": { "cell": "p7-monitoring" },
+            "target": { "cell": "d5-influxdb" },
+            "labels": [
+              { "attrs": { "text": { "text": "F9: InfluxDB HTTP API (Docker private net :8086, Token)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F9: InfluxDB HTTP API (Docker private net :8086, Token)",
+              "protocol": "HTTP API (internal Docker private network)",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f10-admin-ssh",
+            "zIndex": 3,
+            "source": { "cell": "e1-secadmin" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F10: SSH :22 (key-only) + SSH tunnel (:3000 Grafana, :1880 Node-RED)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F10: SSH :22 (key-only) + SSH tunnel (:3000 Grafana, :1880 Node-RED)",
+              "protocol": "SSH v2 key-only + loopback port forward",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f11-viewer-grafana",
+            "zIndex": 3,
+            "source": { "cell": "e2-operator-auditor" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F11: SSH tunnel -> Grafana :3000 (Viewer RBAC)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F11: SSH tunnel -> Grafana :3000 (Viewer RBAC)",
+              "protocol": "SSH tunnel + Grafana Viewer RBAC",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          }
+        ]
+      }
+    ],
+    "diagramTop": 1,
+    "reviewer": "Fadhil 'Imran bin Abd. Ghani",
+    "threatTop": 14
+  }
+}

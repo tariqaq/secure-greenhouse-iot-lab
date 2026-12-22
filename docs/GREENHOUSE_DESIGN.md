@@ -1,58 +1,90 @@
-# Smart greenhouse monitoring design
+# Smart Greenhouse Monitoring Design Specification
 
-Status: deployed and verified across Labs 1–7 on the local testbed (16 December 2026) using two Python random-data sensor simulators (`sensor01`, `sensor02`/`sensor02b`); physical ESP32 + dual-DHT22 hardware integration remains pending hardware availability. This is a greenhouse monitoring pivot from the historical classroom project. The system reports conditions and alerts; it does not operate irrigation, ventilation, heaters, or other actuators and must not be relied upon as a safety controller.
+**Status:** Deployed and verified across Labs 1–7 on the local testbed (Wave 3 verified 18 December 2026; VM fixed at `3072 MB RAM / 4 vCPU`) using two Python random-data sensor simulators (`sensor01`, `sensor02`/`sensor02b`). Physical **ESP32-2432S028R + dual-DHT22** hardware integration remains honestly marked **`DEFERRED-HW`** (`SR-13`) until hardware is connected. This is a Smart Greenhouse monitoring pivot from the historical classroom prototype. The system reports advisory conditions and security alerts; it does not operate irrigation, ventilation, heaters, or other actuators and must not be relied upon as a safety controller.
 
-## Context and architecture
+---
 
-A physical ESP32 with two DHT22 sensors and a simulated second device publish greenhouse temperature and relative humidity. The Windows host runs Mosquitto; an Ubuntu VM runs the bridge, Mobius/MySQL and monitoring services. Confirm VM networking, addresses, host firewall and actual board pinout during implementation. Use stable names and configuration rather than hard-coded addresses. Physical readings and simulated readings must be identifiable in dashboards and evidence.
+## 1. Context, Architecture & Deployment Topology
+
+Two sensor nodes (currently Python simulators `sensor01` and `sensor02b`, with `sensor01` planned for physical ESP32 + dual-DHT22 replacement) publish greenhouse temperature and relative humidity every 5 seconds.
+- **Windows 11 Host (`192.168.56.1`)** runs Mosquitto 2.1.4 (mTLS `:8883`, ACL + CRL), `src/bridge.py` (`Cbridge`, managed by the `netbug` Control Panel on `127.0.0.1:8788`; an optional Ubuntu VM systemd unit is also provided in `deploy/platform/install-bridge.sh`), and Windows `logshipper.py`.
+- **Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU`)** runs nginx HTTPS mTLS reverse proxy (`:8443`), Mobius 3.0.1 IN-CSE (`127.0.0.1:7579`), MySQL 8 (`127.0.0.1:3306`), `greenhouse-logshipper.service`, and Dockerized Node-RED 4 (`127.0.0.1:1880`), InfluxDB 2.7 (internal Docker network), and Grafana 11.4.0 (`127.0.0.1:3000`).
 
 ```text
-ESP32 / simulator -- MQTT --> Windows Mosquitto -- MQTT --> Ubuntu bridge
-                                                        --> Mobius --> MySQL
-Ubuntu monitoring: broker/bridge/platform events --> Node-RED/InfluxDB/Grafana
-Authorized users --> restricted dashboards and platform endpoints
+Sensors (sensor01, sensor02b / planned ESP32)
+   -- MQTT mTLS :8883 --> Windows Mosquitto (192.168.56.1:8883, ACL + CRL)
+   -- MQTT mTLS :8883 --> Windows Bridge (src/bridge.py, Cbridge; optional VM unit)
+   -- HTTPS mTLS :8443 --> Ubuntu nginx (192.168.56.10:8443, CN==X-M2M-Origin, CRL)
+   -- HTTP :7579 (loopback) --> Mobius 3.0.1 IN-CSE (explicit ACPs) --> MySQL (127.0.0.1:3306)
+
+Multi-layer Monitoring:
+   Windows Mosquitto log + Ubuntu sshd/fail2ban + nginx onem2m.json + Mobius ACP subs
+   --> Node-RED 4 (127.0.0.1:1880, adminAuth) --> InfluxDB 2.7 (30d retention) --> Grafana 11.4.0 (RBAC)
 ```
 
-Trust boundaries are device-to-host, host-to-VM, external client-to-VM, and service-to-database. Baseline captures may use MQTT 1883 and HTTP 7579 only in an isolated lab; the target uses MQTT mTLS on 8883, certificate-authenticated HTTPS through nginx on 8443, no exposed plaintext listener, private CSE backend and local-only database. Firewall rules must admit only required source/destination pairs. Service certificates are unique; broker ACLs limit each device to its own publish topic and the bridge to its subscription. Bind platform certificate identities to allowed oneM2M originators; explicitly attach least-privilege ACPs to every AE and container, with default deny. Verify Mobius behavior rather than assuming configuration support.
+Trust boundaries separate: (1) **Device ↔ Windows Host (`:8883`)**, (2) **Windows Host ↔ Ubuntu VM (`:8443`, `:22`)**, (3) **nginx ↔ Local Mobius/MySQL (`127.0.0.1:7579`/`:3306`)**, and (4) **Operator/Auditor ↔ Monitoring UIs (`127.0.0.1:3000`, `:1880`, `:8788`)**. Plaintext MQTT `:1883` and external HTTP `:7579` were used strictly in the isolated Lab 1 baseline and are closed in the hardened system.
 
-Use `greenhouse/<device>/telemetry` and bridge subscription `greenhouse/+/telemetry`; payload fields `device`, `temperature`, `hum`, `unit`, `ts`, with validated identity, type, range and timestamp. A five-second interval is planned. Flag paired sensor differences above 2 °C or 10 percentage points RH, and stale/missing readings; these are diagnostic thresholds, not horticultural advice. Store telemetry and security logs for 30 days, rotate daily backups, and measure the planned 10-minute recovery objective. Named user accounts and logs may contain personal data; minimize access and retention. Keep keys and credentials outside source and evidence. Signed firmware/config updates need verified signatures and persistent anti-rollback state.
+### Telemetry Schema & Retention
+- **Topics:** `greenhouse/<device>/telemetry` (publish) and `greenhouse/+/telemetry` (bridge subscription); `secmon/<host>/events` (security logs).
+- **Payload Fields:** `device`, `temperature`, `hum`, `unit`, `ts` — validated by `src/bridge.py` for JSON structure, topic-to-`device` match, finite numeric types, and humidity `0–100%` (extra fields stripped).
+- **Thresholds & Retention:** Planned dual-DHT22 hardware (`SR-13`) flags paired differences `> 2 °C` or `> 10 % RH` and stale readings (diagnostic thresholds, not horticultural advice). Telemetry `cin` expiry (`et`) and InfluxDB `security` bucket retention are set to **30 days (`720h0m0s`)**, paired with daily backup rotation and a 10-minute recovery objective.
 
-Assets include sensor accuracy and availability, device/service identities and private keys, MQTT messages, platform resources and ACPs, database and backups, dashboard accounts, logs, and the host/VM configuration. Actors include operators, maintainers, service identities, local network clients and a person with physical device access. Threats below are initial qualitative estimates (likelihood × impact, each 1–5); rescore with course scales and observed conditions.
+---
 
-## Initial STRIDE risk register
+## 2. IoT Design Methodology — Steps 1–10 (Design & Security Decisions)
 
-| ID | Category / element | Threat | L × I | Planned treatment and verification |
-|---|---|---|---|---|
-| G01 | Spoofing / device | Attacker impersonates a sensor | 4 × 4 | Unique mTLS identity and per-device ACL; reject unknown certificate. |
-| G02 | Spoofing / platform | Client claims another originator | 4 × 4 | Bind certificate to originator at proxy; test mismatched identity. |
-| G03 | Tampering / telemetry | Network client modifies readings | 4 × 4 | TLS and schema validation; test malformed and unauthorized messages. |
-| G04 | Tampering / firmware | Malicious firmware or rollback changes readings | 3 × 5 | Signed updates and persistent version counter; test altered and older images. |
-| G05 | Repudiation / account | Operator denies an administrative change | 3 × 3 | Named accounts and protected time-stamped audit logs; review change records. |
-| G06 | Repudiation / platform | ACP change cannot be attributed | 3 × 4 | Log authenticated identity and ACP changes; exercise notification and audit trail. |
-| G07 | Information disclosure / MQTT | Local observer reads telemetry or credentials | 4 × 3 | mTLS and close plaintext; verify listener and packet capture. |
-| G08 | Information disclosure / database | Unauthorized user reads logs or backups | 3 × 4 | Restrict database and backup access, encrypt backups where supported; test access. |
-| G09 | Denial of service / broker | Flooding prevents new readings | 4 × 4 | Limits, firewall and alerts; measure detection and recovery under controlled load. |
-| G10 | Denial of service / VM | Disk exhaustion stops ingestion | 3 × 4 | Retention, capacity alerts and backups; test recovery with a safe lab simulation. |
-| G11 | Elevation of privilege / bridge | Compromised bridge alters platform administration | 3 × 5 | Unprivileged service account and scoped ACPs; attempt forbidden operation. |
-| G12 | Elevation of privilege / dashboard | Viewer changes protected resources | 3 × 4 | Separate roles and default deny; verify unauthorized request returns 4103 where applicable. |
-| G13 | Tampering / physical sensor | Sensor is disconnected or manipulated | 3 × 4 | Protect enclosure, compare paired sensors and alert on stale data; exercise both cases. |
-| G14 | Information disclosure / device | Physical access exposes private key | 3 × 5 | Restrict physical access, use available hardware protection and rehearse revocation; residual extraction risk remains. |
+Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 IoT design methodology steps specifies both the **functional design decision** and the **corresponding security decision** mapped to MTSFB TC GXXX:2026 controls and `SR-01`–`SR-13`:
 
-Attack tree: **produce a false trusted reading** by (1) stealing a device key and publishing under its identity, (2) changing firmware or rolling it back, (3) modifying a reading in transit, or (4) physically manipulating a sensor. Identity revocation, signed updates, TLS and sensor disagreement detection address different branches; none alone proves reading integrity.
+| Step | Methodology Phase | Design Decision (Smart Greenhouse) | Security Decision & Mapped Control / SR |
+| --- | --- | --- | --- |
+| **1** | **Purpose & Requirements Specification** | Advisory monitoring of greenhouse temperature (`°C`) and relative humidity (`% RH`) every 5 s across two zones (`sensor01`, `sensor02b`) with operational & security dashboards; strictly no actuators. | Context-calibrated scope (MTSFB Cl. 6.2): exclude safety Controls `22–29`; select PDPA Control 7 for named admin/audit logs; codify 13 testable `SHALL` requirements (`SR-01`–`SR-13`, `M1`–`M12`). |
+| **2** | **Process Specification** | Linear telemetry flow: Sense (5 s) → MQTT publish → Bridge validate/transform → oneM2M `cin` store → Dashboard & alert evaluation (no closed-loop actuator command path). | Fail-closed validation at every hop: reject unauthenticated MQTT (`:8883`), drop malformed/cross-topic payloads in `src/bridge.py` (`SR-03`), enforce default-deny ACPs (`4103`, `SR-05`), and trigger `<60 s` alerts (`SR-10`). |
+| **3** | **Domain Model Specification** | Physical entities: Greenhouse Zones A & B; Virtual entities: `sensor01` & `sensor02b` (oneM2M AEs); Services: Broker, Bridge (`Cbridge`), IN-CSE (Mobius), Dashboard (`Cdashboard`), Monitoring; Users: `secadmin`, `operator`, `auditor`. | Assign every entity a distinct cryptographic or named RBAC identity (`A1`, `A9`); eliminate shared accounts and forbid cross-entity impersonation (`SR-01`, `SR-04`). |
+| **4** | **Information Model Specification** | Structured JSON reading `{device, temperature, hum, unit, ts}` mapped to oneM2M hierarchy `/Mobius/<device>/telemetry` (`ty=2` AE → `ty=3` CNT → `ty=4` CIN); security events mapped to InfluxDB `sec_events` & `alerts` measurements. | Data minimisation (zero PII in telemetry), strict schema/type/range checks (`0–100%` RH, unknown fields stripped), and 30-day expiry (`et` + InfluxDB `720h0m0s`) (`SR-03`, `SR-06`). |
+| **5** | **Service Specifications** | Publish/Subscribe telemetry service (Mosquitto), HTTP/oneM2M resource service (Mobius 3.0.1), Bridge ingestion service (`src/bridge.py`), Log-shipping services (Windows + Ubuntu systemd), Detection/Alerting service (Node-RED 4). | Enforce least-privilege service boundaries: per-device Mosquitto ACLs (`SR-03`), `Cbridge` create-only & `Cdashboard` retrieve-only Mobius ACPs (`SR-05`), Node-RED `adminAuth` (`401`), and signed update verification (`src/updater.py`, `SR-09`). |
+| **6** | **IoT Level Specification** | **IoT Level 4 / Multi-node Cloud-style Local Platform:** Multiple independent sensing nodes report via a local gateway broker and validating bridge to a centralized oneM2M IN-CSE + analytical monitoring stack. | Enforce four explicit trust boundaries with network segmentation: VirtualBox Host-Only `192.168.56.0/24`, UFW ingress restricted to `22`/`8443` from `192.168.56.1`, loopback-only `7579`/`3306`/`1880`/`3000`, and internal Docker network for InfluxDB (`SR-08`). |
+| **7** | **Functional View Specification** | Functional groups: Device (`simulator.py` / planned ESP32), Communication (MQTT + HTTPS), Services (Bridge, Mobius), Management (Control Panel `:8788`, systemd, Docker Compose), Security (PKI/CRL, ACL, nginx, ACP, `fail2ban`), Application (Grafana `:3000`, 3D Twin). | Embed security across all functional groups rather than bolting it on: EC P-256 mTLS at Communication (`SR-02`), ACL/ACP at Services (`SR-03`, `SR-05`), RBAC & Lynis hardening at Management (`SR-04`, `SR-08`), and 4-layer SIEM alerting at Application (`SR-10`). |
+| **8** | **Operational View Specification** | Host OS: Windows 11 (`192.168.56.1`, Mosquitto 2.1.4, `bridge.py`, `netbug` Control Panel); Guest OS: Ubuntu 24.04.5 VM (`192.168.56.10`, fixed `3072 MB RAM / 4 vCPU`, nginx, Mobius 3.0.1 `cd6aa2a`, MySQL 8, Docker monitoring stack). | Keep `ca.key` offline on ACL-restricted host `.local/pki/`; deploy only leaf certs/keys to VM `/etc/greenhouse/pki/` (`0640`); enforce SSH key-only + `fail2ban`; maintain a 1-page NIST SP 800-61 playbook & rehearsed CRL revocation (`SR-07`, `SR-08`, `SR-12`). |
+| **9** | **Device & Component Integration** | Current verified integration uses two Python simulators (`sensor01`, `sensor02b`) over mTLS `:8883` → Windows `bridge.py` → Ubuntu nginx `:8443` → Mobius/MySQL; physical ESP32-2432S028R + dual-DHT22 swaps into `sensor01` via Control Panel `ESP32 Hardware` mode (`SR-13`). | Validate end-to-end security with automated positive/negative harnesses (`verify-mqtt.py` `7/7`, `verify-platform.py` `7/7`, `updater.py` `5/5`, `monitoring.test.cjs`, and live A1–A7 attacks + `sensor02` revocation drill) before signing off each layer. |
+| **10** | **Application Development** | Operational 3D greenhouse twin & live probe console (`src/control_panel/`, `netbug` dark UI on `127.0.0.1:8788`) plus Grafana 11.4.0 security & telemetry dashboard (7 panels, `127.0.0.1:3000`) and Node-RED 4 alert flows (`127.0.0.1:1880`). | Bind all operator UIs to loopback (`127.0.0.1`), disable Grafana anonymous access (`401`), enforce Grafana RBAC (`secadmin` Admin, `operator`/`auditor` Viewer `403` on edit), enforce SSH host-key verification in Control Panel probes, and keep all secrets out of public Git (`SR-04`, `SR-07`, `SR-10`). |
 
-## Evidence and lab progression
+---
 
-1. Document an isolated insecure baseline and capture authorized attacks; label all baseline evidence clearly.
-2. Update context, assets, requirements and traceability for greenhouse use; preserve historical classroom material as historical.
-3. Build PKI, MQTT mTLS and ACLs; demonstrate positive, negative, revocation, signature and rollback cases.
-4. Record host/VM inventory, pre/post hardening measurements, segmentation and role tests.
-5. Configure platform identities, per-resource ACPs and HTTPS identity binding; demonstrate permitted, denied and spoofed requests. Teaching actuator examples do not extend project scope.
-6. Refine DFD, rated STRIDE register and attack tree; compare at least four baseline/current cases using actual evidence.
-7. Collect events from at least two layers, implement at least three alert rules including a statistical rule, measure at least five attack detections, and rehearse incident response, certificate revocation and recovery. Record timings and failures rather than asserting targets were met.
+## 3. Initial STRIDE Risk Register (`G01`–`G14`)
 
-For each result retain date, test conditions, commands/configuration with secrets redacted, expected and actual outcome, and evidence reference. Public repository material must exclude private keys, passwords, personal data and unsafe production credentials; scan history and generated artifacts before publication.
+*(Expanded with course MTSFB mappings, owners, target residuals, and 6 measured baseline-vs-current validations in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).)*
 
+| ID | Category / Element | Threat | L × I | Implemented Treatment & Verification |
+| --- | --- | --- | --- | --- |
+| G01 | Spoofing / device | Attacker impersonates a sensor | 4 × 4 | Unique mTLS identity & per-device ACL; reject unknown/revoked certs (`verify-mqtt.py` `7/7`). |
+| G02 | Spoofing / platform | Client claims another originator | 4 × 4 | Bind client-cert CN to `X-M2M-Origin` at nginx `:8443`; spoof rejected `403` (`verify-platform.py`). |
+| G03 | Tampering / telemetry | Network client modifies readings | 4 × 4 | mTLS `:8883`/`:8443` & `src/bridge.py` schema/range validation (`test_bridge.py` + live E2E). |
+| G04 | Tampering / firmware | Malicious firmware or rollback changes readings | 3 × 5 | ECDSA SHA-256 signed updates & persistent version counter (`src/updater.py` `5/5 PASS`). |
+| G05 | Repudiation / account | Operator denies an administrative change | 3 × 3 | Named accounts (`secadmin`/`operator`/`auditor`) & timestamped audit logs (`auth.log`, InfluxDB). |
+| G06 | Repudiation / platform | ACP change cannot be attributed | 3 × 4 | Structured `/var/log/nginx/onem2m.json` + Mobius ACP subscription alerting (`acp-changed` `0.243 s`). |
+| G07 | Information disclosure / MQTT | Local observer reads telemetry or credentials | 4 × 3 | MQTT mTLS `:8883` & plaintext `:1883` closed (`verify-mqtt.json`). |
+| G08 | Information disclosure / database | Unauthorized user reads logs or backups | 3 × 4 | Loopback MySQL `127.0.0.1:3306`, `0640` secrets, internal Docker InfluxDB, RBAC log restrictions. |
+| G09 | Denial of service / broker | Flooding prevents new readings | 4 × 4 | Host-only firewalling, `fail2ban`, and Welford `rate-anomaly` detection (`58.001 s` in A3). |
+| G10 | Denial of service / VM | Disk exhaustion stops ingestion | 3 × 4 | Verified 30-day (`720h0m0s`) InfluxDB retention, 30-day Mobius `et`, and backup rotation. |
+| G11 | Elevation of privilege / bridge | Compromised bridge alters platform administration | 3 × 5 | Least-privilege `Cbridge` identity & scoped `/telemetry-acp` (delete denied `403/4103`). |
+| G12 | Elevation of privilege / dashboard | Viewer changes protected resources | 3 × 4 | Separate roles & default deny: `Cdashboard` create denied `403/4103`; Grafana `operator` edit `403`. |
+| G13 | Tampering / physical sensor | Sensor is disconnected or manipulated | 3 × 4 | Planned supervised enclosure + dual-DHT22 disagreement/stale checks (`SR-13`, `DEFERRED-HW`). |
+| G14 | Information disclosure / device | Physical access exposes private key | 3 × 5 | Restrict physical access, keep `ca.key` offline, and rehearse layered CRL revocation (`6.35 s`); residual extraction risk documented. |
+
+**Attack Tree (`G01` — Produce a false trusted reading):** (1) steal a valid sensor private key and publish under its identity, (2) install tampered or rolled-back firmware/config, (3) intercept/modify a reading in transit, or (4) physically manipulate a sensor. CRL revocation (`SR-12`), signed updates (`SR-09`), mTLS (`SR-02`), and dual-sensor disagreement (`SR-13`) address distinct branches; no single control alone guarantees reading integrity.
+
+---
+
+## 4. Evidence & Lab Progression
+
+1. **Lab 1:** Isolated insecure baseline (`1883` → `7579`) and baseline attacks documented in [LAB1_BASELINE.md](LAB1_BASELINE.md) & `.local/evidence/lab1-baseline/`.
+2. **Lab 2:** Context classification, harmonized `A1–A12` assets, Table 14 controls `1–29`, and formal `SHALL` RTM (`SR-01`–`SR-13`) in [LAB2_RTM.md](LAB2_RTM.md) & [PROPOSAL_SMART_GREENHOUSE.md](PROPOSAL_SMART_GREENHOUSE.md).
+3. **Lab 3:** EC P-256 PKI, Mosquitto mTLS `:8883` + ACL + CRL (`verify-mqtt.py` `7/7`), PSK `:8884` comparison, and `updater.py` (`5/5`) in `.local/evidence/lab3-broker/`.
+4. **Lab 4:** Pre/post VM `nmap` & Lynis (`59 → 61`), SSH key-only, `fail2ban`, UFW segmentation, and named RBAC in `.local/evidence/lab4-pre-hardening/` & `lab4-post-hardening/`.
+5. **Lab 5 & 5A:** nginx `:8443` mTLS CN-to-origin binding, explicit Mobius ACPs (`verify-platform.py` `7/7`), structured `onem2m.json`, and secure E2E telemetry in `.local/evidence/lab5-platform/`.
+6. **Lab 6:** DFD, 14 rated STRIDE risks, `G01` attack tree, and 6 measured baseline-vs-current comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).
+7. **Lab 7:** 4-layer security monitoring, 5 alert rules all firing `< 60 s` in Wave 3 (`A5` `0.243 s`, `A2` `0.552 s`, `A6` `< 1 s`, `A4` `2.035 s` + `4103` `0.999 s`, `A3` Welford `58.001 s` `n=11`), 10 high-res screenshots, and layered `sensor02` → `sensor02b` revocation/recovery (`6.35 s` broker + nginx CRL + Mobius) in [LAB7_ANSWERS.md](LAB7_ANSWERS.md), [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md), & `.local/evidence/lab7-monitoring/`.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-16 01:53 +08:00): Labs 1–7 rebuild COMPLETE & VERIFIED on local testbed (VM fixed 3072MB RAM/4cores). See `docs/LAB2_RTM.md`, `docs/LAB6_THREAT_MODEL.md`, `docs/LAB7_ANSWERS.md`, and `docs/INCIDENT_PLAYBOOK.md` for measured evidence.
+Current checkpoint (2026-12-22): `docs/GREENHOUSE_DESIGN.md` aligned to Windows-host `bridge.py` deployment and upgraded with complete IoT Design Methodology Steps 1–10 (design + security decisions) per Mini Project Brief §5/§7; `SR-13` physical ESP32 remains honestly marked `DEFERRED-HW`.
 <!-- /live-checkpoint -->

@@ -1,0 +1,103 @@
+# Mini Project Report — Section 7 & Appendix E
+
+**Course:** IIB20804 IoT Application Security (UniKL MIIT, Semester October 2026)  
+**Project:** Secure Smart Greenhouse Temperature & Humidity Monitoring System  
+**Updated:** 22 December 2026  
+**Template Alignment:** `Mini_Project_Report_Template.docx` (§7 *Residual Risk and Recommendations* & *Appendix E: Individual Contribution Statement and AI-Use Declaration*) and *IoT Security Mini Project Brief and Rubrics* (§7, §10).
+
+---
+
+## Section 7: Residual Risk, SSP Compliance Summary & Prioritised Roadmap
+
+### 7.1 Post-Mitigation Residual Risk Summary
+
+Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores`), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed against observed positive and negative test evidence:
+
+| Threat ID | Summary | Initial (L×I) | Residual (L×I) | Status & Honest Remaining Exposure |
+|---|---|---:|---:|---|
+| **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 | **Mitigated / Accepted** — Unique EC P-256 mTLS (`:8883`), plaintext `:1883` closed, per-device ACLs, 90-day CRL active (`sensor02` revoked). Residual: host-side private keys lack a hardware secure element until ESP32/SE deployment. |
+| **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 | **Mitigated / Accepted** — External `:7579` blocked by UFW; nginx `:8443` binds client-cert CN to `X-M2M-Origin` (`403` mismatch, `400` no cert). |
+| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 | **Mitigated / Accepted** — End-to-end TLS (`:8883` + `:8443`) plus `src/bridge.py` JSON/type/range/origin validation and `implausible-value` alerting (`<1 s`). Residual: a compromised authorised sensor sending plausible values within `[-10, 60] °C` requires dual-sensor comparison (`SR-13`). |
+| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 | **Mitigated / Accepted** — `src/updater.py` verifies ECDSA SHA-256 before JSON parsing and enforces atomic monotonic version state across restarts (`5/5 PASS`). Residual: filesystem-backed version state (no hardware eFuse anti-rollback until ESP32 Secure Boot V2). |
+| **G05** | Repudiation of admin changes | 3×3 = 9 | 2×3 = 6 | **Mitigated / Accepted** — Named VM & Grafana accounts (`secadmin`, `operator`, `auditor`), SSH key-only, `auth.log` + `onem2m.json` shipped to InfluxDB. Residual: no off-host WORM syslog server in lab testbed. |
+| **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 | **Mitigated / Accepted** — Mobius ACP-change subscription triggers critical `acp-changed` alert in **0.243 s** (`A5`) and nginx logs authenticated CN in `/var/log/nginx/onem2m.json`. |
+| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 1×3 = 3 | **Mitigated / Accepted** — Plaintext `:1883`, temporary PSK `:8884`, external `:7579`, and unused nginx `:80` closed; encrypted `:8883` capture verifies TLS Application Data only. |
+| **G08** | Unauthorised log/backup read | 3×4 = 12 | 2×4 = 8 | **Mitigated / Accepted** — MySQL loopback-only (`127.0.0.1:3306`), InfluxDB internal Docker `private` network, `0600`/`0640` secret/key ACLs, Grafana RBAC (`operator` edit denied `403`), backup script (`deploy/monitoring/backup.sh`) tested. Residual: backups are not yet encrypted at rest off-host. |
+| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 3×4 = 12 | **Partially Mitigated / Retained (Lab)** — Host-only firewall scoping, `fail2ban` sshd `30m` ban, and Welford `rate-anomaly` alert (**58.001 s**, `n=11`). Residual: authenticated sensor flood still consumes broker CPU before 60 s Welford bucket completes; short-window Mosquitto rate caps recommended for production. |
+| **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 | **Mitigated / Accepted** — InfluxDB 30-day (`720h0m0s`) retention enforced, Mobius `cin` 30-day expiry set, backup script created, disk usage monitored in Control Panel. |
+| **G11** | Bridge privilege escalation | 3×5 = 15 | 2×5 = 10 | **Mitigated / Accepted** — `Cbridge` restricted by `/telemetry-acp` (delete denied `403/4103`), no admin ACP rights; optional Linux unit hardened with `ProtectSystem=strict` / `ProtectHome=true`. |
+| **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 | **Mitigated / Accepted** — `Cdashboard` create/ACP-update denied (`403/4103`), Grafana `operator`/`auditor` Viewer-only (`403` on dashboard edit), Node-RED `adminAuth` (`401` unauth). |
+| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 3×4 = 12 | **Deferred (Hardware — `SR-13`)** — Physical ESP32-2432S028R + dual-DHT22 disagreement logic (`>2 °C` or `>10% RH`) is deferred until physical hardware is connected; Control Panel `ESP32 Hardware` swap mode is ready. |
+| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 | **Deferred (Hardware) / Compensated** — Layered CRL revocation (`sensor02`→`sensor02b`, 6.35 s broker recovery + nginx CRL `400`) limits blast radius; physical enclosure, ESP32 Flash Encryption, and hardware secure element remain required prior to field deployment. |
+
+**Explicitly Retained Lab Architectural Limitations:**
+1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). Production deployments must use on-device key generation with CSR signing.
+2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
+3. **Host-vs-VM clock skew (~0.75 s):** Observed in `A6` (`implausible-value` `<1 s`). Production requires synchronized NTP/chrony across all hosts.
+
+---
+
+### 7.2 MCMC MTSFB TC GXXX:2026 SSP Compliance Summary
+
+| Baseline / MTSFB Control | Control Objective | Compliance Status | Verified Evidence Pointer |
+|---|---|---|---|
+| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Compliant** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md` |
+| **M2** (Controls 4, 6) | MQTT mTLS `:8883`; plaintext `:1883` closed | **Compliant** | `deploy/broker/secure.conf`, `.local/evidence/lab3-broker/verify-mqtt.json`, `lab3_tls.pcapng`, `nmap-gateway.txt` |
+| **M3** (Controls 1, 3) | Per-device least-privilege broker ACLs & validation | **Compliant** | `deploy/broker/acl`, `verify-mqtt.json`, `src/bridge.py`, `tests/test_bridge.py` |
+| **M4** (Control 9) | Signed updates & persistent anti-rollback | **Compliant** | `src/updater.py`, `.local/evidence/lab3-broker/updater-live.json`, `tests/test_updater.py` |
+| **M5** (Controls 8, 14, 16) | Gateway hardening (before/after) & firewall segmentation | **Compliant** | `.local/evidence/lab4-pre-hardening/` vs `lab4-post-hardening/`, `docs/LAB4_5_ANSWERS.md` |
+| **M6** (Control 3) | Named human/service RBAC; no shared accounts | **Compliant** | VM `secadmin`/`operator`/`auditor`, Grafana RBAC (`06_grafana_users_roles.png`), Node-RED `adminAuth` (`02a_nodered_auth_login.png`) |
+| **M7** (Controls 1, 3) | oneM2M ACPs on every AE/container; default deny `4103` | **Compliant** | `deploy/platform/provision_resources.py`, `.local/evidence/lab5-platform/verify-platform.json` |
+| **M8** (Controls 1, 4) | CSE TLS `:8443` + cert CN bound to `X-M2M-Origin` | **Compliant** | `deploy/platform/nginx.conf`, `.local/evidence/lab5-platform/verify-platform.json`, `onem2m-nginx.json` |
+| **M9** (Clause 8.1–8.3) | STRIDE DFD, ≥12 rated threats, attack tree, validation | **Compliant** | `threatmodel/greenhouse-threat-model.json`, `threatmodel/greenhouse-dfd.png`, `docs/LAB6_THREAT_MODEL.md` |
+| **M10** (Controls 15, 17) | Multi-layer monitoring (≥2 layers, ≥3 rules incl. statistical, TTD <60 s) | **Compliant** | `deploy/monitoring/`, `docs/LAB7_ANSWERS.md`, `.local/evidence/lab7-monitoring/attacks-a1-a7.json`, 10 screenshots |
+| **M11** (Controls 2, 20) | Incident playbook & rehearsed layered revocation | **Compliant** | `docs/INCIDENT_PLAYBOOK.md`, `revocation-drill.json`, `platform-revocation-recovery.json`, `08_revocation_and_recovery.png` |
+| **M12** (Control 7) | Privacy minimisation & retention policy | **Compliant** | `docs/PROPOSAL_SMART_GREENHOUSE.md` (§4), InfluxDB `720h0m0s` (30d), `docs/LAB2_RTM.md` |
+| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Deferred (HW)** | Physical ESP32-2432S028R + dual-DHT22 deferred pending hardware availability; `ESP32 Hardware` mode implemented in Control Panel |
+| **Controls 22–29** | Functional safety (actuators / control loops) | **N/A (Out of Scope)** | Advisory monitoring only; no irrigation, HVAC, or relay actuators controlled |
+
+---
+
+### 7.3 Prioritised Hardening & Delivery Roadmap
+
+| Priority | Horizon | Action Item | Threat / Control Addressed |
+|---|---|---|---|
+| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-2432S028R + dual-DHT22** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and switch Control Panel to `ESP32 Hardware` mode | `SR-13`, `G13`, Brief §3 minimum physical node |
+| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo + record Week 12 backup screen video and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
+| **P1** | Near-Term Hardening | Enable synchronized `chrony`/NTP across Windows host and Ubuntu VM to eliminate ~0.75 s cross-host timestamp skew observed in `A6` | `G05`, `M10` forensic accuracy |
+| **P1** | Near-Term Hardening | Add short-window Mosquitto/broker rate-limit (`max_inflight_messages` / connection rate controls) alongside Welford 60 s z-score detection | `G09` (flood mitigation) |
+| **P2** | Pre-Production | Provision devices via on-device keygen + CSR signing backed by hardware secure element (`ATECC608A` / ESP32 Secure Boot V2 + Flash Encryption) | `G01`, `G04`, `G14`, Controls 10–11 |
+| **P2** | Pre-Production | Segment sensors onto dedicated isolated VLAN with per-device IPs, ship encrypted immutable logs off-host, and automate periodic backup restore drills | `G05`, `G08`, `G10`, Controls 14, 15, 19 |
+
+---
+
+## Appendix E: Individual Contribution Statement & Generative AI-Use Declaration
+
+### E.1 Individual Contribution Statement
+
+> *Per Brief §10, each member submits an independent confidential peer evaluation form in Week 14. Group marks may be adjusted by ±20% based on peer evaluation, Git history, and individual Demo Q&A / Technical Report Assessment performance.*
+
+| Group Member | Primary Role | Key Contributions |
+|---|---|---|
+| **Abdul Guddus Tariq** | Group Leader — Governance, Threat Modelling & Audit | Context classification (MTSFB Clause 6.2), asset inventory (`A1`–`A12`), Lab 6 STRIDE threat model & attack tree, rubric/compliance auditing, repository hygiene, and report coordination. |
+| **Ahmad Amjad Hakim Bin Roslan** | Testbed & Integration Lead | Windows Mosquitto + Ubuntu 24.04.5 VirtualBox testbed (`3072 MB / 4 cores`), Python sensor simulators (`src/simulator.py`), `src/bridge.py`, Mobius 3.0.1 IN-CSE deployment, reproducible setup (`scripts/setup-all.ps1`), and operational Control Panel (`src/control_panel/`). |
+| **Fadhil 'Imran bin Abd. Ghani** | Security Testing & Evidence Lead | Lab 1 insecure baseline captures, Lab 3/5 negative verification harnesses, Lab 7 attacks `A1`–`A7` execution & TTD measurements, screenshot & sanitized evidence packaging, and incident response rehearsal timeline. |
+| **Dasuki Bin Luqman** | Security Controls & Traceability Lead | EC P-256 PKI & 90-day CRL lifecycle (`scripts/generate_pki.py`, `manage_crl.py`), MQTT mTLS & topic ACLs, VM hardening & RBAC (`Lab 4`), Mobius explicit ACPs & nginx CN-to-origin binding (`Lab 5`/`5A`), signed updater (`src/updater.py`), and RTM (`SR-01`–`SR-13`). |
+
+### E.2 Generative AI-Use Declaration (Mandatory — Brief §7 & §10)
+
+In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), the group declares all use of generative AI tools during learning, scripting, auditing, and drafting:
+
+| Tool / Assistant | Purpose & Scope of Use | Human Understanding & Verification Performed |
+|---|---|---|
+| **Agentic AI Coding Assistants** (e.g., Codex / Antigravity / LLM assistants) | Assisted with drafting and refactoring Python simulators/bridge/updater/logshipper scripts, PowerShell reproducible setup helpers (`scripts/setup-all.ps1`), nginx/Docker/Node-RED/Grafana configs, Control Panel frontend (`src/control_panel/`), and Markdown documentation structure/compliance cross-checks against course rubrics. | Every configuration, script, and security claim was inspected by team members, syntax- and unit-tested (`unittest`, `node tests/monitoring.test.cjs`), and **executed live on the group's dedicated local testbed** (`192.168.56.1` / `192.168.56.10`). All reported measurements (`nmap`, Lynis, `verify-mqtt.py`, `verify-platform.py`, `updater.py`, `A1`–`A7` InfluxDB TTDs, `fail2ban` ban, CRL revocation/recovery, and 10 screenshots) were produced by live testbed runs—not generated or estimated by AI. |
+
+**Academic Integrity & Secrets Confirmation:**
+- No test results, timestamps, packet captures, or screenshots were fabricated.
+- Deferred items (physical ESP32-2432S028R + dual-DHT22 hardware under `SR-13`) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
+- All testing was strictly confined to the group's isolated local VirtualBox host-only network (`192.168.56.0/24`).
+- No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-22 19:20 +08:00): Section 7 Residual Risk / MTSFB SSP Compliance Summary / Prioritised Roadmap and Appendix E Individual Contribution & AI-Use Declaration authored for Mini Project Report readiness. VM allocation remains 3072 MB RAM / 4 cores.
+<!-- /live-checkpoint -->

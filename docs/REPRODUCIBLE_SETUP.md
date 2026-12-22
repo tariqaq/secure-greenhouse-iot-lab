@@ -6,7 +6,7 @@ This guide explains how to reproduce the **Smart Greenhouse Temperature & Humidi
 
 ## 1. Prerequisites
 
-- **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for host broker/firewall steps.
+- **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for host broker/firewall/hosts steps.
 - **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=hyperv`).
 - **Software**:
   - [Oracle VirtualBox](https://www.virtualbox.org/) (`VBoxManage.exe` at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`) with a Host-Only Ethernet Adapter configured at `192.168.56.1/24`.
@@ -46,41 +46,59 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 
 ## 3. What Each Phase Provisions
 
-1. **`host` (Windows 11 Gateway)**:
+1. **`host` (Windows 11 Gateway & Bridge Host)**:
    - Creates `.local/` Python virtual environment and installs `requirements.txt`.
    - Installs Eclipse Mosquitto (`C:\Program Files\mosquitto\`) if missing.
    - Creates scoped Windows Firewall rule `GreenhouseLab-MQTT-HostOnly` allowing TCP `8883` strictly from `192.168.56.0/24` to `192.168.56.1` (and auto-creates/configures the VirtualBox Host-Only adapter at `192.168.56.1/24` if missing).
-   - Generates a fresh EC P-256 PKI (`scripts/generate_pki.py`, with `SubjectKeyIdentifier` + `AuthorityKeyIdentifier`) and empty CRL (`scripts/manage_crl.py`) in `.local/pki/` (refuses to overwrite if `.local/pki/ca.crt` already exists).
-   - Deploys `deploy/broker/secure.conf` and `deploy/broker/acl` via `scripts/configure-secure-broker.ps1` (mTLS 8883 only; port 1883 closed).
+   - Maps `192.168.56.1 gw.greenhouse.lab` in `C:\Windows\System32\drivers\etc\hosts` for DNS SAN verification.
+   - Generates a fresh EC P-256 PKI (`scripts/generate_pki.py`, with `SubjectKeyIdentifier`, `AuthorityKeyIdentifier`, `KeyUsage`, and certificate inventory locations) and 90-day CRL (`scripts/manage_crl.py`) in `.local/pki/` (refuses to overwrite if `.local/pki/ca.crt` already exists).
+   - Deploys `deploy/broker/secure.conf` (`tls_version tlsv1.2`, `per_listener_settings true`) and `deploy/broker/acl` via `scripts/configure-secure-broker.ps1` (mTLS `8883` only; port `1883` closed).
+   - `src/bridge.py` (`Cbridge`) runs on the **Windows Host** (`192.168.56.1`) under `src/control_panel/server.py`, bridging local Mosquitto `:8883` to VM nginx `https://192.168.56.10:8443/Mobius` (an optional hardened Linux systemd template `deploy/platform/install-bridge.sh` is also provided for headless Linux deployments).
+
 2. **`vm` (Ubuntu 24.04.5 LTS Server)**:
    - Downloads `ubuntu-24.04.5-live-server-amd64.iso` to `.local/downloads/` (with optional `-UbuntuIsoSha256` verification).
    - Creates `iot_ubuntu_server` with **3072 MB RAM**, **4 vCPUs**, `paravirtprovider=hyperv`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`), and VRDE bound to `127.0.0.1`.
-   - Runs `scripts/install-ubuntu.ps1` to generate a fresh Ed25519 SSH key (`.local/lab-admin`) and perform unattended cloud-init autoinstall.
+   - Runs `scripts/install-ubuntu.ps1` to generate a fresh Ed25519 SSH key (`.local/lab-admin`), perform unattended cloud-init autoinstall, and record the verified host key under `greenhouse-installed` in `.local/known_hosts`.
+
 3. **`platform` (oneM2M Platform & VM Hardening)**:
-   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper.crt`, `logshipper.key` — **never** `ca.key`) directly into `/etc/greenhouse/pki/` (`0640 root:www-data`).
-   - Runs `bootstrap.sh install` (Mobius 3.0.1 `cd6aa2a` + MySQL 8.0 bound to `127.0.0.1:3306`) and `bootstrap.sh secure` (nginx mTLS `8443` + CRL + `/var/log/nginx/onem2m.json`, UFW `22`/`8443` only, `fail2ban` sshd jail, SSH hardening, named RBAC accounts `secadmin`/`operator`/`auditor`).
-   - Provisions per-device/app AEs & ACPs (`deploy/platform/provision_resources.py --apply-to-baseline`), installs `/opt/greenhouse-logshipper/logshipper.py` + venv, and enables `greenhouse-logshipper.service`.
-4. **`monitoring` (Security Monitoring & Control Panel)**:
-   - Auto-generates fresh `~/monitoring/.env` (`0600`) if missing, deploys `deploy/monitoring/compose.yaml` (`influxdb:2.7` with 30-day retention, `nodered/node-red:latest` with mTLS & `adminAuth`, `grafana/grafana:11.4.0`), and provisions Grafana Viewer RBAC (`operator`/`auditor`).
-   - Starts the combined SSH port-forward (`127.0.0.1:3000` Grafana + `127.0.0.1:1880` Node-RED), starts Windows `src/logshipper.py`, and launches the local Material Design 3 Control Panel at `http://127.0.0.1:8788`.
+   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper.crt`, `logshipper.key` — **never** `ca.key`) into `/etc/greenhouse/pki/` (`0640 root:www-data` for `platform.key`, `0600 logshipper:logshipper` for `logshipper.key`).
+   - Runs `deploy/platform/bootstrap.sh install` (Mobius 3.0.1 `cd6aa2a` + MySQL 8.0 bound to `127.0.0.1:3306`) and `bootstrap.sh secure`:
+     - nginx HTTPS mTLS `:8443` + CN-to-`X-M2M-Origin` regex binding + CRL + `/var/log/nginx/onem2m.json`, and removes unused `/etc/nginx/sites-enabled/default` (`*:80`).
+     - SSH hardening drop-in (`/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf`: `PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`).
+     - `fail2ban` sshd jail (`/etc/fail2ban/jail.d/sshd.local`, `bantime = 30m`).
+     - UFW default-deny inbound with logging, allowing `22/tcp` & `8443/tcp` strictly from `192.168.56.1` (`7579/tcp` denied externally).
+     - Named RBAC accounts (`secadmin`, `operator`, `auditor` with `systemd-journal` read access).
+   - **Cold-boot Mobius / MySQL reliability (`warm-mysql-cache.conf`):** After a VM cold boot or laptop migration, MySQL 8's `caching_sha256_password` / socket readiness can race `mobius.service`. The systemd drop-in `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf` warms the MySQL auth cache / waits for local MySQL readiness before Mobius starts, ensuring clean `mobius` startup on every reboot.
+   - Provisions per-device/app AEs, explicit ACPs (`/admin-acp`, `/telemetry-acp`), container labels (`lbl`), and `<group>` `grpLatest` (`deploy/platform/provision_resources.py --apply-to-baseline`), installs `/opt/greenhouse-logshipper/logshipper.py` + venv, and enables `greenhouse-logshipper.service`.
+
+4. **`monitoring` (Security Monitoring & `netbug` Control Panel)**:
+   - Auto-generates fresh `~/monitoring/.env` (`0600`) if missing, matching `deploy/monitoring/compose.yaml` and `settings.js` (`INFLUX_USERNAME`, `INFLUX_PASSWORD`, `INFLUX_ORG`, `INFLUX_BUCKET`, `INFLUX_TOKEN`, `GRAFANA_USER`, `GRAFANA_PASSWORD`, `NODE_RED_ADMIN_USER`, `NODE_RED_ADMIN_HASH`, `NODE_RED_CREDENTIAL_SECRET`, `DASHBOARD_PKI_DIR`).
+   - Deploys `deploy/monitoring/compose.yaml` (`influxdb:2.7` with 30-day retention on internal `private` network, pinned Node-RED 4 with mTLS & `adminAuth`, `grafana/grafana:11.4.0`), provisions Grafana Viewer RBAC (`operator`/`auditor`), and installs `deploy/monitoring/backup.sh` for InfluxDB + MySQL backups.
+   - Starts the combined SSH port-forward (`127.0.0.1:3000` Grafana + `127.0.0.1:1880` Node-RED), starts Windows `src/logshipper.py`, and launches the **`netbug`-styled Control Panel + Three.js 3D Greenhouse Twin** at `http://127.0.0.1:8788` (which polls VM telemetry via verified `.local/known_hosts` SSH).
+
 5. **`verify` (Non-Destructive Checks)**:
    - Confirms `1883` closed, `8883` open, `8443` open, `7579` blocked externally, Grafana tunnel `3000`, Node-RED tunnel `1880`, and Control Panel `8788` reachable, and runs the offline Python unit test suite (`tests/`).
 
 ---
 
-## 4. VirtualBox MCP Agent Automation
+## 4. New-Laptop Migration & VirtualBox MCP Agent Automation
 
-If you are running an AI coding agent with a VirtualBox MCP server on a fresh Windows 11 host:
+When bringing up the testbed on a fresh Windows 11 host (or migrating an existing VM `.vdi`/OVA):
 
-1. Clone the repository and inspect `AGENTS.md`, `STATE.md`, and `scripts/setup-all.ps1`.
-2. Run `scripts/setup-all.ps1 -Phase all -DryRun` first to verify preflight checks.
-3. Execute `-Phase host`, then `-Phase vm` (or create `iot_ubuntu_server` via VirtualBox MCP with **3072 MB RAM, 4 vCPUs, `paravirtprovider=hyperv`, NAT + Host-Only `192.168.56.10`**).
-4. Execute `-Phase platform`, `-Phase monitoring`, and `-Phase verify`.
+1. Clone the repository and inspect `AGENTS.md`, `STATE.md`, `RESUME.md`, and `scripts/setup-all.ps1`.
+2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **3072 MB RAM, 4 vCPUs, `paravirtprovider=hyperv`, NAT + Host-Only `192.168.56.10`**.
+3. Run `scripts/setup-all.ps1 -Phase all -DryRun` first to verify preflight checks.
+4. Execute `-Phase host`, `-Phase vm`, `-Phase platform`, `-Phase monitoring`, and `-Phase verify` in order.
+5. Verify CRL freshness (`openssl crl -in .local/pki/revoked.crl -noout -nextupdate`) and confirm `mobius.service` + `warm-mysql-cache.conf` survive a clean VM reboot.
 
 ---
 
 ## 5. Security & Publication Guardrails
 
 - All generated secrets, keys, passwords, and `.env` files live exclusively under `.local/` (git-ignored) or on the VM with `0600`/`0640` permissions.
-- `ca.key` is **never** copied to the Ubuntu VM.
-- Never commit `.local/`, private keys, `.env`, or raw packet captures.
+- `ca.key` is **never** copied to the Ubuntu VM or Docker containers.
+- Never commit `.local/`, private keys, `.env*` (except `.env.example`), `*.p12`/`*.pfx`/`*.zip`, or raw packet captures.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-22 19:20 +08:00): Reproducible setup guide synced with Windows-host bridge, netbug Control Panel, bootstrap.sh secure hardening, Mobius warm-mysql-cache.conf cold-boot drop-in, and corrected monitoring .env variables. VM allocation remains 3072 MB RAM / 4 cores.
+<!-- /live-checkpoint -->

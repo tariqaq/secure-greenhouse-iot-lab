@@ -1,0 +1,155 @@
+# Lab 3: Device and Communication Security — Verification Report & Reflection Answers
+
+**Updated:** 22 December 2026  
+**Testbed:** Windows 11 Host Gateway (`gw.greenhouse.lab` / `192.168.56.1`, Mosquitto 2.1.4 mTLS `:8883`) + Ubuntu 24.04.5 LTS VM (`192.168.56.10`, Mobius 3.0.1 / nginx `:8443`).  
+**Scope Note:** Two Python sensor simulators (`sensor01`, `sensor02b`) currently implement the simulated track per project rules; physical ESP32 (`esp32_tls.ino` + `secrets.h`) hardware flashing is deferred (`DEFERRED-HW`) until hardware is connected (`secrets.h` is already excluded via `.gitignore`).
+
+---
+
+## 1. Part A: Group PKI Inventory & Centralized Key-Generation Risk
+
+A dedicated EC P-256 (`secp256r1`) Certificate Authority (`Greenhouse Lab CA`, valid 365 days, `basicConstraints=critical,CA:TRUE,pathlen:0`, `keyUsage=critical,digitalSignature,keyCertSign,cRLSign`, SKI) was created via `scripts/generate_pki.py`. All leaf certificates carry `basicConstraints=critical,CA:FALSE`, unique SKI/AKI, and scoped `extendedKeyUsage` (`serverAuth` for `broker`/`platform`, `clientAuth` for sensors and services); `scripts/generate_pki.py` also enforces `keyUsage=critical,digitalSignature` for newly issued leaf certificates. The CA private key (`ca.key`) remains strictly offline under git-ignored `.local/pki/` (Windows ACL-restricted to `Administrators`, `SYSTEM`, and the owner) and is never copied to `C:\ProgramData\greenhouse-lab\pki\`, the Ubuntu VM, Docker containers, or Git.
+
+### Certificate Inventory (`.local/pki/inventory.json`)
+
+| Identity (Subject CN) | Serial Number (Decimal) | Expiry (UTC) | Installed Location | Status |
+|---|---|---|---|---|
+| `CN=Greenhouse Lab CA` | `373167410511390694178503892553307457782705505123` | `2027-12-15T17:42:06+00:00` | Offline CA host (`.local/pki/ca.crt`; `ca.key` kept offline) | Active (Root CA) |
+| `CN=broker` | `459103911545606503827978569639610565647624581466` | `2027-06-13T17:42:06+00:00` | Windows host gateway (`C:/ProgramData/greenhouse-lab/pki/broker.crt`; SAN `IP:192.168.56.1, DNS:gw.greenhouse.lab`) | Active |
+| `CN=platform` | `703912563392912374816193776983618232781263159236` | `2027-06-13T17:42:06+00:00` | Ubuntu VM nginx reverse proxy (`/etc/greenhouse/pki/platform.crt`; SAN `IP:192.168.56.10, DNS:mobius.greenhouse.lab`) | Active |
+| `CN=sensor01` | `259031173351044445217356193462308870876020673226` | `2027-06-13T17:42:06+00:00` | Sensor node 1 (`.local/pki/sensor01.crt`; simulated) | Active |
+| `CN=sensor02` | `649618064467982915441243449848635375276220946793` | `2027-06-13T17:42:06+00:00` | Sensor node 2 (`.local/pki/sensor02.crt`; revoked in CRL) | **Revoked** (`2026-12-15T17:47:06Z`) |
+| `CN=sensor02b` | `155643412051803439930832001447538115406566038544` | `2027-06-13T17:47:14+00:00` | Replacement sensor node 2b (`.local/pki/sensor02b.crt`; simulated) | Active |
+| `CN=bridge` | `655363962820870325100421497367170623315743881608` | `2027-06-13T17:42:06+00:00` | Windows host bridge service (`.local/pki/bridge.crt`) | Active |
+| `CN=dashboard` | `185356522527234182714917171420396583690228015628` | `2027-06-13T17:42:06+00:00` | Dashboard & Node-RED monitoring client (`.local/pki/dashboard.crt` & VM monitoring) | Active |
+| `CN=logshipper` | `295148194927076575467064446802915281051734019743` | `2027-06-13T17:42:06+00:00` | Windows & Ubuntu logshipper services (`.local/pki/logshipper.crt` & `/etc/greenhouse/pki/`) | Active |
+| `CN=admin` | `145058148375964702094465840795477713219083554767` | `2027-06-13T17:42:06+00:00` | Admin verification client (`.local/pki/admin.crt`) | Active |
+
+**CRL Maintenance (`scripts/manage_crl.py`):** Signed CRL `.local/pki/revoked.crl` is generated with a 90-day validity window (`lastUpdate=2026-12-22T11:15:26Z`, `nextUpdate=2027-03-22T11:16:26Z`), preserves the revocation of `sensor02`, and is deployed to both Windows Mosquitto (`C:\ProgramData\greenhouse-lab\pki\revoked.crl`) and Ubuntu nginx (`/etc/greenhouse/pki/revoked.crl`).
+
+### Centralized Key-Generation Lab Shortcut & Production Risk
+
+In this lab, all device and service private keys were generated centrally on the security-officer workstation (`scripts/generate_pki.py`) and then copied to their respective hosts/services. **This is an intentional lab shortcut.** In production, each IoT device should generate its own ECDSA key pair inside a hardware secure element (e.g., ATECC608B, TPM 2.0, or MCU TrustZone/HSM) so the private key never leaves the silicon, and only the Certificate Signing Request (CSR) is transmitted to the CA for signing. Generating keys centrally introduces three risks: (1) **single-point key escrow**—compromise of the provisioning workstation or its backups exposes every device's private key simultaneously; (2) **in-transit exposure** while distributing `.key` files to endpoints; and (3) **loss of non-repudiation**, since the provisioning operator possesses a copy of each device's private key and could forge messages indistinguishable from the device.
+
+---
+
+## 2. Part B: Broker mTLS, ACLs & Positive/Negative Test Results (T1–T7)
+
+- **Broker configuration:** `deploy/broker/secure.conf` (deployed to `C:\Program Files\mosquitto\mosquitto.conf`) enforces `per_listener_settings true`, `listener 8883 192.168.56.1`, `tls_version tlsv1.2`, `allow_anonymous false`, `require_certificate true`, `use_identity_as_username true`, `crlfile`, and `acl_file`.
+- **Hostname mapping:** `192.168.56.1 gw.greenhouse.lab` configured in `C:\Windows\System32\drivers\etc\hosts`, matching `broker.crt` SAN (`IP:192.168.56.1`, `DNS:gw.greenhouse.lab`).
+- **ACL (`deploy/broker/acl` -> `C:\ProgramData\greenhouse-lab\acl`):** Per-device write-only telemetry (`sensor01` -> `greenhouse/sensor01/telemetry`, `sensor02b` -> `greenhouse/sensor02b/telemetry`; revoked `sensor02` removed), `bridge` read `greenhouse/+/telemetry`, `dashboard` read `greenhouse/+/telemetry` & `secmon/#`, `logshipper` write `secmon/+/events`. No `/cmd` topic is granted because the greenhouse monitor is strictly advisory (no actuators).
+
+### Live Verification Table (`scripts/verify-mqtt.py` -> `.local/evidence/lab3-broker/verify-mqtt.json`)
+
+| # | Test | Method / Client | Expected | Actual Observed Result (22 Dec 2026) | Status |
+|---|---|---|---|---|---|
+| **T1** | Device publishes its own topic | `sensor01.crt` publishes to `greenhouse/sensor01/telemetry` on `gw.greenhouse.lab:8883` | Delivered | `own_topic_delivered: true`; `mosquitto_pub` returned exit code `0` (`x509_publish_exit_code: 0`) | **PASS** |
+| **T2** | Dashboard reads all telemetry | `dashboard.crt` subscribes to `greenhouse/+/telemetry` on `gw.greenhouse.lab:8883` | Receives T1 payload | Subscription confirmed (`QoS 1`) and exact T1 UUID token received (`T2_dashboard_reads_telemetry: true`) | **PASS** |
+| **T3** | No client certificate | Connect to `gw.greenhouse.lab:8883` with `ca.crt` only (no client cert/key) | TLS handshake fails | `no_certificate_rejected: true`; broker log: `OpenSSL Error ... error:0A0000C7:SSL routines::peer did not return a certificate` -> `disconnected: protocol error.` | **PASS** |
+| **T4** | Device spoofs another device's topic | `sensor01.crt` publishes to `greenhouse/sensor02/telemetry` | Not delivered; `Denied PUBLISH` in broker log | `cross_topic_absent: true`, `cross_topic_broker_denial_observed: true`; broker log: `Denied PUBLISH from verify-sensor01 (d0, q1, r0, m2, 'greenhouse/sensor02/telemetry', ... (45 bytes))` | **PASS** |
+| **T5** | Plaintext port 1883 | TCP connect to `gw.greenhouse.lab:1883` | Connection refused | `plaintext_1883_closed: true`; `nmap` confirms `1883/tcp closed mqtt` | **PASS** |
+| **T6** | Wrong CA (throwaway CA + client cert) | Ephemeral rogue CA signs `CN=sensor01` client cert; connects to `gw.greenhouse.lab:8883` trusting real `ca.crt` | Rejected by broker | `wrong_ca_rejected: true`; broker log: `OpenSSL Error ... error:0A000086:SSL routines::certificate verify failed` -> `disconnected: protocol error.` (Additional client-side check `wrong_server_ca_rejected: true`) | **PASS** |
+| **T7** | Hostname mismatch (not in SAN) | Connect to `192.168.56.1:8883` verifying against `server_hostname="wrong-host.invalid"` | Certificate verify failed | `hostname_mismatch_rejected: true`; `[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'wrong-host.invalid'.` | **PASS** |
+
+---
+
+## 3. Part C: TLS Clients Summary
+
+- **Simulated Track (`src/simulator.py`, `src/bridge.py`):** Both clients use `paho.mqtt.client` (`CallbackAPIVersion.VERSION2`) with `tls_set()` on port `8883` loading certificate/key paths exclusively from environment variables (zero secrets in source code). Unit tests (`tests/test_bridge.py`, 5/5 PASS) and live E2E evidence (`.local/evidence/lab5-platform/secure-e2e.json`) confirm telemetry flows over mTLS `8883` -> bridge -> HTTPS mTLS `8443` -> Mobius (`HTTP 200 / RSC 2000`, `cr: Cbridge`). `git ls-files` confirms zero private keys, certificates, or `secrets.h` files are tracked.
+- **Physical Track (ESP32 `esp32_tls.ino` + `secrets.h`):** **DEFERRED-HW** until physical ESP32-2432S028R + dual-DHT22 hardware is connected. `.gitignore` already excludes `secrets.h`, `*.key`, and `*.pem`.
+
+---
+
+## 4. Part D: X.509 Mutual TLS vs TLS-PSK Comparison (CLO2)
+
+A temporary TLS-PSK listener was enabled on `192.168.56.1:8884` (`psk_hint greenhouse-iot`, 256-bit random hex PSK for `sensor03`, `use_identity_as_username true`, temporary ACL `topic write greenhouse/sensor03/telemetry`). Live tests verified valid PSK publish succeeded (`psk_valid_exit_code: 0`) and wrong PSK failed (`psk_invalid_exit_code: 14`, `Error: protocol error`), after which port `8884` and the temporary PSK/ACL entry were immediately removed (`port_8884_closed_after: true`, `port_8883_active_after: true`). Both handshakes were captured on `\Device\NPF_Loopback` with `tshark` (`.local/evidence/lab3-broker/lab3_tls.pcapng`, `lab3_psk_handshake.pcapng`, and `psk-comparison.json`).
+
+| Criterion | X.509 Mutual TLS (`:8883`) | TLS-PSK (`:8884`) |
+|---|---|---|
+| **Handshake bytes (measured)** | **3,959 B TCP payload (4,047 B on wire)** across 2 visible TLS 1.3 handshake frames (`ClientHello` 1,548 B + `ServerHello`/encrypted server flight 2,411 B; client cert/verify follow inside encrypted TLS records; 9 TLS App Data frames, 0 plaintext MQTT) | **1,846 B TCP payload (2,022 B on wire)** across 4 TLS 1.2 PSK handshake frames (`ClientHello` 261 B, `ServerHello/SKE/SHD` 871 B, `ClientKeyExchange` 456 B, `NewSessionTicket` 258 B; ~53% smaller handshake payload; 4 TLS App Data frames, 0 plaintext MQTT) |
+| **Unique identity per device?** | **Yes** — cryptographically bound to the CA-signed certificate `CN` (`sensor01`, `sensor02b`, `bridge`, etc.) and mapped via `use_identity_as_username true`. | **Yes (with manual management)** — each device receives a distinct `--psk-identity` (`sensor03`) mapped to a separate 256-bit key in the broker's `psk_file`. |
+| **How to revoke one device** | Add the device's certificate serial number to the CA-signed CRL (`scripts/manage_crl.py --revoke <id>`), deploy `revoked.crl` to Mosquitto and nginx, reload services, and remove its ACL/ACP. Revocation propagates uniformly across all services trusting the CA without touching other devices. | Remove the device's identity line from `psk_file` on **every** broker/service that holds a copy, reload each service, and remove its ACL entry. No standard CA-signed CRL/OCSP propagation mechanism exists. |
+| **Impact if one key leaks** | **Device key leak:** Attacker can impersonate only that single device on its ACL-scoped topic until revoked via CRL; other devices remain unaffected. **Broker compromise:** Exposes only `broker.key` (not device keys, since broker only verifies public certs). | **Device PSK leak:** Attacker can impersonate that single device until its entry is deleted from `psk_file`. **Broker `psk_file` compromise:** **Catastrophic** — because PSK is symmetric, stealing the broker's `psk_file` exposes the secret keys of **every** device in the fleet simultaneously. |
+| **Recommendation for Smart Greenhouse use case** | **Selected for production (`:8883`).** Both our Python simulators and target ESP32 MCUs (240 MHz dual-core, 520 KB SRAM, hardware AES/SHA/ECC acceleration) easily absorb the ~4 KB EC P-256 handshake. X.509 mTLS eliminates fleet-wide symmetric key storage on the broker, enables unified CRL revocation across Mosquitto and nginx (`:8443`), and scales cleanly as greenhouse zones grow. | **Not recommended for our main greenhouse fleet.** Reserve TLS-PSK only for ultra-constrained 8/16-bit MCUs (<32 KB RAM, no ECC support) or short-lived local links where X.509 parsing is infeasible, and pair it with strict physical/host protection of `psk_file`. |
+
+---
+
+## 5. Part E: Signed Updates & ESP-IDF Hardware Security Discussion
+
+### E1–E3. Live Signed Update & Anti-Rollback Verification (`src/updater.py`)
+
+`src/updater.py` verifies the ECDSA P-256 SHA-256 signature **before** parsing untrusted JSON (`public_key.verify()` first, catching `InvalidSignature` explicitly as `"invalid signature"`), then enforces strict monotonic version progression (`version > current_version`) persisted atomically to disk via `tempfile.mkstemp` + `fsync` + `os.replace`.
+
+- **Offline unit test (`tests/test_updater.py`):** `1/1 PASS` across subprocess restarts.
+- **Live verification (`.local/evidence/lab3-broker/updater-live.json`, `all_passed: true`):**
+
+| Step / Lab 3 Case | Input | Exit Code | Observed Output | State Version After |
+|---|---|---|---|---|
+| Baseline install (`v2`) | Valid signed `v2` (`temp_alarm: 35`) | `0` | `{"status": "applied", "version": 2}` | `2` |
+| **Test (b) — Tampered** | `v3` modified (`temp_alarm: 35 -> 95`) without re-signing | `1` | `{"status": "rejected", "error": "invalid signature"}` | `2` (unchanged) |
+| Replay (`v2`) | Valid signed `v2` replayed against `state=2` | `1` | `{"status": "rejected", "error": "rollback or replay"}` | `2` (unchanged) |
+| **Test (c) — Rollback** | Valid signed `v1` applied against `state=2` | `1` | `{"status": "rejected", "error": "rollback or replay"}` | `2` (unchanged) |
+| **Test (a) — Valid upgrade** | Valid signed `v3` (`temp_alarm: 35`) | `0` | `{"status": "applied", "version": 3}` | `3` |
+
+### E4. Physical Track Discussion: ESP-IDF Secure Boot V2 & Flash Encryption
+
+- **Secure Boot V2** burns the SHA-256 digest of the vendor's RSA-PSS (3072-bit) or ECDSA signing public key into hardware **eFuses** on the ESP32. On every power-on reset, the immutable ROM bootloader verifies the digital signature of the second-stage bootloader, which in turn verifies the application firmware image before execution. **What it protects against:** physical or remote flashing of unauthorized/trojanized firmware, persistent bootkits, and tampering with code stored in external SPI flash (which an attacker with physical access can otherwise rewrite with a cheap programmer).
+- **Flash Encryption** generates or provisions a per-device 256-bit AES-XTS key inside hardware eFuses and transparently encrypts the contents of external SPI flash (application partitions, NVS/credentials, certificates, and configuration data) via the ESP32's hardware memory-mapping encryption engine. **What it protects against:** offline physical readout/dumping of external SPI flash chips to extract Wi-Fi passwords, TLS client private keys (`sensor01.key`), firmware IP, or hardcoded secrets, as well as casual byte-patching of flash partitions.
+- **Why enabling them is irreversible:** ESP32 eFuses are **one-time programmable (OTP) physical hardware fuses**—blowing a bit changes `0 -> 1` permanently and cannot be reset back to `0`. Once Secure Boot V2 (`SECURE_BOOT_EN`) and Release-mode Flash Encryption (`SPI_BOOT_CRYPT_CNT` maxed / JTAG & UART download disabled) are burned, the silicon permanently refuses to boot any firmware not signed by the burned key digest and cannot decrypt flash with any other key. Losing the signing key or misconfiguring the bootloader permanently bricks the board for reuse—which is why shared university lab boards simulate signature verification in software (`src/updater.py`) rather than burning physical eFuses.
+
+---
+
+## 6. Part F: Encrypted Traffic Capture, Gateway Port Scan & Updated Findings
+
+### F1. Encrypted Traffic Capture (`.local/evidence/lab3-broker/lab3_tls.pcapng`)
+
+Captured on `192.168.56.1:8883` during a live `sensor01` mTLS telemetry publish (`mosquitto_pub`, exit code `0`). `tshark` inspection confirms:
+- **Handshake:** TLS 1.3 (`ClientHello` + `ServerHello` + encrypted handshake flight).
+- **Encrypted payload:** **9 TLS Application Data packets** (`tls.app_data`) on the stream (10 total in capture).
+- **Plaintext MQTT visibility:** **`0` plaintext MQTT packets** (`tshark -r lab3_tls.pcapng -Y mqtt` = 0); topics and JSON readings are completely unreadable on the wire.
+
+### F2. Gateway Port Scan (`.local/evidence/lab3-broker/nmap-gateway.txt`)
+
+```text
+Starting Nmap 7.99 ( https://nmap.org ) at 2026-12-22 19:18 +0800
+Nmap scan report for gw.greenhouse.lab (192.168.56.1)
+Host is up (0.00s latency).
+
+PORT     STATE  SERVICE          VERSION
+1883/tcp closed mqtt
+8883/tcp open   ssl/secure-mqtt?
+8884/tcp closed unknown
+```
+
+### F3. Updated Lab 1 Findings Table (After Lab 3 & Downstream Labs 4–5)
+
+| ID | Lab 1 Baseline Finding | Status After Lab 3 | Final Status (Labs 4–5) | Lab 3 / Final Evidence Files |
+|---|---|---|---|---|
+| **F1** | Anonymous MQTT broker on `1883` allows anyone to subscribe to `greenhouse/#` and read all telemetry | **FIXED** (`1883` closed; `8883` requires mTLS + ACL) | **FIXED** | `.local/evidence/lab3-broker/verify-mqtt.json` (T2, T3, T5), `nmap-gateway.txt`, `deploy/broker/secure.conf`, `deploy/broker/acl` |
+| **F2** | Plaintext MQTT telemetry readable on the wire | **FIXED** (mTLS `8883` enforces TLS 1.2+/1.3; `0` plaintext MQTT frames) | **FIXED** | `.local/evidence/lab3-broker/lab3_tls.pcapng`, `psk-comparison.json`, `nmap-gateway.txt` |
+| **F3** | Unauthenticated/spoofed telemetry injection (`99.9 °C` & cross-device `sensor01 -> sensor02`) | **FIXED (MQTT side)** — per-device ACL blocks cross-topic publish (`Denied PUBLISH`) & `src/bridge.py` validates schema/device match; **Open (CSE side)** until Lab 5 | **FIXED (Full E2E)** — Lab 5 nginx CN-to-`X-M2M-Origin` (`403`) & Mobius ACPs (`4103`) closed CSE side | Lab 3: `verify-mqtt.json` (T4), `tests/test_bridge.py`; Lab 5: `.local/evidence/lab5-platform/verify-platform.json` |
+| **F4** | Direct unauthenticated HTTP access to Mobius CSE on `7579` without ACP enforcement | **Open (deferred to Lab 5)** | **FIXED (Lab 5)** — `7579` blocked externally by UFW; nginx mTLS `:8443` + explicit `/admin-acp` & `/telemetry-acp` enforce default-deny `4103` | `.local/evidence/lab5-platform/verify-platform.json`, `provision.json` |
+| **F5** | Unhardened gateway/VM services, missing host RBAC & brute-force controls | **Open (deferred to Lab 4)** | **FIXED (Lab 4)** — UFW host-only `22`/`8443`, SSH key-only, `fail2ban` sshd jail, named RBAC (`secadmin`/`operator`/`auditor`), Lynis hardened | `.local/evidence/lab4-post-hardening/` |
+| **F6** | Secrets/credentials exposed in plaintext config or source code (`secrets.h` / hardcoded broker/DB creds) | **FIXED (Device/Broker side)** — env-var cert/key paths, `ca.key` offline, `.gitignore` excludes `*.key`/`*.pem`/`secrets.h`/`.local/`, Windows ACLs on `ProgramData\greenhouse-lab\pki` | **FIXED (Full Stack)** — VM secrets under `0600`/`0640` `/etc/greenhouse/` & `~/monitoring/.env`, zero secrets in Git | `.gitignore`, `src/simulator.py`, `src/bridge.py`, `scripts/configure-secure-broker.ps1`, `.local/pki/inventory.json` |
+
+---
+
+## 7. Section 9: Lab 3 Reflection Questions
+
+1. **Why must the CA private key never be stored on the gateway, even though the gateway runs the broker?**  
+   The gateway is an internet- or network-facing operational host exposed to MQTT clients, OS/service vulnerabilities, and physical theft. The broker only needs its own leaf key (`broker.key`), its leaf cert (`broker.crt`), the public `ca.crt`, and `revoked.crl` to authenticate clients. If `ca.key` resided on the gateway, a single gateway compromise would let an attacker silently mint arbitrary valid certificates for **any** identity (`admin`, `bridge`, `dashboard`, `sensor01`, or rogue brokers) and forge signed CRLs—collapsing trust across the entire PKI (including the Ubuntu Mobius/nginx platform) and forcing an emergency root-CA re-key of every device. Keeping `ca.key` offline isolates blast radius so a gateway compromise only requires revoking and reissuing `broker.crt`.
+
+2. **What would an attacker gain by extracting `sensor01.key` from a stolen ESP32? Which controls limit the damage?**  
+   With `sensor01.key` and `sensor01.crt`, the attacker can establish a valid mTLS session to `192.168.56.1:8883` and publish forged temperature/humidity readings **solely** to `greenhouse/sensor01/telemetry` (e.g., false alarms or suppressed anomalies). Multiple layered controls limit the blast radius:
+   - **Broker ACL (`use_identity_as_username`):** Blocks `sensor01` from publishing to `sensor02b`, subscribing to other sensors' telemetry, or writing to `secmon/+/events` (cross-topic attempts trigger `Denied PUBLISH` and Lab 7 `brute-force` alerts).
+   - **Bridge validation & advisory scope (`src/bridge.py`):** Enforces strict JSON schema/type/range checks (`hum` in `[0, 100]`, `device` matches topic) and the system has no actuators, preventing physical actuation damage.
+   - **Monitoring & anomaly detection (Lab 7):** Implausible values (`[-10, 60] °C` -> `implausible-value` alert `<1 s`) and publish floods (Welford `rate-anomaly` alert) detect abnormal behavior; physical dual-sensor disagreement (`SR-13`) catches subtle drift once hardware is connected.
+   - **Layered CRL revocation & recovery (`scripts/manage_crl.py`, `docs/INCIDENT_PLAYBOOK.md`):** Revoking `sensor01`'s serial in `revoked.crl` and reloading Mosquitto/nginx immediately terminates access without affecting `sensor02b`.
+   - **Hardware/update controls:** Signed updates (`src/updater.py` / Secure Boot V2) prevent the stolen device from pushing updates to peers, and Flash Encryption makes key extraction substantially harder on production ESP32s.
+
+3. **Recommend X.509 or PSK for a 500-node LoRa-to-gateway farm deployment, and justify your choice.**  
+   **Recommendation:** Use **per-device symmetric keys (LoRaWAN AppKey / OTAA session keys or TLS-PSK) on the constrained LoRa RF hop**, and **X.509 mTLS on the gateway-to-cloud/platform backhaul**—do **not** run full X.509 mTLS over LoRaWAN.  
+   **Justification:** LoRaWAN operates at very low data rates (0.3–5.5 kbps), strict regional duty cycles (e.g., 1% in EU868 / strict dwell times), and tiny maximum payloads (51–242 bytes depending on spreading factor). Our live `tshark` measurement showed an X.509 mTLS handshake requires **3,959 bytes of TCP payload (4,047 B on wire)**, which would fragment into dozens of LoRa airtime frames, exhausting battery life and duty-cycle budgets across 500 nodes. By contrast, symmetric keys (OTAA / PSK) fit inside a single 23-byte Join-Request / 17–33-byte Join-Accept exchange, match ultra-low-power MCU memory budgets, and rely on a hardened Join Server (HSM-backed) to mitigate central key-store exposure and revoke individual DevEUIs. Meanwhile, the gateways themselves have mains/solar power and IP backhaul, so they should authenticate to the central broker/platform using **X.509 mTLS** for scalable CA trust and CRL/OCSP revocation.
+
+4. **Explain how `use_identity_as_username` plus ACL patterns implements least privilege.**  
+   When `require_certificate true` and `use_identity_as_username true` are enabled in Mosquitto, the broker derives the client's MQTT username directly from the cryptographically verified X.509 certificate Common Name (`CN`) after validating the CA signature and CRL—completely ignoring any self-declared MQTT `username` or `client_id` sent by the client. The ACL file then binds each verified identity (`user sensor01`, or `pattern write greenhouse/%u/telemetry`) exclusively to the minimal topic and direction (`read` vs `write`) needed for its role: sensors can only write their own telemetry topic (never read peers or write `secmon/#`), `bridge` can only read `greenhouse/+/telemetry`, `logshipper` can only write `secmon/+/events`, and `dashboard` is read-only. Because identity cannot be spoofed without possessing another entity's CA-signed private key and Mosquitto enforces default-deny for all unlisted topics, every principal receives strictly the minimum permissions required to perform its function.

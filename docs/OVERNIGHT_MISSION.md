@@ -3,7 +3,7 @@
 - **Created**: `2026-12-16 04:40 +08:00` (Asia/Kuala_Lumpur)
 - **Scheduled Start**: `2026-12-16 06:01 +08:00` (immediately after `2026-12-15T21:59:59Z` 5-hour quota reset to 100%)
 - **Mode**: Autonomous AFK swarm execution (user is sleeping; do NOT wait for user answers).
-- **Status**: `ARMED / WAITING FOR 06:00 AM MYT QUOTA RESET`
+- **Status**: `COMPLETE & VERIFIED (Archived 16 Dec Mission Spec — Superseded by 18 Dec Wave 3 & 22 Dec 2026 Compliance Audit)`
 
 ---
 
@@ -98,6 +98,10 @@
 
 ---
 
-## Completion Status (16 December 2026, 09:55 +08:00)
+## Completion Status (Archived — Finalized 16 Dec 2026; Updated 22 Dec 2026)
 
-**COMPLETE & VERIFIED.** All Workstreams A–E plus post-mission upgrades (`tariqaq/netbug`-styled Control Panel at `http://127.0.0.1:8788` with realistic twilight Three.js 3D Greenhouse World, `InstancedMesh` GPU optimization + off-tab pause, clamped callouts, unobstructed `Zone A`/`Zone B`/`Inside` views, 4s idle slow-orbit, equal-weight Temp+Humidity hero readouts; Grafana `:3000` + Node-RED `:1880` tunnels; hardened `scripts/setup-all.ps1`) are live, verified, and synced to `origin/main`.
+**COMPLETE & VERIFIED.** All Workstreams A–E plus post-mission upgrades (`netbug`-styled Control Panel at `http://127.0.0.1:8788` with realistic twilight Three.js 3D Greenhouse Twin, `InstancedMesh` GPU optimization + off-tab pause, clamped callouts, unobstructed `Zone A`/`Zone B`/`Inside` views, 4 s idle slow-orbit, equal-weight Temp+Humidity hero readouts, verified SSH `known_hosts` VM polling; Grafana `:3000` + Node-RED `:1880` tunnels; Wave 3 all 5 Lab 7 alert rules `<60 s` + 10 high-res screenshots; and 22 Dec 2026 full rubric compliance remediation) are verified. See `STATE.md` and `docs/TASKS.md` for current operational state.
+
+<!-- live-checkpoint -->
+Current checkpoint (2026-12-22 19:20 +08:00): Overnight mission archived as COMPLETE & VERIFIED. Wave 3 Lab 7 TTDs (all 5 rules <60 s, 10 screenshots) and 22 Dec compliance audit remediation complete; VM allocation remains 3072 MB RAM / 4 cores.
+<!-- /live-checkpoint -->
