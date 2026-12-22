@@ -39,6 +39,7 @@ services:
       GF_SECURITY_ALLOW_EMBEDDING: "true"
       GF_SECURITY_COOKIE_SAMESITE: "lax"
       GF_SECURITY_COOKIE_SECURE: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/var/lib/grafana/dashboards/greenhouse.json"
     ports:
       - "127.0.0.1:3000:3000"
     volumes:

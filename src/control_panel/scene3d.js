@@ -10,21 +10,21 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const COLORS = {
   bg: 0x0c0c0c,
   sage: 0x8fbf8a,
-  emerald: 0x34d399,
-  emeraldBright: 0x4ade80,
-  cyan: 0x38bdf8,
-  cyanBright: 0x22d3ee,
+  emerald: 0x8fbf8a,
+  emeraldBright: 0x9fd19a,
+  cyan: 0x60a5fa,
+  cyanBright: 0x7cb8ff,
   sky: 0x60a5fa,
-  amber: 0xf59e0b,
+  amber: 0xff8a3d,
   orange: 0xff8a3d,
   danger: 0xff453a,
-  offlineNode: 0x7c3d44,
-  offlineLed: 0xb94a52,
-  slateDim: 0x475569,
+  offlineNode: 0x6b3838,
+  offlineLed: 0x9e403d,
+  slateDim: 0x52524e,
   steel: 0x26292c,
   steelHi: 0x3a3f44,
   warmLed: 0xffe4b5,
-  standbyLed: 0x9aa4b2,
+  standbyLed: 0x9e9585,
   bollard: 0xffbe6b,
 };
 
@@ -44,65 +44,6 @@ function ensureOverlayStyles() {
   const style = document.createElement('style');
   style.id = OVERLAY_STYLE_ID;
   style.textContent = `
-@keyframes gh3dDotPulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.38); opacity: 0.72; }
-}
-#three-labels .scene-hud-pill {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 6;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(9, 13, 20, 0.90);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.34);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.62);
-  font: 600 11px/1.25 Inter, system-ui, -apple-system, sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #f1f5f9;
-  white-space: nowrap;
-  max-width: calc(100% - 20px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: border-color 220ms ease, background 220ms ease, color 220ms ease;
-}
-#three-labels .scene-hud-pill[data-tone="live"] {
-  border-color: rgba(52, 211, 153, 0.62);
-  color: #ecfdf5;
-}
-#three-labels .scene-hud-pill[data-tone="amber"] {
-  border-color: rgba(245, 158, 11, 0.68);
-  background: rgba(24, 16, 7, 0.92);
-  color: #fef3c7;
-}
-#three-labels .scene-hud-pill[data-tone="standby"] {
-  border-color: rgba(148, 163, 184, 0.42);
-  background: rgba(13, 17, 24, 0.90);
-  color: #e2e8f0;
-}
-#three-labels .scene-hud-pill[data-tone="danger"] {
-  border-color: rgba(255, 69, 58, 0.74);
-  background: rgba(30, 10, 12, 0.93);
-  color: #fee2e2;
-}
-#three-labels .scene-hud-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #94a3b8;
-}
-#three-labels .scene-hud-dot[data-pulse="true"] {
-  animation: gh3dDotPulse 1.8s ease-in-out infinite;
-}
 #three-labels .sensor-callout {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -111,138 +52,57 @@ function ensureOverlayStyles() {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  min-width: 138px;
-  max-width: 240px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(10, 14, 21, 0.91);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.36);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68);
-  color: #f8fafc;
+  gap: 2px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(15, 15, 15, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  font: 500 12px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #f5f5f3;
   text-align: left;
   white-space: nowrap;
   z-index: 4;
-  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 #three-labels .sensor-callout:hover {
-  background: rgba(16, 22, 33, 0.96);
-  z-index: 7;
-}
-#three-labels .sensor-callout[data-tone="live"] {
-  border-color: rgba(52, 211, 153, 0.62);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(52, 211, 153, 0.14);
-}
-#three-labels .sensor-callout[data-tone="uplink"] {
-  border-color: rgba(56, 189, 248, 0.62);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(56, 189, 248, 0.14);
-}
-#three-labels .sensor-callout[data-tone="amber"] {
-  border-color: rgba(245, 158, 11, 0.68);
-  background: rgba(24, 16, 7, 0.92);
-}
-#three-labels .sensor-callout[data-tone="offline"] {
-  border-color: rgba(185, 74, 82, 0.56);
-  background: rgba(19, 13, 17, 0.90);
-}
-#three-labels .sensor-callout[data-tone="danger"] {
-  border-color: rgba(255, 69, 58, 0.78);
-  background: rgba(31, 10, 12, 0.93);
-}
-#three-labels .sensor-callout[data-tone="standby"] {
-  border-color: rgba(148, 163, 184, 0.40);
-  background: rgba(13, 17, 24, 0.90);
+  background: rgba(24, 24, 24, 0.94);
+  border-color: rgba(255, 255, 255, 0.26);
+  z-index: 6;
 }
 #three-labels .callout-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: #dce5f2;
-}
-#three-labels .callout-head-l {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-}
-#three-labels .callout-title {
-  color: #e2e8f0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #b8b8b2;
 }
 #three-labels .callout-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
   display: inline-block;
-  background: #94a3b8;
+  background: #92928c;
 }
-#three-labels .callout-dot[data-pulse="true"] {
-  animation: gh3dDotPulse 1.7s ease-in-out infinite;
-}
-#three-labels .callout-badge {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 1px 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  color: #e2e8f0;
-  background: rgba(100, 116, 139, 0.30);
-}
-#three-labels .callout-badge[data-tone="live"] {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.24);
-}
-#three-labels .callout-badge[data-tone="uplink"] {
-  color: #7dd3fc;
-  background: rgba(14, 165, 233, 0.24);
-}
-#three-labels .callout-badge[data-tone="amber"] {
-  color: #fcd34d;
-  background: rgba(245, 158, 11, 0.26);
-}
-#three-labels .callout-badge[data-tone="offline"] {
-  color: #fca5a5;
-  background: rgba(185, 74, 82, 0.30);
-}
-#three-labels .callout-badge[data-tone="danger"] {
-  color: #ff9494;
-  background: rgba(255, 69, 58, 0.30);
-}
-#three-labels .callout-badge[data-tone="standby"] {
-  color: #cbd5e1;
-  background: rgba(100, 116, 139, 0.30);
+#three-labels .callout-title {
+  color: #b8b8b2;
 }
 #three-labels .callout-val {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
-  color: #f8fafc;
+  color: #f5f5f3;
   letter-spacing: -0.01em;
 }
-#three-labels .sensor-callout[data-tone="offline"] .callout-val {
-  color: #f1c0c4;
-}
-#three-labels .sensor-callout[data-tone="amber"] .callout-val {
-  color: #fde68a;
-}
-#three-labels .sensor-callout[data-tone="danger"] .callout-val {
-  color: #fecaca;
-}
-#three-labels .sensor-callout[data-tone="standby"] .callout-val {
-  color: #cbd5e1;
+#three-labels .sensor-callout[data-muted="true"] .callout-val {
+  color: #b8b8b2;
+  font-weight: 500;
 }
 #three-labels .callout-stem {
   position: absolute;
@@ -250,10 +110,10 @@ function ensureOverlayStyles() {
   top: 100%;
   width: 1px;
   height: 12px;
-  background: rgba(148, 163, 184, 0.42);
+  background: rgba(255, 255, 255, 0.16);
   transform: translateX(-50%);
   pointer-events: none;
-  transition: opacity 150ms ease;
+  transition: opacity 140ms ease;
 }
 `;
   document.head.appendChild(style);
@@ -430,7 +290,6 @@ class GreenhouseScene {
     this.platformAnchor = null;
     this.platformLabelWorld = null;
     this.platformVisuals = null;
-    this.hudEl = null;
     this.fireflies = null;
     this.fireflyBase = [];
     this.growLightLeft = null;
@@ -1586,36 +1445,20 @@ class GreenhouseScene {
     if (!this.labelsEl) return;
     this.labelsEl.innerHTML = '';
 
-    // Top-left pinned Pipeline Status HUD Pill
-    const hud = document.createElement('div');
-    hud.className = 'scene-hud-pill';
-    hud.dataset.tone = 'standby';
-    hud.innerHTML = '<span class="scene-hud-dot"></span><span class="scene-hud-text">STANDBY / SENSORS OFF</span>';
-    this.labelsEl.appendChild(hud);
-    this.hudEl = {
-      root: hud,
-      dot: hud.querySelector('.scene-hud-dot'),
-      text: hud.querySelector('.scene-hud-text'),
-    };
-
     const defs = [
-      { id: 'sensor01', title: 'Zone A · sensor01', cam: 'sensor01', initBadge: 'OFFLINE', initVal: 'OFFLINE · stopped' },
-      { id: 'sensor02b', title: 'Zone B · sensor02b', cam: 'sensor02b', initBadge: 'OFFLINE', initVal: 'OFFLINE · stopped' },
-      { id: 'gateway', title: 'Gateway · Mosquitto 8883', cam: 'gateway', initBadge: 'STANDBY', initVal: 'Sensors off' },
-      { id: 'platform', title: 'Mobius CSE · VM 8443', cam: 'platform', initBadge: 'STANDBY', initVal: 'Awaiting telemetry' },
+      { id: 'sensor01', title: 'Zone A · sensor01', cam: 'sensor01', initVal: 'offline' },
+      { id: 'sensor02b', title: 'Zone B · sensor02b', cam: 'sensor02b', initVal: 'offline' },
+      { id: 'gateway', title: 'Gateway · :8883', cam: 'gateway', initVal: 'standby' },
+      { id: 'platform', title: 'Mobius · :8443', cam: 'platform', initVal: 'standby' },
     ];
     for (const d of defs) {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'sensor-callout';
-      el.dataset.tone = 'standby';
       el.innerHTML = `
         <div class="callout-head">
-          <span class="callout-head-l">
-            <span class="callout-dot"></span>
-            <span class="callout-title">${d.title}</span>
-          </span>
-          <span class="callout-badge" data-tone="standby">${d.initBadge}</span>
+          <span class="callout-dot"></span>
+          <span class="callout-title">${d.title}</span>
         </div>
         <div class="callout-val">${d.initVal}</div>
         <div class="callout-stem"></div>
@@ -1629,27 +1472,20 @@ class GreenhouseScene {
         root: el,
         dot: el.querySelector('.callout-dot'),
         title: el.querySelector('.callout-title'),
-        badge: el.querySelector('.callout-badge'),
         val: el.querySelector('.callout-val'),
         stem: el.querySelector('.callout-stem'),
       };
     }
   }
 
-  _setCalloutStyle(ui, { title, badge, val, tone, dotColor, pulse = false }) {
+  _setCalloutStyle(ui, { title, val, dotColor, muted = false }) {
     if (!ui) return;
-    if (ui.root && ui.root.dataset.tone !== tone) ui.root.dataset.tone = tone;
     if (ui.title && title != null && ui.title.textContent !== title) ui.title.textContent = title;
-    if (ui.badge) {
-      if (ui.badge.textContent !== badge) ui.badge.textContent = badge;
-      if (ui.badge.dataset.tone !== tone) ui.badge.dataset.tone = tone;
-    }
     if (ui.val && ui.val.textContent !== val) ui.val.textContent = val;
-    if (ui.dot) {
-      ui.dot.style.background = dotColor;
-      ui.dot.style.boxShadow = pulse ? `0 0 8px ${dotColor}` : 'none';
-      const pVal = pulse ? 'true' : 'false';
-      if (ui.dot.dataset.pulse !== pVal) ui.dot.dataset.pulse = pVal;
+    if (ui.dot && ui.dot.style.background !== dotColor) ui.dot.style.background = dotColor;
+    if (ui.root) {
+      const mVal = muted ? 'true' : 'false';
+      if (ui.root.dataset.muted !== mVal) ui.root.dataset.muted = mVal;
     }
   }
 
@@ -1669,111 +1505,13 @@ class GreenhouseScene {
     );
   }
 
-  _derivePipelineState() {
-    const s1 = this.state.sensor01.running;
-    const s2 = this.state.sensor02b.running;
-    const anySensor = s1 || s2;
-    const bothSensors = s1 && s2;
-    const br = this.state.bridge.running;
-    const broker = this.state.brokerUp;
-    const vm = this.state.vmOnline;
-    const nginx = this.state.nginxUp;
-    const isEsp = this.state.mode === 'esp32';
-
-    if (!broker) {
-      return {
-        code: 'broker_down',
-        tone: 'danger',
-        dot: '#ff453a',
-        pulse: true,
-        hudText: 'BROKER OFFLINE · MOSQUITTO :8883 DOWN',
-      };
-    }
-    if (!vm) {
-      return {
-        code: 'vm_offline',
-        tone: 'danger',
-        dot: '#ff453a',
-        pulse: true,
-        hudText: 'PLATFORM DEGRADED · UBUNTU VM OFFLINE',
-      };
-    }
-    if (!nginx) {
-      return {
-        code: 'nginx_down',
-        tone: 'danger',
-        dot: '#ff453a',
-        pulse: true,
-        hudText: 'PLATFORM DEGRADED · MOBIUS / NGINX :8443 DOWN',
-      };
-    }
-    if (!anySensor) {
-      return {
-        code: 'standby',
-        tone: 'standby',
-        dot: '#94a3b8',
-        pulse: false,
-        hudText: br
-          ? 'STANDBY / SENSORS OFF · BRIDGE IDLE'
-          : 'STANDBY / SENSORS OFF · BRIDGE PAUSED',
-      };
-    }
-    if (!br) {
-      const zoneNote = bothSensors
-        ? '2/2 ZONES LOCAL MQTT'
-        : s1
-          ? (isEsp ? 'ESP32 HW LOCAL MQTT' : 'ZONE A LOCAL MQTT')
-          : 'ZONE B LOCAL MQTT';
-      return {
-        code: 'bridge_paused',
-        tone: 'amber',
-        dot: '#f59e0b',
-        pulse: false,
-        hudText: `BRIDGE PAUSED · ${zoneNote} (UPLINK HALTED)`,
-      };
-    }
-    if (!bothSensors) {
-      const note = !s1 && isEsp
-        ? 'ESP32 HW WAITING · ZONE B → MOBIUS'
-        : s1
-          ? 'PARTIAL TELEMETRY · ZONE A ONLY → MOBIUS'
-          : 'PARTIAL TELEMETRY · ZONE B ONLY → MOBIUS';
-      return {
-        code: 'partial',
-        tone: 'amber',
-        dot: '#f59e0b',
-        pulse: true,
-        hudText: note,
-      };
-    }
-    return {
-      code: 'streaming',
-      tone: 'live',
-      dot: '#34d399',
-      pulse: true,
-      hudText: isEsp
-        ? 'LIVE STREAMING · ESP32 HW + ZONE B → MOBIUS 8443'
-        : 'LIVE STREAMING · 2/2 ZONES → MOBIUS 8443',
-    };
-  }
-
   _updateCallouts() {
     if (!this.labelsEl || !this.camera || !this._lastW || !this._lastH) return;
 
-    const pipe = this._derivePipelineState();
     const isEsp = this.state.mode === 'esp32';
     const anySensor = this.state.sensor01.running || this.state.sensor02b.running;
 
-    // Update top-left Status HUD Pill
-    if (this.hudEl) {
-      if (this.hudEl.root.dataset.tone !== pipe.tone) this.hudEl.root.dataset.tone = pipe.tone;
-      if (this.hudEl.text.textContent !== pipe.hudText) this.hudEl.text.textContent = pipe.hudText;
-      this.hudEl.dot.style.background = pipe.dot;
-      this.hudEl.dot.style.boxShadow = pipe.pulse ? `0 0 8px ${pipe.dot}` : 'none';
-      this.hudEl.dot.dataset.pulse = pipe.pulse ? 'true' : 'false';
-    }
-
-    // Update Zone A & Zone B callout copy/status
+    // Zone A & Zone B callouts (compact, understated Carbon Minimal)
     for (const id of ['sensor01', 'sensor02b']) {
       const ui = this.calloutEls[id];
       const info = this.state[id];
@@ -1792,171 +1530,136 @@ class GreenhouseScene {
         if (!this.state.brokerUp) {
           this._setCalloutStyle(ui, {
             title,
-            badge: 'BROKER DOWN',
-            val: 'mTLS :8883 offline',
-            tone: 'danger',
+            val: 'broker :8883 down',
             dotColor: '#ff453a',
-            pulse: true,
+            muted: false,
           });
         } else if (info.temp != null && info.temp > 60) {
           this._setCalloutStyle(ui, {
             title,
-            badge: 'TEMP ALERT',
-            val: readingText || 'High temperature',
-            tone: 'danger',
+            val: readingText ? `${readingText} · alert` : 'high temp alert',
             dotColor: '#ff453a',
-            pulse: true,
+            muted: false,
           });
         } else {
           this._setCalloutStyle(ui, {
             title,
-            badge: isEspNode ? 'ESP32 LIVE' : 'LIVE',
-            val: readingText || 'Live · awaiting reading',
-            tone: 'live',
-            dotColor: '#34d399',
-            pulse: true,
+            val: readingText || 'live · awaiting',
+            dotColor: '#8fbf8a',
+            muted: false,
           });
         }
       } else if (isEspNode) {
         this._setCalloutStyle(ui, {
           title,
-          badge: 'WAITING HW',
-          val: 'Awaiting ESP32 on :8883',
-          tone: 'amber',
-          dotColor: '#f59e0b',
-          pulse: false,
+          val: 'esp32 · awaiting',
+          dotColor: '#ff8a3d',
+          muted: true,
         });
       } else {
         this._setCalloutStyle(ui, {
           title,
-          badge: 'OFFLINE',
-          val: 'OFFLINE · stopped',
-          tone: 'offline',
-          dotColor: '#c94a52',
-          pulse: false,
+          val: 'offline',
+          dotColor: '#ff453a',
+          muted: true,
         });
       }
     }
 
-    // Update Edge Gateway callout
+    // Edge Gateway callout
     const gwUi = this.calloutEls.gateway;
     if (gwUi) {
       const fwd = this.state.bridge.forwarded;
-      const fwdSuffix = typeof fwd === 'number' ? ` · ${fwd} fwd` : '';
       if (!this.state.brokerUp) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'BROKER DOWN',
-          val: 'mTLS :8883 unreachable',
-          tone: 'danger',
+          title: 'Gateway · :8883',
+          val: 'broker offline',
           dotColor: '#ff453a',
-          pulse: true,
+          muted: false,
         });
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'BRIDGE PAUSED',
-          val: anySensor ? `Local MQTT only${fwdSuffix}` : 'Uplink paused · sensors off',
-          tone: 'amber',
-          dotColor: '#f59e0b',
-          pulse: false,
+          title: 'Gateway · :8883',
+          val: anySensor ? 'bridge paused' : 'bridge paused · sensors off',
+          dotColor: '#ff8a3d',
+          muted: false,
         });
       } else if (!this.state.vmOnline) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'VM OFFLINE',
-          val: 'Uplink halted · VM down',
-          tone: 'danger',
+          title: 'Gateway · :8883',
+          val: 'vm offline',
           dotColor: '#ff453a',
-          pulse: true,
+          muted: false,
         });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'NGINX DOWN',
-          val: 'Uplink halted · :8443 down',
-          tone: 'danger',
+          title: 'Gateway · :8883',
+          val: 'nginx :8443 down',
           dotColor: '#ff453a',
-          pulse: true,
+          muted: false,
         });
       } else if (!anySensor) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'STANDBY',
-          val: 'Sensors off · bridge idle',
-          tone: 'standby',
-          dotColor: '#94a3b8',
-          pulse: false,
+          title: 'Gateway · :8883',
+          val: 'standby · sensors off',
+          dotColor: '#92928c',
+          muted: true,
         });
       } else {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · Mosquitto 8883',
-          badge: 'STREAMING',
-          val: `→ Mobius 8443${fwdSuffix || ' · mTLS active'}`,
-          tone: 'uplink',
-          dotColor: '#38bdf8',
-          pulse: true,
+          title: 'Gateway · :8883',
+          val: typeof fwd === 'number' ? `→ Mobius · ${fwd} fwd` : '→ Mobius :8443',
+          dotColor: '#8fbf8a',
+          muted: false,
         });
       }
     }
 
-    // Update Mobius CSE / Ubuntu VM Platform callout
+    // Mobius CSE / VM Platform callout
     const platUi = this.calloutEls.platform;
     if (platUi) {
       const fwd = this.state.bridge.forwarded;
       if (!this.state.vmOnline) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'VM OFFLINE',
-          val: '192.168.56.10 unreachable',
-          tone: 'danger',
+          title: 'Mobius · :8443',
+          val: 'vm offline',
           dotColor: '#ff453a',
-          pulse: true,
+          muted: false,
         });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'NGINX DOWN',
-          val: 'HTTPS mTLS :8443 offline',
-          tone: 'danger',
+          title: 'Mobius · :8443',
+          val: 'nginx down',
           dotColor: '#ff453a',
-          pulse: true,
+          muted: false,
         });
       } else if (!this.state.brokerUp) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'NO FEED',
-          val: 'Broker :8883 offline',
-          tone: 'danger',
+          title: 'Mobius · :8443',
+          val: 'no mqtt feed',
           dotColor: '#ff453a',
-          pulse: false,
+          muted: true,
         });
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'BRIDGE PAUSED',
-          val: 'Uplink halted · no ingress',
-          tone: 'amber',
-          dotColor: '#f59e0b',
-          pulse: false,
+          title: 'Mobius · :8443',
+          val: 'bridge paused',
+          dotColor: '#ff8a3d',
+          muted: true,
         });
       } else if (!anySensor) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'STANDBY',
-          val: 'Online · awaiting sensors',
-          tone: 'standby',
-          dotColor: '#94a3b8',
-          pulse: false,
+          title: 'Mobius · :8443',
+          val: 'standby',
+          dotColor: '#92928c',
+          muted: true,
         });
       } else {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius CSE · VM 8443',
-          badge: 'ONLINE',
-          val: typeof fwd === 'number' ? `HTTPS mTLS · ${fwd} stored` : 'HTTPS mTLS :8443 active',
-          tone: 'uplink',
-          dotColor: '#34d399',
-          pulse: true,
+          title: 'Mobius · :8443',
+          val: typeof fwd === 'number' ? `mTLS · ${fwd} fwd` : 'mTLS active',
+          dotColor: '#8fbf8a',
+          muted: false,
         });
       }
     }
@@ -1971,8 +1674,6 @@ class GreenhouseScene {
 
     const W = this._lastW;
     const H = this._lastH;
-    const hudRight = this.hudEl ? (this.hudEl.root.offsetWidth || 220) + 18 : 0;
-    const hudBottom = this.hudEl ? (this.hudEl.root.offsetHeight || 28) + 18 : 0;
     const placed = [];
 
     for (const item of entries) {
@@ -1989,8 +1690,8 @@ class GreenhouseScene {
       }
 
       ui.root.style.display = 'flex';
-      const w = ui.root.offsetWidth || 176;
-      const h = ui.root.offsetHeight || 46;
+      const w = ui.root.offsetWidth || 152;
+      const h = ui.root.offsetHeight || 40;
       const rawX = (this._projVec.x * 0.5 + 0.5) * W;
       const rawY = (-this._projVec.y * 0.5 + 0.5) * H;
       const minX = w * 0.5 + 8;
@@ -2013,25 +1714,9 @@ class GreenhouseScene {
       });
     }
 
-    // Iterative 2D bounding-box relaxation: zero overlap with HUD pill or peer callouts
+    // Iterative 2D bounding-box relaxation: zero overlap or viewport clipping
     const gap = 8;
     for (let iter = 0; iter < 5; iter++) {
-      // Keep clear of top-left HUD pill
-      for (const p of placed) {
-        const left = p.x - p.w * 0.5;
-        const top = p.y - p.h;
-        if (left < hudRight && top < hudBottom) {
-          const pushDown = hudBottom - top + 4;
-          const pushRight = hudRight - left + 4;
-          if (p.y + pushDown <= p.maxY && pushDown <= pushRight * 1.4) {
-            p.y += pushDown;
-          } else {
-            p.x = Math.min(p.maxX, p.x + pushRight);
-          }
-        }
-      }
-
-      // Separate any colliding callout pairs
       for (let i = 0; i < placed.length; i++) {
         for (let j = i + 1; j < placed.length; j++) {
           const a = placed[i];
@@ -2064,7 +1749,7 @@ class GreenhouseScene {
       p.ui.root.style.top = `${p.y.toFixed(1)}px`;
       if (p.ui.stem) {
         const disp = Math.hypot(p.x - p.rawX, p.y - p.rawY);
-        p.ui.stem.style.opacity = disp > 42 ? '0.18' : '0.85';
+        p.ui.stem.style.opacity = disp > 42 ? '0.16' : '0.85';
       }
     }
   }

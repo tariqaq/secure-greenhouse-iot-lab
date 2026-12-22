@@ -1,4 +1,4 @@
-/* Smart Greenhouse Control Panel — Live Pipeline, Embedded Workspaces & Export Controller */
+/* Smart Greenhouse Control Panel — Carbon Minimal Controller */
 (() => {
   const LIVE_WIDGETS = [
     { id: "scene3d", label: "3D Greenhouse Stage" },
@@ -16,25 +16,21 @@
     { id: "bridge", label: "bridge" },
   ];
 
+  const GRAFANA_DASH_BASE = "http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1";
+
   const EMBEDS = {
     grafana: {
       probeId: "grafana_3000",
-      shellId: "shell-grafana",
       iframeId: "iframe-grafana",
-      statusId: "embed-grafana-status",
       offlineId: "embed-grafana-offline",
-      fsBtnId: "btn-grafana-fs",
       reloadBtnId: "btn-grafana-reload",
       retryBtnId: "btn-grafana-retry",
-      url: "http://127.0.0.1:3000/",
+      url: `${GRAFANA_DASH_BASE}&kiosk`,
     },
     nodered: {
       probeId: "nodered_1880",
-      shellId: "shell-nodered",
       iframeId: "iframe-nodered",
-      statusId: "embed-nodered-status",
       offlineId: "embed-nodered-offline",
-      fsBtnId: "btn-nodered-fs",
       reloadBtnId: "btn-nodered-reload",
       retryBtnId: "btn-nodered-retry",
       url: "http://127.0.0.1:1880/",
@@ -46,7 +42,6 @@
   };
 
   const DEFAULT_PREFS = {
-    theme: "dark",
     widgets: { scene3d: true, probes: true, tiles: true },
     streams: {
       mosquitto: true,
@@ -77,6 +72,7 @@
   let SCENE_INIT = false;
   let CURRENT_TAB = "live";
   let DOC_LOADED = false;
+  let GRAFANA_KIOSK = true;
   const EMBED_LOADED = { grafana: false, nodered: false };
   const EMBED_FORCE_LOAD = { grafana: false, nodered: false };
 
@@ -101,7 +97,6 @@
       if (!raw) return structuredClone(DEFAULT_PREFS);
       const p = JSON.parse(raw);
       return {
-        theme: p.theme === "light" ? "light" : "dark",
         widgets: { ...DEFAULT_PREFS.widgets, ...(p.widgets || {}) },
         streams: { ...DEFAULT_PREFS.streams, ...(p.streams || {}) },
         activeStream: p.activeStream || "mosquitto",
@@ -146,42 +141,33 @@
     return `${(n / (1024 * 1024)).toFixed(2)} MB`;
   }
 
-  function setStatusBadge(el, tone, text) {
-    if (!el) return;
-    el.className = `status-badge${tone ? " " + tone : ""}`;
-    el.innerHTML = `<span class="badge-dot"></span>${esc(text)}`;
+  function getEmbedTargetUrl(key) {
+    if (key === "grafana") {
+      return GRAFANA_KIOSK ? `${GRAFANA_DASH_BASE}&kiosk` : GRAFANA_DASH_BASE;
+    }
+    return EMBEDS[key]?.url || "";
   }
 
   /* ========================================================================
-     Tab Switching & Embedded Workspaces (Grafana / Node-RED)
+     Tab Switching & Seamless Embedded Workspaces (Grafana / Node-RED)
      ======================================================================== */
   function syncEmbedWorkspace(key) {
     const cfg = EMBEDS[key];
     if (!cfg) return;
     const pMap = Object.fromEntries((LAST_STATE?.probes || []).map(p => [p.id, p]));
     const probe = pMap[cfg.probeId];
-    const statusEl = document.getElementById(cfg.statusId);
     const iframe = document.getElementById(cfg.iframeId);
     const offline = document.getElementById(cfg.offlineId);
 
-    if (!probe) {
-      setStatusBadge(statusEl, "", "Checking…");
-      return;
-    }
+    if (!probe) return;
 
     const isUp = Boolean(probe.up);
-    if (isUp) {
-      setStatusBadge(statusEl, "ok", `Online · ${probe.latency_ms ?? 0}ms`);
-    } else {
-      setStatusBadge(statusEl, "down", "Tunnel offline");
-    }
-
     const isActiveTab = CURRENT_TAB === key;
     if (isUp || EMBED_FORCE_LOAD[key]) {
       offline?.classList.add("hidden");
       iframe?.classList.remove("hidden");
       if (isActiveTab && !EMBED_LOADED[key] && iframe) {
-        iframe.src = iframe.dataset.src || cfg.url;
+        iframe.src = getEmbedTargetUrl(key);
         EMBED_LOADED[key] = true;
       }
     } else {
@@ -195,7 +181,7 @@
     if (!cfg) return;
     const iframe = document.getElementById(cfg.iframeId);
     if (!iframe) return;
-    const targetUrl = iframe.dataset.src || cfg.url;
+    const targetUrl = getEmbedTargetUrl(key);
     EMBED_LOADED[key] = true;
     iframe.src = "about:blank";
     requestAnimationFrame(() => {
@@ -203,48 +189,18 @@
     });
   }
 
-  function updateFullscreenButtons() {
-    for (const key of Object.keys(EMBEDS)) {
-      const cfg = EMBEDS[key];
-      const shell = document.getElementById(cfg.shellId);
-      const btn = document.getElementById(cfg.fsBtnId);
-      if (!shell || !btn) continue;
-      const isFs = document.fullscreenElement === shell || shell.classList.contains("is-fullscreen");
-      btn.textContent = isFs ? "Exit Fullscreen" : "Fullscreen";
-      btn.classList.toggle("active", isFs);
-    }
-  }
-
-  async function toggleEmbedFullscreen(key) {
-    const cfg = EMBEDS[key];
-    const shell = document.getElementById(cfg.shellId);
-    if (!shell) return;
-    const isNativeFs = document.fullscreenElement === shell;
-    const isCssFs = shell.classList.contains("is-fullscreen");
-
-    if (isNativeFs) {
-      try { await document.exitFullscreen(); } catch {}
-      shell.classList.remove("is-fullscreen");
-      updateFullscreenButtons();
-      return;
-    }
-    if (isCssFs) {
-      shell.classList.remove("is-fullscreen");
-      updateFullscreenButtons();
-      return;
-    }
-
-    if (typeof shell.requestFullscreen === "function") {
-      try {
-        await shell.requestFullscreen();
-        updateFullscreenButtons();
-        return;
-      } catch {
-        // Fallback to CSS fixed fullscreen
+  function toggleGrafanaKiosk() {
+    GRAFANA_KIOSK = !GRAFANA_KIOSK;
+    const btn = document.getElementById("btn-grafana-kiosk");
+    if (btn) btn.textContent = GRAFANA_KIOSK ? "Grafana Menu" : "Clean View";
+    const iframe = document.getElementById("iframe-grafana");
+    if (iframe) {
+      const targetUrl = getEmbedTargetUrl("grafana");
+      iframe.dataset.src = targetUrl;
+      if (EMBED_LOADED.grafana) {
+        iframe.src = targetUrl;
       }
     }
-    shell.classList.add("is-fullscreen");
-    updateFullscreenButtons();
   }
 
   function switchTab(tab) {
@@ -284,18 +240,9 @@
   }
 
   /* ========================================================================
-     Customize Popover & Theme
+     Customize Popover
      ======================================================================== */
-  function applyTheme() {
-    const theme = PREFS.theme === "light" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", theme);
-    document.querySelectorAll("[data-theme-opt]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.themeOpt === theme);
-    });
-  }
-
   function renderCustomizePop() {
-    applyTheme();
     const wEl = document.getElementById("cust-widgets");
     const sEl = document.getElementById("cust-streams");
     if (wEl) {
@@ -323,7 +270,6 @@
   }
 
   function applyPrefs() {
-    applyTheme();
     for (const w of LIVE_WIDGETS) {
       const el = document.querySelector(`[data-widget="${w.id}"]`);
       if (el) el.classList.toggle("hidden", !PREFS.widgets[w.id]);
@@ -471,14 +417,12 @@
 
     let pipelineStatus = "streaming";
     let tone = "ok";
-    let badgeText = "Pipeline active";
     let headline = "Telemetry streaming.";
     let sub = "All systems nominal — mTLS 8883 → Bridge → Mobius 8443 active.";
 
     if (!brokerUp) {
       pipelineStatus = "broker_down";
       tone = "down";
-      badgeText = "Broker offline";
       headline = "Broker offline.";
       sub = mosqSvc === "stopped"
         ? "Mosquitto Windows service is stopped — mTLS :8883 ingestion halted."
@@ -486,7 +430,6 @@
     } else if (!vmOnline || !nginxUp) {
       pipelineStatus = "degraded";
       tone = "down";
-      badgeText = "Platform degraded";
       headline = "Platform degraded.";
       sub = !vmOnline
         ? "Ubuntu Server VM (192.168.56.10) unreachable — Mobius CSE & monitoring offline."
@@ -494,7 +437,6 @@
     } else if (activeSensors === 0) {
       pipelineStatus = "sensors_offline";
       tone = "down";
-      badgeText = "Sensors offline";
       headline = "Sensors offline.";
       if (isEsp32) {
         sub = bridgeRunning
@@ -508,13 +450,11 @@
     } else if (activeSensors === 2 && !bridgeRunning) {
       pipelineStatus = "bridge_paused";
       tone = "lag";
-      badgeText = "Bridge paused";
       headline = "Bridge paused.";
       sub = "MQTT local only — Mobius forwarding halted (bridge stopped).";
     } else if (activeSensors === 1) {
       pipelineStatus = "partial";
       tone = "lag";
-      badgeText = bridgeRunning ? "Partial telemetry" : "Partial · Bridge paused";
       headline = "Partial telemetry.";
       const zoneNote = sensor01Running
         ? `${isEsp32 ? "Zone A (ESP32)" : "Zone A (sensor01)"} active · Zone B (sensor02b) offline`
@@ -525,7 +465,6 @@
     } else {
       pipelineStatus = "streaming";
       tone = "ok";
-      badgeText = isEsp32 ? "Streaming · ESP32" : "Pipeline active";
       headline = "Telemetry streaming.";
       sub = "All systems nominal — mTLS 8883 → Bridge → Mobius 8443 active.";
     }
@@ -543,7 +482,6 @@
       pMap,
       pipelineStatus,
       tone,
-      badgeText,
       headline,
       sub,
     };
@@ -581,20 +519,15 @@
       const br = d.bridge || { forwarded: 0, rejected: 0 };
       const st = computePipelineState(d);
 
-      // Pipeline status badge, headline & sub
-      const pBadge = document.getElementById("pipeline-badge");
-      const pDot = document.getElementById("pipeline-dot");
-      const pTag = document.getElementById("pipeline-tag");
-      if (pBadge) pBadge.className = `pipeline-badge ${st.tone}`;
-      if (pDot) pDot.className = `dot ${st.tone}`;
-      if (pTag) pTag.textContent = st.badgeText;
-
+      // Minimal Carbon hero headline & subtle dot + monospace sub
       const hl = document.getElementById("headline");
-      const sub = document.getElementById("sub");
+      const subDot = document.getElementById("sub-dot");
+      const subText = document.getElementById("sub-text");
       if (hl) hl.textContent = st.headline;
-      if (sub) sub.textContent = st.sub;
+      if (subDot) subDot.className = `dot ${st.tone}`;
+      if (subText) subText.textContent = st.sub;
 
-      // Hero per-sensor metric cards (strictly accurate live vs offline/paused)
+      // Hero per-sensor metrics (plain understated monospace live/offline text)
       const heroSpecs = [
         { short: "s01", key: "sensor01", active: st.sensor01Running, isHw: st.isEsp32 },
         { short: "s02b", key: "sensor02b", active: st.sensor02bRunning, isHw: false },
@@ -604,7 +537,7 @@
         const card = document.getElementById(`hero-${spec.short}`);
         const tempEl = document.getElementById(`hero-${spec.short}-temp`);
         const humEl = document.getElementById(`hero-${spec.short}-hum`);
-        const badgeEl = document.getElementById(`hero-${spec.short}-sub`);
+        const subEl = document.getElementById(`hero-${spec.short}-sub`);
 
         if (card) card.classList.toggle("is-offline", !spec.active);
 
@@ -616,14 +549,16 @@
             ? `${Number(t.hum).toFixed(1)}% <span class="bm-unit">RH</span>`
             : `--.-% <span class="bm-unit">RH</span>`;
         }
-        if (badgeEl) {
+        if (subEl) {
           if (spec.isHw) {
-            if (spec.active) setStatusBadge(badgeEl, "ok", "ESP32 live");
-            else setStatusBadge(badgeEl, "lag", "ESP32 awaiting");
+            subEl.textContent = spec.active ? "ESP32 live" : "ESP32 awaiting";
+            subEl.className = `bm-sub ${spec.active ? "ok" : "lag"}`;
           } else if (spec.active) {
-            setStatusBadge(badgeEl, "ok", "live");
+            subEl.textContent = "live";
+            subEl.className = "bm-sub ok";
           } else {
-            setStatusBadge(badgeEl, "down", "offline");
+            subEl.textContent = "offline";
+            subEl.className = "bm-sub";
           }
         }
 
@@ -664,7 +599,7 @@
       }).length;
       setProbe("r-docker", vm.online ? `${dkUp}/3` : "0/3", "containers", !vm.online ? "down" : (dkUp >= 3 ? "ok" : "lag"));
 
-      // 2x2 Summary Tiles (accurate counts & health tones)
+      // 2x2 Summary Tiles (accurate counts & subtle health dots)
       const setDot = (id, tone) => {
         const el = document.getElementById(id);
         if (el) el.className = `dot ${tone}`;
@@ -720,7 +655,7 @@
       }
       setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
 
-      // Sensors View (.sw switches + live/offline/paused badges + dimmed styling)
+      // Sensors View (.sw switches + understated monospace live/offline/paused status)
       const swEsp = document.getElementById("sw-esp32");
       if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
       document.getElementById("esp32-banner")?.classList.toggle("hidden", !st.isEsp32);
@@ -746,7 +681,10 @@
           const brTone = !st.bridgeRunning ? "lag" : (st.activeSensors === 0 ? "lag" : (st.brokerUp && st.nginxUp ? "ok" : "down"));
           const brText = !st.bridgeRunning ? "paused" : (st.activeSensors === 0 ? "idle" : "live");
           if (dot) dot.className = `dot ${brTone}`;
-          setStatusBadge(badge, brTone, brText);
+          if (badge) {
+            badge.textContent = brText;
+            badge.className = `row-state ${brTone}`;
+          }
           if (pid) pid.textContent = procRunning ? `PID ${procs[item.key].pid}` : "";
           if (subEl) {
             subEl.textContent = st.bridgeRunning
@@ -762,7 +700,10 @@
             label = item.active ? "ESP32 live" : "ESP32 awaiting";
           }
           if (dot) dot.className = `dot ${tone}`;
-          setStatusBadge(badge, tone, label);
+          if (badge) {
+            badge.textContent = label;
+            badge.className = `row-state${item.active ? " ok" : (item.hwLocked ? " lag" : "")}`;
+          }
           if (pid) pid.textContent = procRunning ? `PID ${procs[item.key].pid}` : (item.hwLocked ? "HARDWARE" : "");
           if (val) {
             const t = d.telemetry?.[item.key];
@@ -834,7 +775,7 @@
           }
           const embedTab = p.id === "grafana_3000" ? "grafana" : (p.id === "nodered_1880" ? "nodered" : null);
           const embedBtn = embedTab ? `<button class="s-pill" type="button" data-go-embed="${embedTab}">Embed</button>` : "";
-          const openLink = p.url ? `<a class="s-pill" href="${esc(p.url)}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
+          const openLink = p.url ? `<a class="quick-pill" href="${esc(p.url)}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
           return `<div class="sys-row">
             <div class="sys-row-l">
               <span class="dot ${dotCls}"></span>
@@ -883,16 +824,12 @@
         vm_stats: vm,
       });
     } catch {
-      const pBadge = document.getElementById("pipeline-badge");
-      const pDot = document.getElementById("pipeline-dot");
-      const pTag = document.getElementById("pipeline-tag");
-      if (pBadge) pBadge.className = "pipeline-badge down";
-      if (pDot) pDot.className = "dot down";
-      if (pTag) pTag.textContent = "Panel offline";
       const hl = document.getElementById("headline");
-      const sub = document.getElementById("sub");
+      const subDot = document.getElementById("sub-dot");
+      const subText = document.getElementById("sub-text");
       if (hl) hl.textContent = "Panel offline.";
-      if (sub) sub.textContent = "Cannot reach local Control Panel backend at /api/state.";
+      if (subDot) subDot.className = "dot down";
+      if (subText) subText.textContent = "Cannot reach local Control Panel backend at /api/state.";
     }
   }
 
@@ -1103,7 +1040,7 @@
 
     setBtnLoading(btn, true, busyText, idleText);
     if (otherBtn) otherBtn.disabled = true;
-    setExpStatus("export-pdf-status", "", isPdf ? "Rendering styled PDF report…" : "Generating HTML preview…");
+    setExpStatus("export-pdf-status", "", isPdf ? "Rendering PDF report…" : "Generating HTML preview…");
 
     try {
       const res = await fetch("/api/export/report", {
@@ -1270,10 +1207,10 @@
     });
 
     // Embedded Grafana & Node-RED workspace controls
+    document.getElementById("btn-grafana-kiosk")?.addEventListener("click", toggleGrafanaKiosk);
     for (const key of Object.keys(EMBEDS)) {
       const cfg = EMBEDS[key];
       document.getElementById(cfg.reloadBtnId)?.addEventListener("click", () => reloadEmbed(key));
-      document.getElementById(cfg.fsBtnId)?.addEventListener("click", () => toggleEmbedFullscreen(key));
       document.getElementById(cfg.retryBtnId)?.addEventListener("click", async () => {
         await poll();
         const pMap = Object.fromEntries((LAST_STATE?.probes || []).map(p => [p.id, p]));
@@ -1283,7 +1220,6 @@
         }
       });
     }
-    document.addEventListener("fullscreenchange", updateFullscreenButtons);
 
     // Customize Popover
     const custPill = document.getElementById("cust-pill");
@@ -1300,13 +1236,6 @@
         custPill?.setAttribute("aria-expanded", "false");
       }
     });
-    document.getElementById("cust-theme")?.addEventListener("click", e => {
-      const btn = e.target.closest("[data-theme-opt]");
-      if (!btn) return;
-      PREFS.theme = btn.dataset.themeOpt === "light" ? "light" : "dark";
-      savePrefs();
-      applyTheme();
-    });
     custPop?.addEventListener("change", e => {
       const inp = e.target;
       if (!inp.dataset.prefGroup) return;
@@ -1321,9 +1250,8 @@
       applyPrefs();
     });
 
-    // Export Modal triggers & close
+    // Export Modal trigger & close (single top-nav Export button)
     document.getElementById("btn-open-export")?.addEventListener("click", () => openExportModal());
-    document.getElementById("btn-logs-export")?.addEventListener("click", () => openExportModal("csv"));
     document.getElementById("btn-export-close")?.addEventListener("click", closeExportModal);
     document.getElementById("export-modal")?.addEventListener("click", e => {
       if (e.target === e.currentTarget) closeExportModal();
@@ -1334,14 +1262,6 @@
       const modal = document.getElementById("export-modal");
       if (modal && !modal.classList.contains("hidden")) {
         closeExportModal();
-        return;
-      }
-      for (const cfg of Object.values(EMBEDS)) {
-        const shell = document.getElementById(cfg.shellId);
-        if (shell?.classList.contains("is-fullscreen")) {
-          shell.classList.remove("is-fullscreen");
-          updateFullscreenButtons();
-        }
       }
     });
 

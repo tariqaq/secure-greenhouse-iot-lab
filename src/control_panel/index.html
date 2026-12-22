@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -21,7 +21,7 @@
 </head>
 <body>
   <div class="app" id="app-shell">
-    <!-- 3-Column Carbon Minimal Navigation -->
+    <!-- 3-Column netbug Navigation -->
     <header class="nav">
       <div class="nav-l">
         <a class="wordmark" href="#live" data-tab="live">greenhouse</a>
@@ -39,23 +39,13 @@
       </nav>
 
       <div class="nav-r">
-        <button class="quick-pill export-pill" id="btn-open-export" type="button" aria-haspopup="dialog">
-          <svg class="pill-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 2.25v7.5m0 0L5.25 7M8 9.75L10.75 7M2.75 11.5v1.25c0 .55.45 1 1 1h8.5c.55 0 1-.45 1-1V11.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span>Export</span>
-        </button>
+        <button class="quick-pill" id="btn-open-export" type="button" aria-haspopup="dialog">Export</button>
         <div class="pop-wrap">
           <button class="quick-pill" id="cust-pill" type="button" aria-expanded="false" aria-controls="cust-pop">Customize</button>
           <div class="popover hidden" id="cust-pop" role="dialog" aria-label="Customize dashboard">
             <div class="pop-head">
               <span class="pop-title">Customize</span>
               <button class="pop-reset" id="btn-cust-reset" type="button">Reset</button>
-            </div>
-            <div class="pop-sec">Appearance</div>
-            <div class="pop-theme-seg" id="cust-theme" role="group" aria-label="Theme">
-              <button class="seg-opt active" type="button" data-theme-opt="dark">Dark</button>
-              <button class="seg-opt" type="button" data-theme-opt="light">Light</button>
             </div>
             <div class="pop-sec">Live sections</div>
             <div class="pop-list" id="cust-widgets"></div>
@@ -70,12 +60,8 @@
     <section class="view active" id="view-live">
       <div class="hero">
         <div class="hero-l">
-          <div class="pipeline-badge" id="pipeline-badge">
-            <span class="dot" id="pipeline-dot"></span>
-            <span id="pipeline-tag">Probing pipeline…</span>
-          </div>
           <h1 class="headline" id="headline">Connecting…</h1>
-          <p class="hero-sub" id="sub">Checking Mosquitto mTLS :8883, Bridge, and Ubuntu VM :8443…</p>
+          <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">mTLS 8883 → HTTPS mTLS 8443 · 192.168.56.10</span></p>
           <div class="hero-actions">
             <button class="pill-btn primary" id="btn-start-all" type="button">Start all</button>
             <button class="pill-btn" id="btn-stop-all" type="button">Stop all</button>
@@ -87,7 +73,7 @@
           <div class="big-metric is-offline" id="hero-s01">
             <div class="bm-head">
               <span class="bm-label">sensor01 · Zone A</span>
-              <span class="status-badge down" id="hero-s01-sub"><span class="badge-dot"></span>offline</span>
+              <span class="bm-sub" id="hero-s01-sub">offline</span>
             </div>
             <div class="metric-pair">
               <span class="bm-val" id="hero-s01-temp">--.-°C</span>
@@ -98,7 +84,7 @@
           <div class="big-metric is-offline" id="hero-s02b">
             <div class="bm-head">
               <span class="bm-label">sensor02b · Zone B</span>
-              <span class="status-badge down" id="hero-s02b-sub"><span class="badge-dot"></span>offline</span>
+              <span class="bm-sub" id="hero-s02b-sub">offline</span>
             </div>
             <div class="metric-pair">
               <span class="bm-val" id="hero-s02b-temp">--.-°C</span>
@@ -229,7 +215,7 @@
               <div class="row-k">
                 <span class="dot down" id="dot-s01"></span>
                 <span>sensor01</span>
-                <span class="status-badge down" id="badge-s01"><span class="badge-dot"></span>offline</span>
+                <span class="row-state" id="badge-s01">offline</span>
                 <span class="row-pid" id="pid-s01"></span>
               </div>
               <div class="row-s" id="sub-s01">Zone A simulator · mTLS 8883</div>
@@ -248,7 +234,7 @@
               <div class="row-k">
                 <span class="dot down" id="dot-s02b"></span>
                 <span>sensor02b</span>
-                <span class="status-badge down" id="badge-s02b"><span class="badge-dot"></span>offline</span>
+                <span class="row-state" id="badge-s02b">offline</span>
                 <span class="row-pid" id="pid-s02b"></span>
               </div>
               <div class="row-s" id="sub-s02b">Zone B simulator (replaces revoked sensor02)</div>
@@ -267,7 +253,7 @@
               <div class="row-k">
                 <span class="dot down" id="dot-bridge"></span>
                 <span>MQTT → Mobius Bridge</span>
-                <span class="status-badge lag" id="badge-bridge"><span class="badge-dot"></span>paused</span>
+                <span class="row-state" id="badge-bridge">paused</span>
                 <span class="row-pid" id="pid-bridge"></span>
               </div>
               <div class="row-s" id="sub-bridge">mTLS 8883 → HTTPS mTLS 8443 forwarder</div>
@@ -295,7 +281,6 @@
           <input class="ev-search" id="log-q" type="search" placeholder="Filter lines…" autocomplete="off" />
           <button class="s-pill" id="btn-log-pause" type="button">Pause</button>
           <button class="s-pill" id="btn-log-clear" type="button">Clear</button>
-          <button class="s-pill accent" id="btn-logs-export" type="button">Export</button>
         </div>
       </div>
 
@@ -368,34 +353,31 @@
     <!-- VIEW 5: EMBEDDED GRAFANA -->
     <section class="view" id="view-grafana">
       <div class="embed-shell" id="shell-grafana">
-        <div class="embed-bar">
-          <div class="embed-bar-l">
-            <h2 class="embed-title">Grafana</h2>
-            <span class="status-badge" id="embed-grafana-status"><span class="badge-dot"></span>Checking…</span>
-            <span class="embed-hint">RBAC: <code>secadmin</code> (Admin) / <code>operator</code> (Viewer) / <code>auditor</code> (Viewer)</span>
-          </div>
-          <div class="embed-bar-r">
-            <button class="s-pill" id="btn-grafana-reload" type="button">Reload</button>
-            <a class="s-pill" href="http://127.0.0.1:3000/" target="_blank" rel="noopener">Open in New Tab &#8599;</a>
-            <button class="s-pill" id="btn-grafana-fs" type="button">Fullscreen</button>
-          </div>
+        <div class="embed-strip">
+          <button class="embed-link" id="btn-grafana-kiosk" type="button">Grafana Menu</button>
+          <span class="embed-sep" aria-hidden="true">&middot;</span>
+          <button class="embed-link" id="btn-grafana-reload" type="button">Refresh</button>
+          <span class="embed-sep" aria-hidden="true">&middot;</span>
+          <a class="embed-link" id="link-grafana-open" href="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1" target="_blank" rel="noopener">Open &#8599;</a>
         </div>
         <div class="embed-stage">
           <iframe
             class="embed-frame hidden"
             id="iframe-grafana"
-            data-src="http://127.0.0.1:3000/"
-            title="Grafana Monitoring Dashboard"
+            data-src="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1&amp;kiosk"
+            data-src-clean="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1&amp;kiosk"
+            data-src-menu="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1"
+            title="Greenhouse security monitoring — Grafana"
             allow="fullscreen"
           ></iframe>
           <div class="embed-fallback" id="embed-grafana-offline">
             <div class="fallback-card">
-              <span class="status-badge down"><span class="badge-dot"></span>Tunnel offline</span>
-              <h3 class="fallback-title">Grafana is unreachable on 127.0.0.1:3000</h3>
+              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:3000 unreachable</span></div>
+              <h3 class="fallback-title">Grafana tunnel offline</h3>
               <p class="fallback-sub">Verify the Ubuntu Server VM (<code>192.168.56.10</code>), Docker <code>grafana</code> container, and SSH local port-forward tunnel are running.</p>
               <div class="fallback-actions">
-                <button class="pill-btn primary" id="btn-grafana-retry" type="button">Retry Connection</button>
-                <a class="pill-btn" href="http://127.0.0.1:3000/" target="_blank" rel="noopener">Open in New Tab &#8599;</a>
+                <button class="pill-btn primary" id="btn-grafana-retry" type="button">Retry</button>
+                <a class="pill-btn" href="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1" target="_blank" rel="noopener">Open &#8599;</a>
               </div>
             </div>
           </div>
@@ -406,17 +388,10 @@
     <!-- VIEW 6: EMBEDDED NODE-RED -->
     <section class="view" id="view-nodered">
       <div class="embed-shell" id="shell-nodered">
-        <div class="embed-bar">
-          <div class="embed-bar-l">
-            <h2 class="embed-title">Node-RED</h2>
-            <span class="status-badge" id="embed-nodered-status"><span class="badge-dot"></span>Checking…</span>
-            <span class="embed-hint">Security alerting &amp; InfluxDB flow engine · Admin auth on <code>127.0.0.1:1880</code></span>
-          </div>
-          <div class="embed-bar-r">
-            <button class="s-pill" id="btn-nodered-reload" type="button">Reload</button>
-            <a class="s-pill" href="http://127.0.0.1:1880/" target="_blank" rel="noopener">Open in New Tab &#8599;</a>
-            <button class="s-pill" id="btn-nodered-fs" type="button">Fullscreen</button>
-          </div>
+        <div class="embed-strip">
+          <button class="embed-link" id="btn-nodered-reload" type="button">Refresh</button>
+          <span class="embed-sep" aria-hidden="true">&middot;</span>
+          <a class="embed-link" href="http://127.0.0.1:1880/" target="_blank" rel="noopener">Open &#8599;</a>
         </div>
         <div class="embed-stage">
           <iframe
@@ -428,12 +403,12 @@
           ></iframe>
           <div class="embed-fallback" id="embed-nodered-offline">
             <div class="fallback-card">
-              <span class="status-badge down"><span class="badge-dot"></span>Tunnel offline</span>
-              <h3 class="fallback-title">Node-RED is unreachable on 127.0.0.1:1880</h3>
+              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:1880 unreachable</span></div>
+              <h3 class="fallback-title">Node-RED tunnel offline</h3>
               <p class="fallback-sub">Verify the Ubuntu Server VM (<code>192.168.56.10</code>), Docker <code>nodered</code> container, and SSH local port-forward tunnel are running.</p>
               <div class="fallback-actions">
-                <button class="pill-btn primary" id="btn-nodered-retry" type="button">Retry Connection</button>
-                <a class="pill-btn" href="http://127.0.0.1:1880/" target="_blank" rel="noopener">Open in New Tab &#8599;</a>
+                <button class="pill-btn primary" id="btn-nodered-retry" type="button">Retry</button>
+                <a class="pill-btn" href="http://127.0.0.1:1880/" target="_blank" rel="noopener">Open &#8599;</a>
               </div>
             </div>
           </div>
@@ -473,8 +448,8 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 class="modal-title" id="export-modal-title">Export Data &amp; Security Report</h2>
-          <p class="modal-meta" id="export-modal-meta">Live telemetry history, logs, and publication-grade PDF reports</p>
+          <h2 class="modal-title" id="export-modal-title">Export</h2>
+          <p class="modal-meta" id="export-modal-meta">Live telemetry history, logs, and PDF reports</p>
         </div>
         <button class="modal-close" id="btn-export-close" type="button" aria-label="Close export dialog">&times;</button>
       </div>
@@ -609,7 +584,7 @@
       <!-- TAB 2: PDF REPORT -->
       <div class="modal-body hidden" id="export-pane-pdf">
         <div class="banner warn hidden" id="pdf-cap-warn">
-          Headless PDF engine unavailable on this host — you can still use <strong>Preview Report</strong> and print to PDF from your browser.
+          Headless PDF engine unavailable on this host — use <strong>Preview Report</strong> and print to PDF from your browser.
         </div>
 
         <div class="exp-inputs-grid">
