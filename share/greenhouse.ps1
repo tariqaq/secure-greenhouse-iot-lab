@@ -5,6 +5,8 @@ param(
     [switch]$Lan
 )
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell inherits a module path it cannot use
+if ($PSVersionTable.PSEdition -eq 'Desktop') { $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') }
 
 # Every setting that has to match the original laptop
 $HostIp = '192.168.56.1'

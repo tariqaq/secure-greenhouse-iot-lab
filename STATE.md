@@ -27,7 +27,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **25/25 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **30/30 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## 23 Dec 2026 Live-State Sync (observed)
@@ -44,13 +44,28 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there.
 - 3D label "Gateway" renamed to "Broker & Bridge" (Mosquitto and the bridge on the laptop); "gateway" now always means the VM side, as in Lab 4 and the videos.
 - VM status needs two missed polls before showing offline. `unittest` 25/25 PASS.
-- Showcase videos finished, 1920x1080 at 60 fps with English captions, stored outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (2:15, ElevenLabs voice, 1,663 credits) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (2:54, local Chatterbox Multilingual voice). On-screen labels name the real components, ports and attack types (updated 23 Dec; narration unchanged). Music and effects are synthesised by `showcase/audio/score.py`. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
+- Showcase videos (23 Dec, second version), 1920x1080 at 60 fps with English captions, outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (1:28) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (1:29). Both voices are from ElevenLabs (`eleven_v4`; Tyler for English, Ijam for Malay; 2,551 credits for two takes each). The narration uses the real terms: MQTT without TLS, X.509, mutual TLS, ACL, JSON payload, CRL, SSH brute force, origin spoofing. Rendered on the RTX 4060. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
 
-## Running State (checked 23 Dec 2026, 04:50 +08:00)
+## 23 Dec 2026 Audit, 3D Speed and Second-Laptop Package (observed)
 
-- All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up after a laptop reboot. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
-- Broker config, ACL, CRL, nginx site, Compose file, Node-RED flows and settings, Grafana dashboard, backup script and log shipper on the live system are identical to the repository.
-- Python `unittest` 25/25 PASS, `node tests/monitoring.test.cjs` PASS, `node --check` PASS on `app.js`, `scene3d.js` and `minimal.js`.
+- **Code audit:** 25 findings, fixed or listed here. Main fixes in the running system:
+  - The panel keeps one SSH session to the VM. Before, it logged in every few seconds and filled the auth log.
+  - Only one panel can use port 8788. Killing it also ends its sensors and bridge (6 child processes before, 0 after).
+  - Control requests from another website are refused (`403`). Clear works on every log. Export counts are the real ones.
+  - Bridge, simulator and log shipper survive hostile JSON and a broker restart.
+  - Node-RED does not repeat old nginx alerts after a restart, and names the verified certificate as the source. Live test: five requests with changing false origins raised one `brute-force` alert for `dashboard`.
+  - Container logs are limited to 3 files of 10 MB. `deploy/monitoring/backup.sh` ran on the VM with `BACKUP_OK`; it needs `sudo`.
+- **Known limits:** `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level. In ESP32 mode the panel cannot show readings from real hardware yet: it reads the simulator output, so it needs an MQTT subscriber first.
+- **3D view:** static meshes merged, shadows at 12 Hz, no lighting in settled Minimal view. World went from 825 to about 230 draw calls and from about 2.0 to 0.6 ms for each frame at full load on the RTX 4060; Minimal from 847 to about 80 calls and from 1.8 to 0.4 ms. It draws at the display's refresh rate. The transition takes 2.1 s instead of 3.9 s. The idle orbit has the same speed at any refresh rate and no longer passes through trees.
+- **Node-RED flow:** laid out from left to right in five labelled groups: Inputs, Detection, Storage and two replies.
+- **Second-laptop package:** `D:\iot_secure_gh\Share_With_Friends` (outside git; contains private keys) with `iot_ubuntu_server.zip`, `iotproject.zip` and the files from `share/`. Tested on this laptop from an empty folder with a space in its name: unpack, register the VM copy, start, readings in Mobius, check, start again, stop. Not tested, because they already exist here: installing Mosquitto, Python and OpenSSH, creating a Host-Only adapter, and a different laptop. `ca.key` is left out.
+- **Lab 7:** the submitted report is `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README show it.
+
+## Running State (checked 23 Dec 2026, 05:55 +08:00)
+
+- All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
+- Broker config, ACL, CRL, Compose file, Node-RED flow and backup script on the live system match the repository. The Mosquitto service now restarts after a failure.
+- Python `unittest` 30/30 PASS, `node tests/monitoring.test.cjs` PASS, `node --check` PASS on `app.js`, `scene3d.js` and `minimal.js`.
 
 ### VM settings (user instruction, 23 Dec 2026)
 

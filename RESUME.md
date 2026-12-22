@@ -74,17 +74,18 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 25/25 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
+- **Offline unit tests:** Python `unittest` (`tests/`, 30/30 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 5 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
 - **Layered Revocation:** `sensor02` revoked in 90-day CRL + `sensor02b` active across Mosquitto (`6.35 s` recovery, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`).
-- **Complete Docs:** `README.md`, `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md` (Steps 1–10), `docs/LAB1_BASELINE.md`, `docs/LAB2_RTM.md`, `docs/LAB3_ANSWERS.md`, `docs/LAB4_5_ANSWERS.md`, `docs/LAB6_THREAT_MODEL.md` (+ `threatmodel/`), `docs/LAB7_REQUIREMENTS.md`, `docs/LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md`, `docs/LAB_AUDIT_REPORT.md`, `docs/REPRODUCIBLE_SETUP.md`.
+- **Second laptop:** `share/SETUP.md` and its scripts; package in `D:\iot_secure_gh\Share_With_Friends` (never commit or publish it).
+- **Complete Docs:** `README.md`, `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md` (Steps 1–10), `docs/LAB1_BASELINE.md`, `docs/LAB2_RTM.md`, `docs/LAB3_ANSWERS.md`, `docs/LAB4_5_ANSWERS.md`, `docs/LAB6_THREAT_MODEL.md` (+ `threatmodel/`), `docs/LAB7_REQUIREMENTS.md`, `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf` (as submitted), `docs/LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md`, `docs/LAB_AUDIT_REPORT.md`, `docs/REPRODUCIBLE_SETUP.md`.
 
 ---
 
 ## 5. Next Operational Steps
 
-1. **Physical ESP32 Hardware (`SR-13`, when available):** Flash `sensor01` credentials + dual-DHT22 sketch onto ESP32-2432S028R, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
+1. **Physical ESP32 Hardware (`SR-13`, when available):** First add an MQTT subscriber to the Control Panel, because it now reads only simulator output. Flash `sensor01` credentials + dual-DHT22 sketch onto ESP32-2432S028R, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

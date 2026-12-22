@@ -4,6 +4,8 @@ An IoT security testbed that monitors greenhouse temperature and humidity. Every
 
 Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubuntu Server VM.
 
+**[Presentation (PDF)](docs/presentation/Smart_Greenhouse_Presentation.pdf)** · **[Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf)** · **[Set it up on another laptop](share/SETUP.md)**
+
 ![Control Panel with the live 3D greenhouse](docs/img/panel-world.jpg)
 
 ## Architecture
@@ -31,17 +33,17 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 
 ### Measured results
 
-| Attack | Detected in |
-|---|---|
-| ACP change on Mobius | 0.24 s |
-| SSH brute force | 0.28 s |
-| Connection without a client certificate | 0.38 s |
-| Publishing to another sensor's topic | 0.55 s |
-| Injected 99.9 °C reading | under 1 s |
-| Spoofed oneM2M origin | 2.04 s |
-| Message flood | 58.00 s |
+| Attack | Time | Detected as |
+|---|---|---|
+| ACP change on Mobius | 0.24 s | Critical alert |
+| SSH brute force | 0.28 s | fail2ban ban |
+| Connection without a client certificate | 0.38 s | Security event |
+| Publishing to another sensor's topic | 0.55 s | Alert |
+| Injected 99.9 °C reading | about 1 s | Alert, clocks not exact |
+| Spoofed oneM2M origin | 2.04 s | Alert |
+| Message flood | 58.00 s | Alert, statistical rule |
 
-A stolen sensor was revoked and replaced in 6.35 s while the other sensor kept reporting. Method and evidence: [Lab 7 answers](docs/LAB7_ANSWERS.md).
+After `sensor02` was treated as stolen and revoked, its replacement was sending to the broker again in 6.35 s. Method, evidence and limits: [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf).
 
 ## Control Panel
 
@@ -114,10 +116,10 @@ node tests/monitoring.test.cjs
 | [Lab 3](docs/LAB3_ANSWERS.md) | PKI, mutual TLS, ACLs, signed updates |
 | [Labs 4 and 5](docs/LAB4_5_ANSWERS.md) | Server hardening, platform access control |
 | [Lab 6](docs/LAB6_THREAT_MODEL.md) | Threat model |
-| [Lab 7](docs/LAB7_ANSWERS.md) | Monitoring, attacks, revocation |
+| [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf) | Monitoring, attacks, incident response, as submitted |
 
 - **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md)
-- **Reports:** [presentation](docs/presentation/Smart_Greenhouse_Presentation.pdf), [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md)
+- **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md)
 - **Working notes:** [current state](STATE.md), [runbook](RESUME.md), [tasks](docs/TASKS.md)
 
 ## Status

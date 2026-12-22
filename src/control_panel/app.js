@@ -1146,6 +1146,11 @@
 
   async function loadDoc(name) {
     const body = document.getElementById("doc-body");
+    body?.classList.toggle("is-pdf", name.endsWith(".pdf"));
+    if (body && name.endsWith(".pdf")) {
+      body.innerHTML = `<iframe src="/${name}" title="${name.split("/").pop()}"></iframe>`;
+      return;
+    }
     if (body) body.innerHTML = "<p>Loading…</p>";
     try {
       const res = await fetch("/api/doc?name=" + encodeURIComponent(name));

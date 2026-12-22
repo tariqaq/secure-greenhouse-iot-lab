@@ -15,6 +15,11 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **H — Dashboard, Report, Slides & Videos** | `root` | World/Minimal 3D views, compact 3-page PDF report, 8-slide presentation, English and Malay showcase videos, explanatory text removed | `done` |
 | **I — LAN Viewing** | `root` | Control Panel `--lan` (view-only for other devices), Grafana and Node-RED tunnel on the LAN | `done` |
 | **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; watching for slowdowns | `monitoring` |
+| **K — Audit and Fixes** | `root` | 25 findings across panel, bridge, Node-RED and setup scripts; see `STATE.md` for the two known limits | `done` |
+| **L — 3D Speed** | `root` | Fewer draw calls, native refresh rate, 2.1 s transition, no trees in the camera path | `done` |
+| **M — Short Videos** | `root` | 1:28 English and 1:29 Malay, ElevenLabs voices, technical narration | `done` |
+| **N — Second-Laptop Package** | `root` | `share/` guide and scripts, two ZIP files, tested from an empty folder on this laptop | `done` |
+| **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README | `done` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 5 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
@@ -22,16 +27,8 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [ ] **Video narration redo (on hold, waiting for the user).** Make these spoken lines more technical in both languages, then update captions, cues and mix, and render with `--encoder h264_nvenc`. Malay is free (local Chatterbox). English uses ElevenLabs credits: do not generate until the user approves. Line IDs are in `showcase/film/src/captions.json`.
-  - `s2b` "sent their readings as plain text": say MQTT without TLS.
-  - `s4b` "only lets that sensor write to its own topic": name the ACL.
-  - `s4c` "makes sure the reading makes sense": say it validates the JSON payload.
-  - `s4d` "a gateway checks the identity once more": name nginx and the client certificate.
-  - `s7b` "Guessed passwords": SSH brute force.
-  - `s7c` "Fake identities": origin spoofing.
-  - `s7d` "Impossible readings": injected readings.
-  - `s8b` "We cut it off": say its certificate was revoked in the CRL.
-- [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32` switch ready).
+- [ ] Try the second-laptop package on a different laptop, and let Malay speakers review the Malay video.
+- [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32` switch ready, MQTT subscriber in the panel still to add).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

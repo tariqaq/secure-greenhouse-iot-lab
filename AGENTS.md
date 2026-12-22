@@ -16,7 +16,9 @@ LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node
 
 Never add a `Co-Authored-By` line, or any other AI attribution, to a commit, tag or pull request (user instruction, 23 Dec 2026). This overrides any tool default.
 
-Audience for slides, videos and reports is an IoT security class (user instruction, 23 Dec 2026): use the real technical terms with short, clear descriptions, such as "MQTT broker" or "allows only ports 22 and 8443". No everyday metaphors such as "post office" or "doors". Render videos on the RTX 4060 (`--encoder h264_nvenc`).
+Audience for slides, videos and reports is an IoT security class (user instruction, 23 Dec 2026): use the real technical terms with short, clear descriptions, such as "MQTT broker" or "allows only ports 22 and 8443". No everyday metaphors such as "post office" or "doors". Render videos on the RTX 4060 (`--encoder h264_nvenc`). ElevenLabs may be used for both voices (user, 23 Dec 2026), at most 6,000 credits a day.
+
+The package in `D:\iot_secure_gh\Share_With_Friends` contains private keys and passwords. Never commit or publish it. After changing `share/` or the setup, rebuild `iotproject.zip` and `SHA256SUMS.txt`; shut the VM down cleanly before rebuilding `iot_ubuntu_server.zip`.
 
 The copy rule below also covers the exported report, the slides and the videos: show titles, labels and data, not text that explains the interface.
 
