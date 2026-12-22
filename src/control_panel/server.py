@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -41,8 +42,8 @@ ALLOWED_DOCS = {
 }
 
 PROBES = [
-    {"id": "mosquitto_8883", "label": "Mosquitto mTLS", "host": "192.168.56.1", "port": 8883},
-    {"id": "mosquitto_1883", "label": "Plaintext MQTT", "host": "192.168.56.1", "port": 1883, "expect_closed": True},
+    {"id": "mosquitto_8883", "label": "Mosquitto mTLS", "host": "192.168.56.1", "port": 8883, "local_listen": True},
+    {"id": "mosquitto_1883", "label": "Plaintext MQTT", "host": "192.168.56.1", "port": 1883, "expect_closed": True, "local_listen": True},
     {"id": "vm_ssh", "label": "Ubuntu VM SSH", "host": "192.168.56.10", "port": 22},
     {"id": "nginx_8443", "label": "Nginx mTLS / Mobius", "host": "192.168.56.10", "port": 8443},
     {"id": "grafana_3000", "label": "Grafana", "host": "127.0.0.1", "port": 3000, "url": "http://127.0.0.1:3000"},
@@ -137,6 +138,35 @@ class FILETIME(ctypes.Structure):
 
 def _ft_to_int(ft: FILETIME) -> int:
     return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+
+
+def _is_local_tcp_listening(host: str, port: int):
+    """Check local Windows TCP listening sockets via GetTcpTable without opening a connection."""
+    if sys.platform != "win32":
+        return None
+    try:
+        iphlpapi = ctypes.windll.iphlpapi
+        size = ctypes.c_ulong(0)
+        rc = iphlpapi.GetTcpTable(None, ctypes.byref(size), False)
+        if rc not in (0, 122) or size.value == 0:
+            return None
+        for _ in range(2):
+            buf = (ctypes.c_ubyte * size.value)()
+            rc = iphlpapi.GetTcpTable(ctypes.byref(buf), ctypes.byref(size), False)
+            if rc != 122:
+                break
+        if rc != 0:
+            return None
+        num = struct.unpack_from("<I", buf, 0)[0]
+        for i in range(num):
+            state, local_addr, local_port, _, _ = struct.unpack_from("<IIIII", buf, 4 + i * 20)
+            if state == 2 and socket.ntohs(local_port & 0xFFFF) == port:
+                ip = socket.inet_ntoa(struct.pack("<I", local_addr))
+                if ip in (host, "0.0.0.0"):
+                    return True
+        return False
+    except Exception:
+        return None
 
 
 class MEMORYSTATUSEX(ctypes.Structure):
@@ -353,6 +383,8 @@ class TelemetryCache:
     def __init__(self):
         self.lock = threading.Lock()
         self._prev_cpu_times = None
+        self._cached_logshipper = False
+        self._cached_git = {"head": "unknown", "branch": "main"}
         self.data = {
             "probes": [dict(p, up=False, latency_ms=None) for p in PROBES],
             "git": {"head": "unknown", "branch": "main"},
@@ -373,15 +405,19 @@ class TelemetryCache:
     def _probe_tcp(self, item: dict, timeout: float = 0.35) -> dict:
         start = time.perf_counter()
         ok = False
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
-        try:
-            sock.connect((item["host"], item["port"]))
-            ok = True
-        except OSError:
-            ok = False
-        finally:
-            sock.close()
+        listening = _is_local_tcp_listening(item["host"], item["port"]) if item.get("local_listen") else None
+        if listening is not None:
+            ok = listening
+        else:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
+            try:
+                sock.connect((item["host"], item["port"]))
+                ok = True
+            except OSError:
+                ok = False
+            finally:
+                sock.close()
         return {
             "id": item["id"],
             "label": item["label"],
@@ -407,7 +443,7 @@ class TelemetryCache:
         except Exception:
             return {"head": "unknown", "branch": "main"}
 
-    def _collect_host_stats(self) -> dict:
+    def _collect_host_stats(self, check_logshipper: bool = True) -> dict:
         cpu_pct = 0.0
         try:
             idle_ft, kernel_ft, user_ft = FILETIME(), FILETIME(), FILETIME()
@@ -448,20 +484,23 @@ class TelemetryCache:
         except Exception:
             pass
 
-        logshipper_running = False
-        try:
-            res = subprocess.run(
-                [
-                    "powershell",
-                    "-NoProfile",
-                    "-Command",
-                    "(Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { $_.CommandLine -like '*logshipper.py*' }).Count -gt 0",
-                ],
-                capture_output=True, text=True, timeout=4.0, check=False,
-            )
-            logshipper_running = res.stdout.strip().lower() == "true"
-        except Exception:
-            pass
+        logshipper_running = self._cached_logshipper
+        if check_logshipper:
+            logshipper_running = False
+            try:
+                res = subprocess.run(
+                    [
+                        "powershell",
+                        "-NoProfile",
+                        "-Command",
+                        "(Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { $_.CommandLine -like '*logshipper.py*' }).Count -gt 0",
+                    ],
+                    capture_output=True, text=True, timeout=4.0, check=False,
+                )
+                logshipper_running = res.stdout.strip().lower() == "true"
+            except Exception:
+                pass
+            self._cached_logshipper = logshipper_running
 
         return {
             "cpu_pct": cpu_pct,
@@ -529,12 +568,15 @@ class TelemetryCache:
     def _loop(self):
         tick = 0
         while not self._stop.is_set():
+            refresh_slow = (tick % 6 == 0)
             with ThreadPoolExecutor(max_workers=len(PROBES) + 2) as pool:
                 probe_futs = [pool.submit(self._probe_tcp, p, 0.35) for p in PROBES]
-                git_fut = pool.submit(self._probe_git)
-                host_fut = pool.submit(self._collect_host_stats)
+                git_fut = pool.submit(self._probe_git) if refresh_slow else None
+                host_fut = pool.submit(self._collect_host_stats, refresh_slow)
                 probes = [f.result() for f in probe_futs]
-                git_info = git_fut.result()
+                if git_fut is not None:
+                    self._cached_git = git_fut.result()
+                git_info = self._cached_git
                 host_stats = host_fut.result()
 
             mosq_log = self._collect_mosquitto_log()
