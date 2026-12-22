@@ -1,7 +1,7 @@
 # Resume Runbook — Current Verified Checkpoint
 
 **STATUS: Labs 1–7, Lab 5A, Wave 3 & 22 Dec 2026 Compliance Audit COMPLETE & VERIFIED.**  
-Updated: 22 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
+Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
 
 ---
 
@@ -19,10 +19,10 @@ Updated: 22 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 - **Windows 11 Host (`192.168.56.1` / `gw.greenhouse.lab`):**
   - Eclipse Mosquitto 2.1.4 service (`192.168.56.1:8883` mTLS + `tls_version tlsv1.2` + ACL + 90-day CRL; plaintext `:1883` closed). Config in `deploy/broker/secure.conf` & `deploy/broker/acl` (deployed to `C:\Program Files\mosquitto\mosquitto.conf` & `C:\ProgramData\greenhouse-lab\`).
   - Scoped firewall rule `GreenhouseLab-MQTT-HostOnly` (TCP `8883` from `192.168.56.0/24` to `192.168.56.1`).
-  - `src/control_panel/server.py` (`netbug` UI + 3D Greenhouse Twin at `http://127.0.0.1:8788`), managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py` (`Cbridge`).
+  - `src/control_panel/server.py` (`netbug` UI + 3D Greenhouse Twin + CSV/ZIP & PDF/HTML Export Modal + Embedded Grafana/Node-RED tabs at `http://127.0.0.1:8788`), managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py` (`Cbridge`), with pipeline-accurate Live/3D state tracking, auto-scrolling Logs, and high-contrast dark/light themes.
   - Windows `src/logshipper.py` shipping Mosquitto events to `secmon/windows/events` over mTLS `:8883`.
 - **Ubuntu 24.04.5 Server VM (`iot_ubuntu_server`, `192.168.56.10/24`, `3072 MB / 4 cores`, Hyper-V paravirt):**
-  - `mysql` (`127.0.0.1:3306`), `mobius` (`127.0.0.1:7579`, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 4 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor`).
+  - `mysql` (`127.0.0.1:3306`), `mobius` (`127.0.0.1:7579`, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 4 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor` and `GF_SECURITY_ALLOW_EMBEDDING=true` for Control Panel iframe embedding).
 
 ### Standard Verified SSH & Tunnel Commands
 
@@ -49,7 +49,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`) and VM `node tests/monitoring.test.cjs` PASS.
+- **Offline unit tests:** Python `unittest` (`tests/`, 24/24 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 5 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
 - **Layered Revocation:** `sensor02` revoked in 90-day CRL + `sensor02b` active across Mosquitto (`6.35 s` recovery, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`).
@@ -63,5 +63,5 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 23:33 +08:00): Clean shutdown verified before laptop restart (VM `iot_ubuntu_server` `poweroff`, fixed 3072 MB RAM / 4 cores; Windows Mosquitto + host daemons stopped). Synced with Wave 3 Lab 7 TTDs (all 5 alert rules <60 s, 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred.
+Current checkpoint (2026-12-23 01:17 +08:00): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 upgrades (CSV/ZIP & PDF/HTML export modal, embedded Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, high-contrast polish) implemented & verified (`24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred.
 <!-- /live-checkpoint -->

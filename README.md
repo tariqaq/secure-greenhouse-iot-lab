@@ -15,7 +15,7 @@ flowchart LR
     MQ["Mosquitto Broker (mTLS :8883, ACL + 90d CRL)"]
     BR["src/bridge.py (Cbridge, managed by Control Panel)"]
     WLOG["Windows logshipper.py"]
-    CP["netbug Control Panel + 3D Twin (:8788)"]
+    CP["netbug Control Panel + 3D Twin (:8788, Exports + Embedded UIs)"]
   end
 
   subgraph UbuntuVM["Ubuntu Server VM (192.168.56.10, UFW + fail2ban + RBAC)"]
@@ -25,7 +25,7 @@ flowchart LR
     ULOG["greenhouse-logshipper.service"]
     NR["Node-RED 4 (:1880 local, adminAuth)"]
     INF[("InfluxDB 2.7 (30d retention, private net)")]
-    GF["Grafana 11.4.0 (:3000 local, RBAC)"]
+    GF["Grafana 11.4.0 (:3000 local, RBAC + iframe embed)"]
   end
 
   S1 -->|"MQTT mTLS :8883"| MQ
@@ -81,12 +81,16 @@ flowchart LR
 
 ## Quick Start (Control Panel & Reproducible Setup)
 
-- **Local Control Panel (`netbug` UI + 3D Greenhouse Twin):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788` (realistic twilight Three.js 3D greenhouse with `InstancedMesh` GPU optimization & off-tab pause, live clamped callouts for `sensor01`/`sensor02b`/`Gateway · Mosquitto 8883`, unobstructed `Zone A`/`Zone B`/`Inside` camera views, 4 s idle slow-orbit, equal-weight Temp+Humidity hero readouts, 1 s non-blocking VM/Host telemetry via verified SSH `known_hosts`, 7 live log streams, Customize popover, `ESP32 Hardware` swap mode, Grafana `:3000` + Node-RED `:1880` quick-launch, and formatted Markdown doc viewer).
+- **Local Control Panel (`netbug` UI + 3D Greenhouse Twin):** `python src/control_panel/server.py` → open `http://127.0.0.1:8788`:
+  - **Pipeline-Accurate Live Dashboard & 3D Digital Twin:** Twilight Three.js greenhouse (`InstancedMesh` GPU optimization, off-tab pause, 4 s idle slow-orbit) with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, optical sensor & bridge→Mobius uplink conduits, overlap-solved high-contrast clamped callouts, and strict pipeline state synchronization (`Telemetry streaming.`, `Bridge paused.`, `Sensors offline.`, `Partial telemetry.`, `Platform degraded.`, `Broker offline.`) — halting/purging particles and dimming badges immediately when a sensor, bridge, broker, or VM service stops.
+  - **Embedded Grafana & Node-RED Tabs:** Center pill nav (`Live | Sensors | Logs | System | Grafana | Node-RED | Docs`) with persistent lazy-loaded `<iframe>` workspaces (`http://127.0.0.1:3000/` & `http://127.0.0.1:1880/`), live tunnel probes, Reload/New Tab/Fullscreen controls, offline fallback cards, and full native RBAC login (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_SECURITY_COOKIE_SAMESITE=lax`, `GF_SECURITY_COOKIE_SECURE=false` — `X-Frame-Options` removed while unauthenticated `/api/org` remains `401`).
+  - **Customizable CSV/ZIP & Beautiful PDF/HTML Report Export Modal (`src/control_panel/exporters.py`):** Export rolling telemetry (up to 2,000 readings) and 500-line in-memory logs across 8 datasets (`telemetry`, `mosquitto`, `nginx_onem2m`, `ubuntu_auth`, `docker_monitoring`, `bridge`, `sensors_proc`, `system_snapshot`) as single RFC-4180 CSV or ZIP archive with configurable timestamps & `#` metadata, or generate Light/Dark A4/Letter executive PDF/HTML reports featuring KPI cards, inline SVG temperature/humidity trend charts, security posture, VM/Docker status, sanitized log excerpts, and Labs 1–7 compliance matrix (`POST /api/export/csv`, `POST /api/export/report`).
+  - **Auto-Scrolling Logs & High-Contrast Polish:** 7 live log streams that automatically pin to the latest line on view/tab switch (`Jump to latest ↓` shown only after manual upward scroll), high-contrast dark & light themes, 1 s non-blocking VM/Host telemetry via verified `.local/known_hosts` SSH, `ESP32 Hardware` swap mode, and formatted Markdown doc viewer.
 - **Reproduce on Fresh Windows 11 + VirtualBox:** `powershell -ExecutionPolicy Bypass -File scripts/setup-all.ps1 -Phase all -DryRun` (see [docs/REPRODUCIBLE_SETUP.md](docs/REPRODUCIBLE_SETUP.md) for phased execution).
 
 ## Repository Layout
 
-- `src/` — Sensor simulator (`simulator.py`), secure/baseline bridges (`bridge.py`, `baseline_bridge.py`), signed updater (`updater.py`), log shipper (`logshipper.py`), and `netbug` Control Panel (`control_panel/`).
+- `src/` — Sensor simulator (`simulator.py`), secure/baseline bridges (`bridge.py`, `baseline_bridge.py`), signed updater (`updater.py`), log shipper (`logshipper.py`), and `netbug` Control Panel (`control_panel/` incl. `exporters.py`, `scene3d.js`).
 - `deploy/` — Mosquitto configs/ACLs (`broker/`), Ubuntu/Mobius/nginx/systemd (`platform/`), and Docker Compose/Node-RED/Grafana/backup (`monitoring/`).
 - `threatmodel/` — OWASP Threat Dragon v2 model JSON and rendered DFD PNG (`Lab 6`).
 - `scripts/` — PKI & 90-day CRL tooling (`generate_pki.py`, `manage_crl.py`), broker setup, phased reproducibility (`setup-all.ps1`), and live verification harnesses (`verify-mqtt.py`, `verify-platform.py`).
@@ -97,5 +101,5 @@ flowchart LR
 Original course materials, private keys, `.env` secrets, credentials, and raw live evidence captures remain local under git-ignored directories (`.local/`, `mainfiles/`, `project_context/`) and are excluded from this public repository.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), and 22 Dec 2026 compliance remediation verified on live testbed. VM allocation remains 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred pending hardware.
+Current checkpoint (2026-12-23 01:17 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), 22 Dec compliance remediation, live Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, RBAC intact), and Control Panel v2 upgrades (CSV/ZIP & PDF/HTML export modal, embedded Grafana/Node-RED tabs, pipeline-accurate Live/3D Twin states, auto-scrolling Logs, high-contrast UI) verified. VM allocation remains fixed at 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred pending hardware.
 <!-- /live-checkpoint -->

@@ -1,6 +1,6 @@
 # Smart Greenhouse IoT — Labs 1–7 & Mini-Project Rubric Audit Report
 
-**Audit Date:** 22 December 2026 (incorporating 16 Dec rebuild, 18 Dec Wave 3 verification, and 22 Dec full rubric compliance remediation)  
+**Audit Date:** 23 December 2026 (incorporating 16 Dec rebuild, 18 Dec Wave 3 verification, 22 Dec full rubric compliance remediation, and 23 Dec Control Panel v2 & Grafana iframe embedding verification)  
 **Scope:** Full repository, documentation, configuration, and live testbed audit against UniKL MIIT **IIB20804 IoT Application Security** course briefs (`Lab 1`–`Lab 7`, `Lab 5A`) and the Mini IoT Project Brief/Rubric (`M1`–`M12`, `SR-01`–`SR-13`, Week 13 Demo Readiness, Week 14 Report Requirements).  
 **Testbed:** Windows 11 Host (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS VM (`iot_ubuntu_server`, `192.168.56.10`, fixed `3072 MB RAM / 4 vCPUs`, `paravirtprovider=hyperv`).
 
@@ -16,10 +16,10 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 | --- | --- | --- |
 | VM Allocation | `memory=3072` MB, `cpus=4`, `paravirtprovider="hyperv"`, `VMState="running"` | **PASS** |
 | Systemd Services | `mysql`, `mobius` (with cold-boot `warm-mysql-cache.conf`), `nginx`, `fail2ban`, `greenhouse-logshipper`, `docker` — all `active` | **PASS** |
-| Docker Monitoring Stack | `monitoring-nodered-1` (`Up`, `healthy`), `monitoring-grafana-1` (`Up`), `monitoring-influxdb-1` (`Up`) | **PASS** |
+| Docker Monitoring Stack | `monitoring-nodered-1` (`Up`, `healthy`, `:1880` embeddable), `monitoring-grafana-1` (`Up`, `:3000` `GF_SECURITY_ALLOW_EMBEDDING=true` without `X-Frame-Options`, `/api/health` `database: ok`, `/api/org` `401` RBAC intact), `monitoring-influxdb-1` (`Up`) | **PASS** |
 | UFW Segmentation | `22/tcp` & `8443/tcp` ALLOW from `192.168.56.1` only; `7579/tcp` DENY Anywhere; unused nginx `:80` default site removed | **PASS** |
 | Listening Isolation | MySQL `127.0.0.1:3306`, Grafana `127.0.0.1:3000`, Node-RED `127.0.0.1:1880`, nginx `192.168.56.10:8443`, Mosquitto `192.168.56.1:8883` (`1883` closed) | **PASS** |
-| Offline Test Suites | Python `unittest` (`tests/`) `PASS`; Node `tests/monitoring.test.cjs` `PASS` | **PASS** |
+| Offline Test Suites | Python `unittest` (`tests/`) **24/24 PASS** (incl. 14 CSV/ZIP & headless Chrome PDF export tests); Node `tests/monitoring.test.cjs` `PASS`; Control Panel `app.js` & `scene3d.js` syntax + pipeline/3D harnesses `PASS` | **PASS** |
 
 ---
 
@@ -62,7 +62,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 
 | Deliverable / Requirement | Readiness | Live Command / Evidence |
 | --- | --- | --- |
-| Normal secure E2E telemetry | **READY** | Control Panel `http://127.0.0.1:8788` (`sensor01`, `sensor02b`, `bridge`) -> Mosquitto `8883` -> nginx `8443` -> Mobius -> Grafana `http://127.0.0.1:3000`. |
+| Normal secure E2E telemetry & Demo UI | **READY** | Control Panel `http://127.0.0.1:8788` (`sensor01`, `sensor02b`, `bridge`) -> Mosquitto `8883` -> nginx `8443` -> Mobius, with pipeline-accurate Live dashboard & 3D Digital Twin (incl. Mobius `:8443` relay mast), embedded Grafana (`:3000`) & Node-RED (`:1880`) tabs (native RBAC login intact), auto-scrolling Logs, high-contrast UI, and one-click CSV/ZIP & Light/Dark PDF/HTML report export. |
 | >= 3 Blocked Attacks | **READY** | (1) MQTT no-cert/wrong-CA/SAN-mismatch/plaintext `1883` (`verify-mqtt.py`), (2) Cross-device ACL deny (`A2`), (3) Platform origin spoof `403` & ACP `4103` (`verify-platform.py`, `A4`/`A5`), (4) SSH brute-force `fail2ban` (`A7`). |
 | >= 2 Detections within 60 s | **READY** | All 5 alert rules verified `<60 s` in Wave 3: **A5 `0.243 s`**, **A2 `0.552 s`**, **A6 `<1 s`**, **A4 `2.035 s`**, **A3 Welford `58.001 s`** (`n=11`). |
 | Revocation & Recovery Drill | **READY** | Rehearsed `sensor02` 90-day CRL revocation + `sensor02b` recovery across Mosquitto (`6.35 s`) and nginx/Mobius while `sensor01` continued uninterrupted. |
@@ -77,5 +77,5 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), prepare Week 13 demo slides + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Full Labs 1–7, Lab 5A, M1–M12, and Mini Project Rubric audit updated with Wave 3 TTDs, 10 screenshots, and 22 Dec 2026 compliance remediation. VM allocation remains 3072 MB RAM / 4 cores; SR-13 ESP32 hardware deferred.
+Current checkpoint (2026-12-23 01:17 +08:00): Full Labs 1–7, Lab 5A, M1–M12, and Mini Project Rubric audit updated with Wave 3 TTDs, 10 screenshots, 22 Dec compliance remediation, live Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, RBAC intact), and Control Panel v2 (CSV/ZIP & PDF/HTML export modal, embedded Grafana/Node-RED tabs, pipeline-accurate Live/3D Twin states, auto-scrolling Logs, high-contrast polish; 24/24 Python tests PASS). VM allocation remains fixed at 3072 MB RAM / 4 cores; SR-13 ESP32 hardware deferred.
 <!-- /live-checkpoint -->

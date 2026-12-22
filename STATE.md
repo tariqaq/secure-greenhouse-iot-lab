@@ -1,6 +1,6 @@
 # Project Operational State
 
-Updated: 22 December 2026 (Asia/Kuala_Lumpur).
+Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 
 ## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
@@ -12,7 +12,7 @@ Updated: 22 December 2026 (Asia/Kuala_Lumpur).
 - **Lab 4 Gateway Hardening & RBAC (verified):** Named RBAC (`secadmin`, `operator`, `auditor` in `systemd-journal`), SSH key-only (`PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `AllowGroups sudo`), `fail2ban` (`30m` ban, live-verified on A7), UFW host-only `22`/`8443`, unused `:80` removed, packages upgraded, pre/post `nmap`, Lynis, and SBOMs under `.local/evidence/lab4-*-hardening/` (`docs/LAB4_5_ANSWERS.md`).
 - **Lab 5 & 5A oneM2M Platform (verified):** nginx `:8443` mTLS CN-to-`X-M2M-Origin` binding + CRL; Mobius per-device/app AEs (`/Mobius/sensor01`, `sensor02b`, `bridge`, `dashboard`), explicit `/admin-acp` & `/telemetry-acp`, orphan `/Mobius/greenhouse` removed, container `lbl`, `<group>` `grpLatest` (`/Mobius/grpLatest/fopt` `200/2000`), Part G monitor-only scope, `scripts/verify-platform.py` positive/negative PASS (`403/4103` default-deny, discovery `?fu=1&ty=4`), secure E2E telemetry (`secure-e2e.json`), and ACP-change subscriptions (`acp-subscription.json`).
 - **Lab 6 Threat Model (verified):** OWASP Threat Dragon v2 JSON + PNG DFD (`threatmodel/`), 14 STRIDE risks (`G01`–`G14`, harmonized `A1`–`A12`), Mermaid `G01` attack tree, 6 measured baseline-vs-current comparisons, Part F Secure-by-Default review, and Q1–Q4 (`docs/LAB6_THREAT_MODEL.md`).
-- **Lab 7 Monitoring, Wave 3 A1–A7 & Layered Revocation (verified):** Node-RED 4 (`127.0.0.1:1880`, `adminAuth`), InfluxDB 2.7 (`720h0m0s` 30d retention, `private` Docker net), Grafana 11.4.0 (`127.0.0.1:3000`, RBAC `secadmin`/`operator`/`auditor`), Windows & Ubuntu logshippers, and `deploy/monitoring/backup.sh`. **All 5 alert rules fired `<60 s`** in Wave 3 (`.local/evidence/lab7-monitoring/attacks-a1-a7.json`):
+- **Lab 7 Monitoring, Wave 3 A1–A7 & Layered Revocation (verified):** Node-RED 4 (`127.0.0.1:1880`, `adminAuth`), InfluxDB 2.7 (`720h0m0s` 30d retention, `private` Docker net), Grafana 11.4.0 (`127.0.0.1:3000`, RBAC `secadmin`/`operator`/`auditor`, iframe embedding enabled via `GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_SECURITY_COOKIE_SAMESITE=lax`, `GF_SECURITY_COOKIE_SECURE=false` — verified live with `X-Frame-Options` absent on `/login`, `/api/health` `database: ok`, and `/api/org` `401`), Windows & Ubuntu logshippers, and `deploy/monitoring/backup.sh`. **All 5 alert rules fired `<60 s`** in Wave 3 (`.local/evidence/lab7-monitoring/attacks-a1-a7.json`):
   - **A5** `acp-changed`: **0.243 s**
   - **A2** `brute-force` (`acl_denied`): **0.552 s**
   - **A6** `implausible-value` (`99.9 °C`): **`<1 s`** (~0.75 s host-vs-VM clock offset noted)
@@ -21,8 +21,12 @@ Updated: 22 December 2026 (Asia/Kuala_Lumpur).
   - Plus **A1** `tls_failure` **0.383 s** & **A7** `fail2ban_ban` **0.277 s**.
   - **10 high-res screenshots** in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip` (0 leaks).
   - Layered `sensor02` → `sensor02b` revocation & recovery verified across Mosquitto (`6.35 s`, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`), re-verified `2026-12-18T08:13:57Z`.
-- **Control Panel (`netbug` UI + 3D Twin):** `src/control_panel/server.py` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts`, with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`).
-- **Offline Tests:** Python `unittest` suite (`tests/`) and VM `node tests/monitoring.test.cjs` PASS.
+- **Control Panel (`netbug` UI + 3D Twin + Exports + Embedded Dashboards):** `src/control_panel/server.py` + `src/control_panel/exporters.py` + `index.html`/`styles.css`/`app.js`/`scene3d.js` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts` with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`). Upgraded 23 Dec 2026 with:
+  - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **Light/Dark A4/Letter PDF/HTML executive report** (`POST /api/export/report`, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
+  - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Fullscreen/Reload controls, offline fallbacks, and native RBAC login intact.
+  - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
+  - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`) and high-contrast dark & light theme polish.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 14 new export/PDF tests in `tests/test_control_panel_export.py`) **24/24 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## Remaining Deferred / Upcoming Items
@@ -39,5 +43,5 @@ Updated: 22 December 2026 (Asia/Kuala_Lumpur).
 - Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 23:33 +08:00): Clean shutdown verified before laptop restart (VM `iot_ubuntu_server` `poweroff`, fixed 3072 MB RAM / 4 cores; Windows Mosquitto + host daemons stopped). Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation (`fa27dce`) COMPLETE & VERIFIED; SR-13 physical ESP32 deferred.
+Current checkpoint (2026-12-23 01:17 +08:00): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; all 7 systemd services + 3 Docker containers active). Live Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_SECURITY_COOKIE_SAMESITE=lax`, `GF_SECURITY_COOKIE_SECURE=false`) verified on `http://127.0.0.1:3000` (`X-Frame-Options` removed, `/api/health` ok, `/api/org` 401 RBAC intact) and Node-RED live on `http://127.0.0.1:1880`. Control Panel upgrades implemented & verified (`24/24` Python `unittest` incl. CSV/ZIP & Chrome PDF export, JS syntax + 12/12 pipeline + 9/9 3D twin scenarios PASS); awaiting coordinator daemon restart & git sync. Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs, and 22 Dec compliance remediation COMPLETE; SR-13 physical ESP32 deferred.
 <!-- /live-checkpoint -->
