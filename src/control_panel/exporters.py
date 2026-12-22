@@ -813,7 +813,7 @@ SERIES = (("sensor01", "Zone A", "#16181b"), ("sensor02b", "Zone B", "#b4441e"))
 
 def _render_svg_chart(label: str, unit: str, field: str, rows: list[dict[str, Any]], bounds: tuple[float, float]) -> str:
     """Two-series line chart, labelled at the line ends."""
-    w, h, left, right, top, bottom = 660, 200, 34, 62, 12, 24
+    w, h, left, right, top, bottom = 334, 150, 26, 44, 10, 19
     pw, ph = w - left - right, h - top - bottom
     muted, grid = "#6a6c6f", "#dddbd7"
     series: dict[str, list[tuple[float, float]]] = {}
@@ -836,7 +836,7 @@ def _render_svg_chart(label: str, unit: str, field: str, rows: list[dict[str, An
     for tick in ticks:
         y = top + ph - (tick - y0) / (y1 - y0) * ph
         out.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left + pw}" y2="{y:.1f}" stroke="{grid}"/>')
-        out.append(f'<text x="{left - 8}" y="{y + 3:.1f}" text-anchor="end" font-size="9" fill="{muted}">{tick:g}</text>')
+        out.append(f'<text x="{left - 8}" y="{y + 2.6:.1f}" text-anchor="end" font-size="7.8" fill="{muted}">{tick:g}</text>')
     if not points:
         out.append(f'<text x="{left + pw / 2:.0f}" y="{top + ph / 2:.0f}" text-anchor="middle" font-size="11" fill="{muted}">No telemetry samples buffered</text></svg>')
         return "".join(out)
@@ -847,22 +847,22 @@ def _render_svg_chart(label: str, unit: str, field: str, rows: list[dict[str, An
     for frac, anchor in ((0, "start"), (0.5, "middle"), (1, "end")):
         stamp = x0 + (x1 - x0) * frac
         text = datetime.fromtimestamp(stamp).strftime("%H:%M:%S") if stamp > 1e9 else f"{stamp:g}"
-        out.append(f'<text x="{left + pw * frac:.1f}" y="{h - 6}" text-anchor="{anchor}" font-size="9" fill="{muted}">{text}</text>')
+        out.append(f'<text x="{left + pw * frac:.1f}" y="{h - 6}" text-anchor="{anchor}" font-size="7.8" fill="{muted}">{text}</text>')
     ends = []
     for dev, name, colour in SERIES:
         xy = [(left + (x - x0) / (x1 - x0) * pw, top + ph - (y - y0) / (y1 - y0) * ph) for x, y in series[dev]]
         if not xy:
             continue
         path = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
-        out.append(f'<polyline fill="none" stroke="{colour}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" points="{path}"/>')
-        out.append(f'<circle cx="{xy[-1][0]:.1f}" cy="{xy[-1][1]:.1f}" r="2.8" fill="{colour}"/>')
+        out.append(f'<polyline fill="none" stroke="{colour}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" points="{path}"/>')
+        out.append(f'<circle cx="{xy[-1][0]:.1f}" cy="{xy[-1][1]:.1f}" r="2.2" fill="{colour}"/>')
         ends.append([xy[-1][1], name, colour])
     ends.sort()
-    if len(ends) == 2 and ends[1][0] - ends[0][0] < 13:
+    if len(ends) == 2 and ends[1][0] - ends[0][0] < 10:
         middle = (ends[0][0] + ends[1][0]) / 2
-        ends[0][0], ends[1][0] = middle - 6.5, middle + 6.5
+        ends[0][0], ends[1][0] = middle - 5, middle + 5
     for y, name, colour in ends:
-        out.append(f'<text x="{left + pw + 9}" y="{y + 3.5:.1f}" font-size="10" font-weight="600" fill="{colour}">{name}</text>')
+        out.append(f'<text x="{left + pw + 6}" y="{y + 2.8:.1f}" font-size="8.2" font-weight="600" fill="{colour}">{name}</text>')
     out.append("</svg>")
     return "".join(out)
 
@@ -928,7 +928,7 @@ def _log_block(context: dict[str, Any], stream: str, limit: int) -> str:
         body = _table(("Time", "Event"), rows, css="log", widths=("11%", "89%"))
     if not rows:
         body = '<p class="note">No lines buffered.</p>'
-    return f'<div class="stream{" short" if len(rows) <= 30 else ""}"><h3>{title}<span>last {len(rows)}</span></h3>{body}</div>'
+    return f'<div class="stream{" long" if len(rows) > 30 else ""}"><h3>{title}</h3>{body}</div>'
 
 
 def _font_faces() -> str:
@@ -987,63 +987,80 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
     fwd, rej = bridge.get("forwarded") or 0, bridge.get("rejected") or 0
     parts: list[str] = []
 
-    def section(key: str, name: str, headline: str, body: str) -> None:
+    def section(key: str, name: str, body: str) -> None:
         number = sum(p.startswith("<section") for p in parts) + 1
-        parts.append(f'<section id="sec-{key}"><p class="kicker">{number:02d} / {name}</p><h2>{headline}</h2>{body}</section>')
+        parts.append(f'<section id="sec-{key}"><h2><span>{number}</span>{name}</h2>{body}</section>')
+
+    def facts(pairs: list[tuple[str, str]]) -> str:
+        cells = [f"<td>{label}</td><td>{value}</td>" for label, value in pairs]
+        if len(cells) % 2:
+            cells.append("<td></td><td></td>")
+        return '<table class="facts">' + "".join(f"<tr>{cells[i]}{cells[i + 1]}</tr>" for i in range(0, len(cells), 2)) + "</table>"
+
+    def two(left: str, right: str) -> str:
+        return f'<div class="two"><div>{left}</div><div>{right}</div></div>'
+
+    boxes = vm.get("docker") or []
+    boxes_up = sum(str(d.get("status", "")).lower().startswith("up") for d in boxes)
+    services_up = sum(v == "active" for v in services.values())
+    epochs = [e for e in (parse_epoch(r.get("ts")) for r in rows) if e]
+    span = max(epochs) - min(epochs) if len(epochs) > 1 else 0
+    window = f"{span / 60:.0f} minutes" if span >= 90 else f"{span:.0f} seconds"
 
     parts.append(
-        f'<header class="cover"><p class="kicker">{now:%d %b %Y} · {now:%H:%M}</p>'
-        f'<div class="lead"><h1>{esc(title)}</h1><p>Live state of the greenhouse testbed at the time of export.</p></div>'
-        f'<div class="meta"><div><b>{esc(author)}</b><span>UniKL MIIT</span></div>'
-        f'<div><b>{"ESP32 and simulator" if esp32 else "Two simulated sensors"}</b><span>{len(rows)} buffered readings</span></div>'
-        f'<div><b>Revision {esc(str(git.get("head") or "unknown"))}</b><span>Branch {esc(str(git.get("branch") or "unknown"))}</span></div></div></header>'
+        f'<header class="head"><div><h1>{esc(title)}</h1><p>{esc(author)}, UniKL MIIT</p></div>'
+        f'<div class="when">{now:%d %b %Y, %H:%M:%S}<br>Revision {esc(str(git.get("head") or "unknown"))}</div></header>'
     )
 
     if sections["executive_summary"]:
-        head, detail, tone = _compute_pipeline_summary(context)
+        state, detail, tone = _compute_pipeline_summary(context)
         if tone == "ok":
-            head = "Both zones are reporting."
-            detail = f"{fwd:,} readings forwarded, {'none' if not rej else format(rej, ',')} rejected."
+            lead = f"Both zones are reporting. {fwd:,} readings were forwarded to the platform and {'none were' if not rej else format(rej, ',')} rejected."
         else:
-            head += "."
-        cols = []
-        for dev, name, _ in SERIES:
+            lead = f"{state}. {detail}"
+
+        def reading(dev: str) -> str:
             last = stats[dev]["latest"] or {}
             value = f"{_fmt_num(last.get('temperature'), ' °C')}, {_fmt_num(last.get('hum'), '% RH')}" if last else "No reading"
-            cols.append(f'<div class="col"><h3>{name}</h3><p>{value}<br>{dev}, {"running" if running[dev] else "stopped"}</p></div>')
-        up = sum(v == "active" for v in services.values())
-        boxes = vm.get("docker") or []
-        cols.append(
-            f'<div class="col key"><h3>Platform</h3><p>{up} of {len(services)} services active<br>'
-            f'{sum(str(d.get("status", "")).lower().startswith("up") for d in boxes)} of {len(boxes)} containers up</p></div>'
+            return value if running[dev] else f'{value} <span class="bad">stopped</span>'
+
+        section(
+            "executive-summary", "Summary",
+            f'<p class="lead">{esc(lead)}</p>'
+            + facts([
+                ("Pipeline", _state(state, tone == "ok")),
+                ("Sensor source", "ESP32 and simulator" if esp32 else "Two simulators"),
+                ("Zone A, sensor01", reading("sensor01")),
+                ("Zone B, sensor02b", reading("sensor02b")),
+                ("Forwarded", f"{fwd:,}"),
+                ("Rejected", _state(f"{rej:,}", not rej)),
+                ("VM services", _state(f"{services_up} of {len(services)} active", services_up == len(services) and bool(services))),
+                ("Containers", _state(f"{boxes_up} of {len(boxes)} up", boxes_up == len(boxes) and bool(boxes))),
+            ]),
         )
-        parts.append(f'<section class="statement" id="sec-executive-summary"><p class="kicker">01 / Summary</p><h2>{esc(head)}<em>{esc(detail)}</em></h2><div class="cols">{"".join(cols)}</div></section>')
 
     if sections["telemetry_charts"]:
-        span = ""
-        epochs = [e for e in (parse_epoch(r.get("ts")) for r in rows) if e]
-        if len(epochs) > 1:
-            minutes = (max(epochs) - min(epochs)) / 60
-            span = f"{minutes:.0f} minutes" if minutes >= 1.5 else f"{minutes * 60:.0f} seconds"
-        summary = _table(
+        ranges = _table(
             ("Sensor", "Readings", "Temp. min", "Temp. mean", "Temp. max", "Hum. min", "Hum. mean", "Hum. max"),
-            [(f"{name}, {dev}", f"{s['count']:,}", *(_fmt_num(s[k], "°") for k in ("temp_min", "temp_avg", "temp_max")), *(_fmt_num(s[k], "%") for k in ("hum_min", "hum_avg", "hum_max")))
+            [(f"{name}, {dev}", f"{s['count']:,}", *(_fmt_num(s[k], " °C") for k in ("temp_min", "temp_avg", "temp_max")), *(_fmt_num(s[k], "%") for k in ("hum_min", "hum_avg", "hum_max")))
              for dev, name, _ in SERIES for s in (stats[dev],)],
             ("k",) + ("n",) * 7,
         )
-        recent = _table(
-            ("Time", "Sensor", "Temperature", "Humidity", "Delivery"),
-            [(datetime.fromtimestamp(parse_epoch(r.get("ts")) or 0).strftime("%H:%M:%S"), esc(f"{r.get('zone')}, {r.get('device')}"), _fmt_num(r.get("temperature"), " °C"), _fmt_num(r.get("hum"), "%"),
-              _state("Bridge running" if r.get("bridge_running") else "Bridge stopped", bool(r.get("bridge_running")))) for r in reversed(rows[-6:])],
-            ("m", "k", "n", "n"),
-        )
+        latest = [
+            (datetime.fromtimestamp(parse_epoch(r.get("ts")) or 0).strftime("%H:%M:%S"), esc(str(r.get("zone"))), _fmt_num(r.get("temperature"), " °C"), _fmt_num(r.get("hum"), "%"))
+            for r in reversed(rows[-12:])
+        ]
+        heads, kinds = ("Time", "Zone", "Temperature", "Humidity"), ("m", "k", "n", "n")
+        half = (len(latest) + 1) // 2
         section(
-            "telemetry-charts", "Telemetry", f"{len(rows):,} readings{' over ' + span if span else ''}." if rows else "No readings buffered.",
-            f'<div class="chart"><h3>Temperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>'
-            f'<div class="chart"><h3>Relative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>'
-            + ('<p class="note">Lines show the average per time slice. The full range is in the table below.</p>' if len(rows) > 96 else "")
-            + f'<div class="block"><h3>Range by sensor</h3>{summary}</div>'
-            + (f'<div class="block"><h3>Latest readings</h3>{recent}</div>' if rows else ""),
+            "telemetry-charts", "Telemetry",
+            two(
+                f'<div class="chart"><h3>Temperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>',
+                f'<div class="chart"><h3>Relative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>',
+            )
+            + (f'<p class="note">{len(rows):,} readings over {window}.{" Lines show the average per time slice." if len(rows) > 96 else ""}</p>' if rows else "")
+            + f"<h3>Range by sensor</h3>{ranges}"
+            + (f"<h3>Latest readings</h3>{two(_table(heads, latest[:half], kinds), _table(heads, latest[half:], kinds) if latest[half:] else '')}" if rows else ""),
         )
 
     if sections["security_posture"]:
@@ -1056,63 +1073,64 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         closed = "mosquitto_1883" in probe and not up("mosquitto_1883")
         live = [
             ("MQTT over mutual TLS", "Sensors and bridge present a certificate on port 8883", _state("Listening" if up("mosquitto_8883") else "Down", up("mosquitto_8883"))),
-            ("Plaintext MQTT", "Port 1883 from the Lab 1 baseline", _state("Closed" if closed else "Open", closed)),
+            ("Plaintext MQTT", "Port 1883 from the Lab 1 baseline must stay closed", _state("Closed" if closed else "Open", closed)),
             ("oneM2M over mutual TLS", "nginx binds the certificate name to the oneM2M origin on port 8443", _state("Listening" if up("nginx_8443") else "Down", up("nginx_8443"))),
             ("Firewall", "UFW allows ports 22 and 8443 from the host only", _state(svc("ufw").capitalize(), svc("ufw") == "active")),
             ("Brute-force blocking", "fail2ban bans repeated SSH failures for 30 minutes", _state(svc("fail2ban").capitalize(), svc("fail2ban") == "active")),
             ("Log shipping", "Host security events reach the monitoring stack", _state(svc("greenhouse-logshipper").capitalize(), svc("greenhouse-logshipper") == "active")),
         ]
         recorded = [
-            ("Certificate revocation", "90-day CRL, sensor02 revoked and replaced by sensor02b", "Lab 3, Lab 7"),
-            ("Least-privilege topics", "Each device may publish only to its own topic", "Lab 3"),
-            ("oneM2M access control", "Requests outside the policy return 403 with code 4103", "Lab 5"),
-            ("Named roles", "secadmin, operator and auditor on the VM and in Grafana", "Lab 4, Lab 7"),
-            ("Signed updates", "Tampered, replayed and older updates are refused", "Lab 3"),
+            ("Certificate revocation", "90-day CRL; sensor02 revoked", "Labs 3, 7"),
+            ("Least-privilege topics", "Each device writes to its own topic", "Lab 3"),
+            ("oneM2M access control", "Default deny, 403 with code 4103", "Lab 5"),
+            ("Named roles", "secadmin, operator, auditor", "Labs 4, 7"),
+            ("Signed updates", "Tampered or older packages refused", "Lab 3"),
         ]
-        faults = sum('class="bad"' in r[2] for r in live)
         endpoints = [
-            (esc(str(p.get("label"))), esc(f"{p.get('host')}:{p.get('port')}"), "Closed" if p.get("expect_closed") else "Open",
+            (esc(str(p.get("label"))), esc(f"{p.get('host')}:{p.get('port')}"),
              _state("Open" if p.get("up") else "Closed", bool(p.get("up")) != bool(p.get("expect_closed"))), _fmt_num(p.get("latency_ms"), " ms") if p.get("up") else "")
             for p in probes
         ]
         section(
-            "security-posture", "Security", "Every live check passes." if not faults else f"{faults} live check{'s' if faults > 1 else ''} need attention.",
-            _table(("Checked at export", "What it does", "State"), live, ("k",), widths=("27%", "56%", "17%"))
-            + f'<div class="block"><h3>Verified earlier in the labs</h3>{_table(("Control", "What it does", "Recorded in"), recorded, ("k",), widths=("27%", "56%", "17%"))}</div>'
-            + f'<div class="block"><h3>Endpoints</h3>{_table(("Endpoint", "Address", "Expected", "Observed", "Latency"), endpoints, ("k", "m", "", "", "n"))}</div>',
+            "security-posture", "Security",
+            _table(("Checked at export", "What it does", "State"), live, ("k",), widths=("24%", "62%", "14%"))
+            + two(
+                f'<h3 style="margin-top:12px">Verified in the labs</h3>{_table(("Control", "Evidence", "Source"), recorded, ("k",), widths=("36%", "46%", "18%"))}',
+                f'<h3 style="margin-top:12px">Endpoints</h3>{_table(("Endpoint", "Address", "State", "Latency"), endpoints, ("k", "m", "", "n"))}',
+            ),
         )
 
     if sections["infra_docker"]:
         online = bool(vm.get("online"))
-        def meter(label: str, value: str) -> str:
-            return f'<div class="col"><h3>{label}</h3><p class="figure">{value}</p>'
-        cols = (
-            meter("VM memory", f"{vm.get('ram_pct', 0):.0f}%") + f"<p>{vm.get('ram_used_mb', 0):,} of {vm.get('ram_total_mb', 0):,} MB usable</p></div>"
-            + meter("VM disk", f"{vm.get('disk_pct', 0):.0f}%") + f"<p>{vm.get('disk_used_gb', 0)} of {vm.get('disk_total_gb', 0)} GB</p></div>"
-            + meter("VM processor", f"{vm.get('cpu_pct', 0):.0f}%") + f"<p>Load {esc(str(vm.get('load_avg') or 'n/a'))}</p></div>"
-            + meter("Host memory", f"{host.get('ram_pct', 0):.0f}%") + f"<p>{host.get('ram_used_gb', 0)} of {host.get('ram_total_gb', 0)} GB</p></div>"
-        )
-        svc_rows = [(esc(n), "Ubuntu VM", _state(str(s).capitalize(), s == "active")) for n, s in services.items()]
+        svc_rows = [(esc(n), "VM", _state(str(s).capitalize(), s == "active")) for n, s in services.items()]
         svc_rows += [
-            ("mosquitto", "Windows host", _state(str(host.get("mosquitto_service", "unknown")).capitalize(), host.get("mosquitto_service") == "running")),
-            ("logshipper", "Windows host", _state("Running" if host.get("logshipper_running") else "Stopped", bool(host.get("logshipper_running")))),
+            ("mosquitto", "Host", _state(str(host.get("mosquitto_service", "unknown")).capitalize(), host.get("mosquitto_service") == "running")),
+            ("logshipper", "Host", _state("Running" if host.get("logshipper_running") else "Stopped", bool(host.get("logshipper_running")))),
         ]
-        boxes = [(esc(str(d.get("name"))), esc(str(d.get("image"))), _state(str(d.get("status")), str(d.get("status", "")).lower().startswith("up"))) for d in vm.get("docker") or []]
+        box_rows = [(esc(str(d.get("name"))), esc(str(d.get("image"))), _state(str(d.get("status")), str(d.get("status", "")).lower().startswith("up"))) for d in boxes]
         section(
-            "infra-docker", "Infrastructure", f"The VM has been up for {esc(str(vm.get('uptime')))}." if online else "The VM is offline.",
-            f'<div class="cols">{cols}</div>'
-            f'<div class="block"><h3>Services</h3>{_table(("Service", "Runs on", "State"), svc_rows, ("k",), widths=("40%", "35%", "25%"))}</div>'
-            f'<div class="block"><h3>Containers</h3>{_table(("Container", "Image", "State"), boxes, ("k", "m"), widths=("40%", "35%", "25%"))}</div>'
-            '<p class="note">VM allocation is fixed at 3072 MB RAM / 4 vCPU.</p>',
+            "infra-docker", "Infrastructure",
+            facts([
+                ("VM", _state(f"Up {vm.get('uptime')}" if online else "Offline", online)),
+                ("VM allocation", "3072 MB RAM / 4 vCPU"),
+                ("VM memory", f"{vm.get('ram_used_mb', 0):,} of {vm.get('ram_total_mb', 0):,} MB ({vm.get('ram_pct', 0):.0f}%)"),
+                ("VM disk", f"{vm.get('disk_used_gb', 0)} of {vm.get('disk_total_gb', 0)} GB ({vm.get('disk_pct', 0):.0f}%)"),
+                ("VM processor", f"{vm.get('cpu_pct', 0):.0f}%, load {esc(str(vm.get('load_avg') or 'n/a'))}"),
+                ("Host memory", f"{host.get('ram_used_gb', 0)} of {host.get('ram_total_gb', 0)} GB ({host.get('ram_pct', 0):.0f}%)"),
+            ])
+            + two(
+                f'<h3 style="margin-top:12px">Services</h3>{_table(("Service", "Runs on", "State"), svc_rows, ("k",))}',
+                f'<h3 style="margin-top:12px">Containers</h3>{_table(("Container", "Image", "State"), box_rows, ("k", "m"), widths=("37%", "36%", "27%"))}',
+            ),
         )
-
-    if sections["logs"]:
-        body = "".join(_log_block(context, s, limit) for s in streams) or '<p class="note">No log streams selected.</p>'
-        section("logs", "Logs", "Latest events by source.", body + '<p class="note">Credentials are redacted. Routine broker acknowledgements and deliveries are left out.</p>')
 
     if sections["lab_compliance"]:
         lab_rows = [(esc(scope), esc(domain), esc(text), _state({"PASS": "Pass"}.get(status, "Deferred"), status == "PASS")) for scope, domain, text, status in LAB_COMPLIANCE_ROWS]
-        section("lab-compliance", "Lab compliance", "Labs 1 to 7 are complete. The physical sensor is next.", _table(("Lab", "Focus", "Evidence", "Status"), lab_rows, ("k",), widths=("11%", "24%", "53%", "12%")))
+        section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Status"), lab_rows, ("k",), widths=("9%", "22%", "59%", "10%")))
+
+    if sections["logs"]:
+        body = "".join(_log_block(context, s, limit) for s in streams) or '<p class="note">No log streams selected.</p>'
+        section("logs", "Recent logs", body + '<p class="note">Credentials are redacted. Routine broker acknowledgements and deliveries are left out.</p>')
 
     css = (BASE_DIR / "report.css").read_text(encoding="utf-8").replace("__PAPER__", paper).replace("__FOOT__", re.sub(r'[\\"<>\n]', "", title))
     return (
