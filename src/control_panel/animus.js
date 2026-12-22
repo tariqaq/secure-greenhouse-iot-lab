@@ -1,10 +1,11 @@
 /**
- * Animus view: a white wireframe construct layered over the greenhouse scene.
+ * Animus view: a white void that keeps only the devices, message lanes and packets.
  *
  * Every world material is patched with one shared "memory front": a sphere that
  * grows from the glasshouse. Fragments on one side of the front render as the
  * real garden, fragments on the other side as the white construct. The front is
- * broken into triangular cells so the world disassembles and meshes together.
+ * broken into triangular cells. Trees, plants and the glasshouse turn into a
+ * white wire shell as it passes, then break away completely.
  */
 import * as THREE from 'three';
 
@@ -82,9 +83,7 @@ vec4 anConstruct(vec4 src){
   if (uAnRole < 0.5) {
     float fine = anLine(vAnW.xz * 2.0, 1.0) * (1.0 - smoothstep(5.0, 15.0, dist));
     float major = anLine(vAnW.xz * 0.4, 1.25) * (1.0 - smoothstep(16.0, 42.0, dist));
-    vec2 b = max(abs(vAnW.xz) - vec2(2.6, 1.9), 0.0);
-    float contact = exp(-length(b) * 1.9);
-    vec3 c = AN_VOID - vec3(0.055, 0.050, 0.045) * contact;
+    vec3 c = AN_VOID;
     c = mix(c, vec3(0.800, 0.818, 0.835), fine * 0.62);
     c = mix(c, vec3(0.610, 0.640, 0.670), major * 0.80);
     float r = length(vAnW.xz - uAnC.xz);
@@ -111,7 +110,7 @@ vec4 anConstruct(vec4 src){
 
 const FRAG_TAIL = /* glsl */ `
 if (uAnS > 0.5) {
-  bool ghost = (uAnRole > 0.5 && uAnRole < 1.5) || uAnRole > 6.5;
+  bool ghost = (uAnRole > 0.5 && uAnRole < 3.5) || uAnRole > 6.5;
   if (uAnS < 1.5) {
     if (ghost) discard;
     gl_FragColor = anConstruct(gl_FragColor);
@@ -126,7 +125,7 @@ if (uAnS > 0.5) {
     bool solid = uAnRole < 0.5 || (uAnRole > 4.5 && uAnRole < 6.5);
     if (!solid && abs(k) < 0.20 && h > 0.45) discard;
     if (m > 0.5) {
-      if (ghost) discard;
+      if (ghost && abs(k) > 0.7 + h * 2.6) discard;
       gl_FragColor = anConstruct(gl_FragColor);
     }
     float glow = exp(-k * k * 7.0);
@@ -152,14 +151,14 @@ export function patchMaterial(mat, role) {
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + FRAG_TAIL);
   };
-  mat.customProgramCacheKey = () => 'animus-v1';
+  mat.customProgramCacheKey = () => 'animus-v2';
   mat.needsUpdate = true;
   return mat;
 }
 
-function edgeMaterial(color, opacity) {
+function edgeMaterial(color, opacity, ghost) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uCol: { value: new THREE.Color(color) }, uOp: { value: opacity } },
+    uniforms: { ...shared, uCol: { value: new THREE.Color(color) }, uOp: { value: opacity }, uGhost: { value: ghost ? 1 : 0 } },
     transparent: true,
     depthWrite: false,
     vertexShader: 'varying vec3 vAnW;' + FIELD + /* glsl */ `
@@ -174,7 +173,7 @@ function edgeMaterial(color, opacity) {
         gl_Position = projectionMatrix * viewMatrix * w;
         gl_Position.z -= 0.0006 * gl_Position.w;
       }`,
-    fragmentShader: 'varying vec3 vAnW; uniform vec3 uCol; uniform float uOp;' + FIELD + /* glsl */ `
+    fragmentShader: 'varying vec3 vAnW; uniform vec3 uCol; uniform float uOp, uGhost;' + FIELD + /* glsl */ `
       void main(){
         float a = uOp;
         vec3 c = uCol;
@@ -184,6 +183,7 @@ function edgeMaterial(color, opacity) {
           float inside = 1.0 - smoothstep(-0.25, 0.35, k);
           float glow = exp(-k * k * 3.0);
           a = max(uOp * mix(1.0 - inside, inside, uAnDir), glow * 0.95);
+          a *= 1.0 - uGhost * smoothstep(1.0, 3.3, abs(k));
           c = mix(c, vec3(0.80, 0.91, 1.0), glow * 0.75);
         }
         a *= exp(-pow(distance(cameraPosition, vAnW) * 0.045, 3.0));
@@ -234,12 +234,7 @@ function fragmentField(count, geometry, { spread, size, rise, streak }) {
           float travel = mix(1.0 - ph, ph, uAnDir);
           w.y += travel * uRise * (0.35 + aRnd.y);
           w.xz += normalize(aBase.xz - uAnC.xz + 1e-3) * travel * (0.5 - uStreak * 0.5) * aRnd.z;
-        } else if (uAnS > 0.5 && uStreak < 0.5 && aRnd.w > 0.86) {
-          life = 0.55;
-          w.xz = uAnC.xz + (aBase.xz - uAnC.xz) * 1.5 + normalize(aBase.xz - uAnC.xz) * 3.6;
-          w.y = 0.5 + aRnd.y * 5.5 + sin(uAnT * 0.35 + aRnd.x * 6.28) * 0.30;
-        }
-        if (uStreak > 0.5) {
+        }        if (uStreak > 0.5) {
           p = vec3(position.x * uSize, (position.y + 0.5) * (0.7 + aRnd.y * 2.6) * life, 0.0);
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           w += right * p.x + vec3(0.0, p.y, 0.0);
@@ -279,10 +274,10 @@ export class AnimusLayer {
 
   build(roleOf) {
     const mats = {
-      [ROLE.scenery]: edgeMaterial(0xa9b2ba, 0.22),
-      [ROLE.structure]: edgeMaterial(0x7b858e, 0.80),
-      [ROLE.glass]: edgeMaterial(0x98a2ab, 0.45),
-      [ROLE.device]: edgeMaterial(0x16181b, 1.0),
+      [ROLE.scenery]: edgeMaterial(0xa9b2ba, 0.4, true),
+      [ROLE.structure]: edgeMaterial(0x7b858e, 0.85, true),
+      [ROLE.glass]: edgeMaterial(0x98a2ab, 0.45, true),
+      [ROLE.device]: edgeMaterial(0x16181b, 1.0, false),
     };
     const cache = new Map();
     const meshes = [];
@@ -334,8 +329,8 @@ export class AnimusLayer {
   _tag() { this.host.container.dataset.view = this.on ? 'animus' : 'world'; }
 
   _show(v) {
-    for (const l of this.edges) l.visible = v;
-    for (const f of this.fields) f.visible = v;
+    for (const l of this.edges) l.visible = v && (Boolean(this.trans) || !l.material.uniforms.uGhost.value);
+    for (const f of this.fields) f.visible = v && Boolean(this.trans);
   }
 
   _settle() {

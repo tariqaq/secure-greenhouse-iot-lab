@@ -39,6 +39,9 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 # Launch local Control Panel (http://127.0.0.1:8788)
 .local\Scripts\python.exe src\control_panel\server.py
+
+# Same, viewable from other devices on the network (controls stay host-only)
+.local\Scripts\python.exe src\control_panel\server.py --lan
 ```
 
 ---

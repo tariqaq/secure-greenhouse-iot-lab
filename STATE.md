@@ -25,7 +25,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **single-theme A4/Letter PDF/HTML report** (`POST /api/export/report`, `report.css`, bundled OFL fonts, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
   - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Fullscreen/Reload controls, offline fallbacks, and native RBAC login intact.
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
-  - **World / Animus switch on the 3D twin** (`animus.js`): a white wireframe construct that keeps only devices, lanes and packets, reached through a triangulated transition; the choice persists in the browser and reduced-motion is respected.
+  - **World / Animus switch on the 3D twin** (`animus.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`) and high-contrast dark & light theme polish.
 - **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 14 new export/PDF tests in `tests/test_control_panel_export.py`) **24/24 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
@@ -39,8 +39,10 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 ## 23 Dec 2026 Dashboard, Report & Presentation Work (observed)
 - Animus view captured headless on the real GPU: transition both ways, all camera presets, persistence across reload and rapid toggling, no console errors.
 - PDF report redesigned: one theme, no browser header, footer or file path, page numbers, parsed log tables. Every page inspected; `unittest` 24/24 PASS.
-- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (13 slides, source `deck.html`) built from recorded results and live screenshots.
-- Showcase videos (English and Bahasa Melayu narration, English captions): film and app footage built under `D:\iot_secure_gh\showcase` (outside git); narration pending because the ElevenLabs free queue was busy.
+- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (18 slides, source `deck.html`) explains every service in plain language, using recorded results and live screenshots.
+- LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there.
+- VM status needs two missed polls before showing offline. `unittest` 25/25 PASS.
+- Showcase videos (English and Bahasa Melayu narration, English captions): film and app footage built under `D:\iot_secure_gh\showcase` (outside git). English voice generated with ElevenLabs (1,663 credits). Malay voice uses the local open model Chatterbox Multilingual because of an ElevenLabs outage.
 
 ## Remaining Deferred / Upcoming Items
 - **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32 Hardware` swap mode ready).

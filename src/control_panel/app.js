@@ -16,7 +16,17 @@
     { id: "bridge", label: "bridge" },
   ];
 
-  const GRAFANA_DASH_BASE = "http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1";
+  // Grafana and Node-RED live on the same host as this page
+  const PAGE_HOST = location.hostname || "127.0.0.1";
+  if (PAGE_HOST !== "127.0.0.1") {
+    for (const el of document.querySelectorAll("[href*='127.0.0.1'], [data-src*='127.0.0.1']")) {
+      for (const a of [...el.attributes]) {
+        if (a.value.includes("//127.0.0.1:")) el.setAttribute(a.name, a.value.replace("//127.0.0.1:", `//${PAGE_HOST}:`));
+      }
+    }
+  }
+
+  const GRAFANA_DASH_BASE = `http://${PAGE_HOST}:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1`;
 
   const EMBEDS = {
     grafana: {
@@ -33,7 +43,7 @@
       offlineId: "embed-nodered-offline",
       reloadBtnId: "btn-nodered-reload",
       retryBtnId: "btn-nodered-retry",
-      url: "http://127.0.0.1:1880/",
+      url: `http://${PAGE_HOST}:1880/`,
     },
   };
 
@@ -495,6 +505,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = await res.json();
       LAST_STATE = d;
+      document.body.classList.toggle("viewer", d.can_control === false);
 
       const ver = document.getElementById("m-ver");
       if (ver) ver.textContent = `${d.git?.branch || "main"} · ${d.git?.head || "-------"}`;

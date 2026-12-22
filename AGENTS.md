@@ -10,6 +10,8 @@ The user explicitly requested parallel GPT-6.1 Terra agents. Use them for indepe
 
 Standing user instruction (23 Dec 2026): after every meaningful change, update the affected Markdown files with current progress, then commit and push to origin/main. Keep docs matching the system as it is actually running; keep dated historical results as recorded.
 
+LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node-RED may be opened by other devices on the local network. Keep start/stop, mode and log clearing limited to the host.
+
 Keep UI copy strictly to labels, buttons, section titles, live metrics, and error messages — no explanatory filler text.
 
 <!-- live-checkpoint -->

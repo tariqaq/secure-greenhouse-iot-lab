@@ -1430,6 +1430,22 @@ class GreenhouseScene {
       this.scene.add(heavy);
       return heavy;
     });
+    // The planting beds vanish in the construct view, so each sensor gets a stand
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33 });
+    const at = new THREE.Vector3();
+    for (const id of ['sensor01', 'sensor02b']) {
+      this.sensorNodes[id].root.getWorldPosition(at);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, at.y + 0.02, 10), standMat);
+      pole.position.set(at.x, (at.y + 0.02) / 2, at.z);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.3), standMat);
+      foot.position.set(at.x, 0.03, at.z);
+      for (const m of [pole, foot]) {
+        m.visible = false;
+        tag(m, ROLE.device);
+        this.scene.add(m);
+        this._heavyLanes.push(m);
+      }
+    }
     // Lit indicators keep their live colour in both views
     this.scene.traverse((o) => {
       if (o.isMesh && o.material.isMeshBasicMaterial && this._roleFor(o) === ROLE.device) o.userData.role = ROLE.signal;
@@ -1445,6 +1461,7 @@ class GreenhouseScene {
       return;
     }
     this.animus.set(view === 'animus', opts);
+    if ((this._activePreset || 'overview') === 'overview') this.setCamera('overview');
   }
 
   _buildControls() {
@@ -2258,6 +2275,8 @@ class GreenhouseScene {
       pos: new THREE.Vector3(spec.pos[0], spec.pos[1], spec.pos[2]),
       target: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
     };
+    // With the scenery gone, the overview can sit closer to the devices
+    if (alias === 'overview' && this.animus?.on) this._camLerp.pos.lerp(this._camLerp.target, 0.32);
 
     if (this.controls) {
       this.controls.autoRotate = false;

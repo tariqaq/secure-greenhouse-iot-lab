@@ -2,6 +2,7 @@
 """Smart Greenhouse Control Panel — non-blocking stdlib HTTP server."""
 
 from collections import deque
+import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
@@ -24,8 +25,9 @@ try:
 except ImportError:
     import exporters
 
-HOST = "127.0.0.1"
+HOST = "127.0.0.1"  # --lan listens on every interface; other devices are view-only
 PORT = 8788
+LOCAL_ONLY_PATHS = ("/api/control", "/api/mode", "/api/logs/clear")
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
 INDEX_FILE = BASE_DIR / "index.html"
@@ -677,10 +679,11 @@ class TelemetryCache:
 
     def _loop(self):
         tick = 0
+        vm_misses = 0
         while not self._stop.is_set():
             refresh_slow = (tick % 6 == 0)
             with ThreadPoolExecutor(max_workers=len(PROBES) + 2) as pool:
-                probe_futs = [pool.submit(self._probe_tcp, p, 0.35) for p in PROBES]
+                probe_futs = [pool.submit(self._probe_tcp, p, 0.8) for p in PROBES]
                 git_fut = pool.submit(self._probe_git) if refresh_slow else None
                 host_fut = pool.submit(self._collect_host_stats, refresh_slow)
                 probes = [f.result() for f in probe_futs]
@@ -694,6 +697,9 @@ class TelemetryCache:
             vm_logs = None
             if tick % 2 == 0:
                 vm_stats, vm_logs = self._collect_vm()
+                vm_misses = 0 if vm_stats["online"] else vm_misses + 1
+                if vm_misses == 1 and self.data["vm_stats"].get("online"):
+                    vm_stats = None  # one slow reply is not an outage
 
             with self.lock:
                 self.data["probes"] = probes
@@ -830,6 +836,11 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             raise ValueError("JSON body must be an object")
         return parsed
 
+    def _is_local(self) -> bool:
+        """True for a browser on this computer, by loopback or by its own LAN address."""
+        client = self.client_address[0]
+        return client.startswith("127.") or client == self.connection.getsockname()[0]
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path in STATIC_FILES:
@@ -839,7 +850,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, ctype, fpath.read_bytes())
         elif parsed.path == "/api/state":
-            self._send_json(200, build_state())
+            self._send_json(200, {**build_state(), "can_control": self._is_local()})
         elif parsed.path == "/api/doc":
             qs = parse_qs(parsed.query)
             name = (qs.get("name") or [""])[0]
@@ -857,6 +868,10 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             body = self._read_json_body()
         except ValueError as exc:
             self._send_json(400, {"ok": False, "error": str(exc) or "Invalid JSON"})
+            return
+
+        if parsed.path in LOCAL_ONLY_PATHS and not self._is_local():
+            self._send_json(403, {"ok": False, "error": "Controls are available on the host computer only"})
             return
 
         if parsed.path == "/api/control":
@@ -899,8 +914,11 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer((HOST, PORT), ControlPanelHandler)
-    print(f"Smart Greenhouse Control Panel listening on http://{HOST}:{PORT}", flush=True)
+    parser = argparse.ArgumentParser(description="Smart Greenhouse Control Panel")
+    parser.add_argument("--lan", action="store_true", help="let other devices on the network view the panel")
+    host = "0.0.0.0" if parser.parse_args().lan else HOST
+    server = ThreadingHTTPServer((host, PORT), ControlPanelHandler)
+    print(f"Smart Greenhouse Control Panel listening on http://{host}:{PORT}", flush=True)
     try:
         server.serve_forever()
     finally:

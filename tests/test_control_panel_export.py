@@ -492,6 +492,23 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
                 self.assertRegex(hdrs_pdf.get("Content-Disposition", ""), r'attachment; filename="greenhouse-report-\d{8}-\d{6}Z\.pdf"')
                 self.assertTrue(raw_pdf.startswith(b"%PDF-"))
 
+    def test_other_devices_are_view_only(self):
+        with mock.patch.object(server.ControlPanelHandler, "_is_local", return_value=False), \
+             mock.patch.object(server, "MANAGER") as manager, \
+             mock.patch.object(server, "build_state", return_value={}):
+            for path, body in (
+                ("/api/control", {"target": "all", "action": "stop"}),
+                ("/api/mode", {"mode": "esp32"}),
+                ("/api/logs/clear", {}),
+            ):
+                st, _, _ = self._request("POST", path, body)
+                self.assertEqual(st, 403, path)
+            manager.assert_not_called()
+            self.assertEqual(manager.mock_calls, [])
+            st, _, raw = self._request("GET", "/api/state")
+            self.assertEqual(st, 200)
+            self.assertFalse(json.loads(raw.decode("utf-8"))["can_control"])
+
     def test_http_validation_errors(self):
         st, _, raw = self._request("POST", "/api/export/csv", {"datasets": ["invalid_ds"]})
         self.assertEqual(st, 400)

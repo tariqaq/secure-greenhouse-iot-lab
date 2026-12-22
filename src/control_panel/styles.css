@@ -1910,3 +1910,18 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Another device on the network: view only */
+body.viewer #btn-start-all,
+body.viewer #btn-stop-all,
+body.viewer #btn-log-clear {
+  display: none;
+}
+body.viewer #tab-sensors .switch,
+body.viewer label:has(> #sw-esp32),
+body.viewer label:has(> #sw-s01),
+body.viewer label:has(> #sw-s02b),
+body.viewer label:has(> #sw-bridge) {
+  pointer-events: none;
+  opacity: 0.45;
+}
