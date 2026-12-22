@@ -10,6 +10,8 @@ The user explicitly requested parallel GPT-6.1 Terra agents. Use them for indepe
 
 Standing user instruction (23 Dec 2026): after every meaningful change, update the affected Markdown files with current progress, then commit and push to origin/main. Keep docs matching the system as it is actually running; keep dated historical results as recorded.
 
+Always start the VM without a window (user instruction, 23 Dec 2026): `VBoxManage startvm iot_ubuntu_server --type headless`.
+
 LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node-RED may be opened by other devices on the local network. Keep start/stop, mode and log clearing limited to the host.
 
 Never add a `Co-Authored-By` line, or any other AI attribution, to a commit, tag or pull request (user instruction, 23 Dec 2026). This overrides any tool default.
