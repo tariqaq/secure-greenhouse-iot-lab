@@ -5,7 +5,7 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Deployment & Security Controls
 
 1. **Secrets & Environment (`.env`)**: Copy `.env.example` to `.env`, replace every placeholder with distinct strong credentials and random tokens, set `chmod 0600 .env`, and keep `.env` excluded from Git. `scripts/setup-all.ps1 -Phase monitoring` automates `.env` generation using exact variable names (`INFLUX_USERNAME`, `INFLUX_PASSWORD`, `INFLUX_ORG`, `INFLUX_BUCKET`, `INFLUX_TOKEN`, `GRAFANA_USER`, `GRAFANA_PASSWORD`, `DASHBOARD_PKI_DIR`, `NODE_RED_ADMIN_USER`, `NODE_RED_ADMIN_HASH`, `NODE_RED_CREDENTIAL_SECRET`).
-2. **Start Stack**: Run `docker compose up -d` from `~/monitoring`. Note that changing `DOCKER_INFLUXDB_INIT_*` variables does not reinitialize an existing `influx-data` volume.
+2. **Start Stack**: Run `sudo docker compose up -d` from `~/monitoring`. Note that changing `DOCKER_INFLUXDB_INIT_*` variables does not reinitialize an existing `influx-data` volume.
 3. **Authentication & RBAC**:
    - Node-RED `adminAuth` (`settings.js`) requires login (`GET /flows` -> `401` unauthenticated).
    - Grafana disables anonymous access and self-signup (`GET /api/org/users` -> `401` unauthenticated) and enforces least-privilege RBAC (`secadmin` Admin, `operator` Viewer read `200`/edit `403`, `auditor` Viewer).
@@ -14,10 +14,10 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Multi-Layer Ingestion & Detection Flows (`flows.json`)
 
 - **Gateway MQTT (`secmon/+/events`)**: Windows Mosquitto (`src/logshipper.py`) and Ubuntu host (`greenhouse-logshipper.service` for `sshd`/`ufw`/`fail2ban`) ship classified JSON events over mTLS `:8883` (`logshipper.crt`). Node-RED subscribes with `dashboard.crt` (`DASHBOARD_PKI_DIR` mounted `:ro` at `/pki`).
-- **Platform Nginx (`/logs/nginx/onem2m.json`)**: Polled every 2 s (`:ro` mount of `/var/log/nginx`) to classify `tls_no_client_cert`, `cse_denied` (`4103`), `cse_origin_mismatch` (`403`), `cse_acp_change`, and `cse_delete`.
+- **Platform Nginx (`/logs/nginx/onem2m.json`)**: Polled every 2 s (`:ro` mount of `/var/log/nginx`) to classify `tls_no_client_cert`, `cse_denied` (`4103`), `cse_origin_mismatch` (`403`), `cse_acp_change`, and `cse_delete`. After a restart, reading begins at the end of the file.
 - **Platform Mobius Notifications (`POST /onem2m/notify`)**: Replies `HTTP 200` + `X-M2M-Rsc: 2000`, ignores `vrq: true` verification handshakes, and raises critical `acp-changed` alerts on Mobius ACP subscription updates.
 - **Telemetry Stream (`greenhouse/+/telemetry`)**: Tracks per-device message rates on 60-second ticks (including zero-count intervals for known devices), evaluates Welford z-score `rate-anomaly` after `n >= 10` warmup intervals (`count > mean + 3*sd`), and raises `implausible-value` alerts outside `[-10, 60] °C`.
-- **Brute-Force Correlation**: Emits `brute-force` alert on the 5th auth/TLS/ACL/SSH/origin/ACP failure per `source` within a rolling 60-second window.
+- **Brute-Force Correlation**: Emits `brute-force` alert on the 5th auth/TLS/ACL/SSH/origin/ACP failure per `source` within a rolling 60-second window. For nginx events the source is the verified certificate name, not the origin that the client claims.
 - **InfluxDB Measurements**: Writes normalized `secevents` (`type`, `source`, `identity`, `layer`, `count`, `detail`), `alerts` (`rule`, `severity`, `source`, `count`, `detail`), and `rates` (`device`, `count`) to bucket `security` (`720h0m0s` / 30-day retention).
 - **Offline Verification**: `node tests/monitoring.test.cjs` and `.local/Scripts/python.exe -m unittest tests/test_logshipper.py` validate all classification, brute-force, `vrq`, nginx `4103`-before-`403`, and Welford z-score logic.
 
