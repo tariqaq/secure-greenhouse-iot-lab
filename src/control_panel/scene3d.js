@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { AnimusLayer, ROLE, patchMaterial } from '/animus.js';
+import { MinimalLayer, ROLE, patchMaterial } from '/minimal.js';
 
 const COLORS = {
   bg: 0x0c0c0c,
@@ -308,7 +308,7 @@ class GreenhouseScene {
     this._idleResumeTimer = null;
     this._projVec = new THREE.Vector3();
     this._tmpColor = new THREE.Color();
-    this.animus = null;
+    this.minimal = null;
     this._pendingView = null;
   }
 
@@ -343,7 +343,7 @@ class GreenhouseScene {
       this._buildTrajectoryCurves();
       this._buildPacketGeos();
       this._buildFireflies();
-      this._buildAnimus();
+      this._buildMinimal();
       this._buildControls();
       ensureOverlayStyles();
       this._initCallouts();
@@ -1417,7 +1417,7 @@ class GreenhouseScene {
     return ROLE.scenery;
   }
 
-  _buildAnimus() {
+  _buildMinimal() {
     const tag = (o, role) => { if (o) o.userData.role = role; };
     for (const p of this.plants) tag(p.group, ROLE.plant);
     for (const id of ['sensor01', 'sensor02b']) tag(this.sensorNodes[id]?.root, ROLE.device);
@@ -1450,17 +1450,17 @@ class GreenhouseScene {
     this.scene.traverse((o) => {
       if (o.isMesh && o.material.isMeshBasicMaterial && this._roleFor(o) === ROLE.device) o.userData.role = ROLE.signal;
     });
-    this.animus = new AnimusLayer(this);
-    this.animus.build((m) => this._roleFor(m));
+    this.minimal = new MinimalLayer(this);
+    this.minimal.build((m) => this._roleFor(m));
     this._fireflyOpacity = this.fireflies.material.opacity;
   }
 
   setView(view, opts = {}) {
-    if (!this.ready || !this.animus) {
+    if (!this.ready || !this.minimal) {
       this._pendingView = view;
       return;
     }
-    this.animus.set(view === 'animus', opts);
+    this.minimal.set(view === 'minimal', opts);
     if ((this._activePreset || 'overview') === 'overview') this.setCamera('overview');
   }
 
@@ -1733,7 +1733,7 @@ class GreenhouseScene {
 
     // Project 3D anchors to screen coordinates & resolve overlaps cleanly.
     // The construct view moves callouts off the lanes so packets stay in the clear.
-    const off = this.animus?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30] } : null;
+    const off = this.minimal?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30] } : null;
     const entries = [
       { id: 'sensor01', world: this.sensorNodes.sensor01?.labelWorld, show: true },
       { id: 'sensor02b', world: this.sensorNodes.sensor02b?.labelWorld, show: true },
@@ -2276,7 +2276,7 @@ class GreenhouseScene {
       target: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
     };
     // With the scenery gone, the overview can sit closer to the devices
-    if (alias === 'overview' && this.animus?.on) this._camLerp.pos.lerp(this._camLerp.target, 0.32);
+    if (alias === 'overview' && this.minimal?.on) this._camLerp.pos.lerp(this._camLerp.target, 0.32);
 
     if (this.controls) {
       this.controls.autoRotate = false;
@@ -2369,8 +2369,8 @@ class GreenhouseScene {
 
     const smooth = 1 - Math.exp(-6.5 * dt);
 
-    this.animus?.update(dt);
-    const construct = this.animus ? this.animus.amount : 0;
+    this.minimal?.update(dt);
+    const construct = this.minimal ? this.minimal.amount : 0;
     if (this.fireflies) this.fireflies.material.opacity = this._fireflyOpacity * (1 - construct);
     for (const m of this._heavyLanes) m.visible = construct > 0.5;
 

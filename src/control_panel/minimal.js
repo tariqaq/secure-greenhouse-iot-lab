@@ -1,5 +1,5 @@
 /**
- * Animus view: a white void that keeps only the devices, message lanes and packets.
+ * Minimal view: a white void that keeps only the devices, message lanes and packets.
  *
  * Every world material is patched with one shared "memory front": a sphere that
  * grows from the glasshouse. Fragments on one side of the front render as the
@@ -151,7 +151,7 @@ export function patchMaterial(mat, role) {
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + FRAG_TAIL);
   };
-  mat.customProgramCacheKey = () => 'animus-v2';
+  mat.customProgramCacheKey = () => 'minimal-v2';
   mat.needsUpdate = true;
   return mat;
 }
@@ -261,7 +261,7 @@ function fragmentField(count, geometry, { spread, size, rise, streak }) {
   return mesh;
 }
 
-export class AnimusLayer {
+export class MinimalLayer {
   constructor(host) {
     this.host = host;
     this.on = false;
@@ -306,7 +306,7 @@ export class AnimusLayer {
     for (const f of this.fields) { f.visible = false; this.host.scene.add(f); }
 
     this.flash = document.createElement('div');
-    this.flash.className = 'animus-flash';
+    this.flash.className = 'minimal-flash';
     this.host.container.appendChild(this.flash);
   }
 
@@ -326,7 +326,7 @@ export class AnimusLayer {
     this._show(true);
   }
 
-  _tag() { this.host.container.dataset.view = this.on ? 'animus' : 'world'; }
+  _tag() { this.host.container.dataset.view = this.on ? 'minimal' : 'world'; }
 
   _show(v) {
     for (const l of this.edges) l.visible = v && (Boolean(this.trans) || !l.material.uniforms.uGhost.value);

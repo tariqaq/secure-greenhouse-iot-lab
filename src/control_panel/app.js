@@ -1295,7 +1295,7 @@
       if (btn) setView(btn.dataset.view);
     });
     try {
-      if (viewSwitch && localStorage.getItem("gh_scene_view") === "animus") setView("animus", { instant: true });
+      if (viewSwitch && localStorage.getItem("gh_scene_view") === "minimal") setView("minimal", { instant: true });
     } catch {}
 
     // Hero Start/Stop All
