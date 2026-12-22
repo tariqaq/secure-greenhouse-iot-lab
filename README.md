@@ -20,10 +20,10 @@ flowchart LR
 
   subgraph UbuntuVM["Ubuntu Server VM (192.168.56.10, UFW + fail2ban + RBAC)"]
     NGX["nginx Reverse Proxy (HTTPS mTLS :8443, CN-Origin + CRL)"]
-    MOB["Mobius 3.0.1 IN-CSE (:7579 local, ACPs + grpLatest)"]
+    MOB["Mobius 3.0.1 IN-CSE (:7579 UFW-blocked, ACPs + grpLatest)"]
     DB[("MySQL 8 (:3306 local)")]
     ULOG["greenhouse-logshipper.service"]
-    NR["Node-RED 4 (:1880 local, adminAuth)"]
+    NR["Node-RED 5 (:1880 local, adminAuth)"]
     INF[("InfluxDB 2.7 (30d retention, private net)")]
     GF["Grafana 11.4.0 (:3000 local, RBAC + iframe embed)"]
   end
@@ -101,5 +101,5 @@ flowchart LR
 Original course materials, private keys, `.env` secrets, credentials, and raw live evidence captures remain local under git-ignored directories (`.local/`, `mainfiles/`, `project_context/`) and are excluded from this public repository.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-23 01:17 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), 22 Dec compliance remediation, live Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, RBAC intact), and Control Panel v2 upgrades (CSV/ZIP & PDF/HTML export modal, embedded Grafana/Node-RED tabs, pipeline-accurate Live/3D Twin states, auto-scrolling Logs, high-contrast UI) verified. VM allocation remains fixed at 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred pending hardware.
+Current checkpoint (2026-12-23 01:17 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), 22 Dec compliance remediation, live Grafana iframe embedding (`GF_SECURITY_ALLOW_EMBEDDING=true`, RBAC intact), and Control Panel v2 upgrades (CSV/ZIP & PDF/HTML export modal, embedded Grafana/Node-RED tabs, pipeline-accurate Live/3D Twin states, auto-scrolling Logs, high-contrast UI) verified. VM allocation remains fixed at 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred pending hardware. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

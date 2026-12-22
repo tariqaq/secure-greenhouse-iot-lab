@@ -2,7 +2,7 @@
 
 **Course:** IIB20804 IoT Application Security — Smart Greenhouse Temperature & Humidity Monitoring System  
 **Baseline Execution Date:** 16 December 2026 (isolated host-only testbed prior to Lab 3–7 hardening)  
-**Testbed:** Windows 11 Host (`192.168.56.1`, Mosquitto 2.1.4) + Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU`, Mobius 3.0.1 + MySQL 8)
+**Testbed:** Windows 11 Host (`192.168.56.1`, Mosquitto 2.1.4 at the 16 Dec 2026 baseline run; the current host runs 2.1.2) + Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU`, Mobius 3.0.1 + MySQL 8)
 
 > **Scope & Honesty Note:** Per project rules, two Python random-data sensor simulators (`sensor01`, `sensor02`) represent the device tier during the software rebuild (physical ESP32 + dual-DHT22 hardware is tracked under `SR-13` as `DEFERRED-HW`). All baseline evidence was captured on the isolated VirtualBox host-only network (`192.168.56.0/24`) under git-ignored `.local/evidence/lab1-baseline/`. Structured JSON logs and `nmap` pre-hardening scans document every baseline flow and attack; raw pre-hardening Wireshark `.pcapng` captures, terminal PNG screenshots (A1/B1/C1/C2/`A_sub_all.png`), and a pre-hardening gateway `-p-` / server `-p 1-10000` `nmap` scan were not captured before the testbed was hardened in Labs 3–7 and are noted honestly below rather than fabricated.
 

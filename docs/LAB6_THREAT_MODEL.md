@@ -11,8 +11,8 @@
 The system separates four trust boundaries:
 1. **Field / Sensor Boundary (`TB1`)**: Sensor nodes (`sensor01`, `sensor02b`; planned ESP32) producing environmental telemetry. Untrusted to publish on behalf of another device.
 2. **Windows Host Gateway Boundary (`TB2` — `192.168.56.1`)**: Mosquitto mTLS broker (`:8883`), Python MQTT→oneM2M bridge (`src/bridge.py`), Windows log shipper (`src/logshipper.py`), local Control Panel UI (`127.0.0.1:8788`), and offline PKI CA (`.local/pki/`).
-3. **Ubuntu Server VM Platform & Monitoring Boundary (`TB3` — `192.168.56.10`)**: Nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 oneM2M CSE (`127.0.0.1:7579`), MySQL (`127.0.0.1:3306`), Ubuntu host log shipper (`greenhouse-logshipper.service`), and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal-only InfluxDB `influxdb:8086`).
-4. **Admin / Operator Boundary (`TB4`)**: Named human accounts (`secadmin`, `operator`, `auditor`) accessing the VM via key-only SSH (`:22`) and monitoring UIs over SSH loopback tunnels.
+3. **Ubuntu Server VM Platform & Monitoring Boundary (`TB3` — `192.168.56.10`)**: Nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 oneM2M CSE (`*:7579`, UFW-blocked externally), MySQL (`127.0.0.1:3306`), Ubuntu host log shipper (`greenhouse-logshipper.service`), and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal-only InfluxDB `influxdb:8086`).
+4. **Admin / Operator Boundary (`TB4`)**: Named human accounts (`secadmin`, `operator`, `auditor`) for VM and Grafana roles. VM SSH (`:22`) is key-only and restricted to the `sudo` group (`AllowGroups sudo`), so `operator` and `auditor` have no SSH login; monitoring UIs are reached over SSH loopback tunnels.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 
   subgraph TB3["Trust Boundary 3: Ubuntu VM Platform & Monitoring (192.168.56.10)"]
     P5["5.0 Nginx Reverse Proxy<br/>(mTLS :8443, CN=Origin)"]
-    P6["6.0 Mobius 3.0.1 CSE<br/>(127.0.0.1:7579, ACPs)"]
+    P6["6.0 Mobius 3.0.1 CSE<br/>(*:7579 UFW-blocked, ACPs)"]
     DS3[("D3 MySQL DB<br/>(127.0.0.1:3306)")]
     DS4[("D4 Nginx JSON Log<br/>(/var/log/nginx/onem2m.json)")]
     P7["7.0 Monitoring Stack<br/>(Node-RED :1880, Grafana :3000,<br/>Ubuntu Logshipper)"]
@@ -172,7 +172,7 @@ All six validation tests were executed exclusively on the local host-only testbe
 | **G02** | Send `POST` to `:7579` directly and to `:8443` with `bridge.crt` + `X-M2M-Origin: Cfake` (`scripts/verify-platform.py` & Lab 7 A4) | Direct `:7579` POST with `X-M2M-Origin: Cattacker` succeeded (`HTTP 201 / RSC 2001`) | `:7579` denied externally by UFW (`TimeoutError`); Nginx `:8443` returns `403` on CN/origin mismatch & `400` without client cert; A4 `brute-force` alert in **`2.035 s`** | UFW segmentation + Nginx mTLS `CN`-to-`X-M2M-Origin` map (Labs 4, 5, 7) |
 | **G12** | Attempt `dashboard` create & `bridge` delete on `/Mobius/sensor01/telemetry` (`scripts/verify-platform.py`), plus `operator` Grafana edit | Anonymous read/write succeeded (`HTTP 200 / RSC 2000`) | Mobius denies unauthorized create/delete (`HTTP 403 / RSC 4103`, `cse_denied` logged in `0.999 s`); Grafana `operator` edit returns `403`; Node-RED unauth returns `401` | Explicit Mobius `/admin-acp` & `/telemetry-acp` default-deny + Grafana/Node-RED RBAC (Labs 5, 7) |
 | **G04** | Feed signed v2, tampered v3, replayed v2, rollback v1, valid v3 across process restarts (`src/updater.py`) | Unverified plaintext scripts/configs accepted with no version check | **5/5 PASS**: accepts valid v2 & v3, rejects tampered v3 (`invalid signature` before JSON parse), rejects replay v2 and rollback v1 | ECDSA SHA-256 signature verification + persistent monotonic version state (Lab 3) |
-| **G05 / G09 / G14** | Run SSH password brute-force (Lab 7 A7), telemetry flood (A3), and revoke `sensor02` cert (`scripts/manage_crl.py --revoke sensor02`) | Pre-hardening VM (`nmap` open ports, Lynis **59**), no `fail2ban`, no CRL, no rate detection | Lynis improved (**59 → 61+**), `fail2ban` bans attacker (`fail2ban_ban` `0.277 s`, `brute-force` `< 1 s`), A3 Welford `rate-anomaly` fires in **`58.001 s`**, `sensor02` rejected on Mosquitto `:8883` & Nginx `:8443` (`HTTP 400`), `sensor02b` recovered in **`6.35 s`** | Hardened SSH + `fail2ban` + Welford z-score + layered CRL revocation (Labs 4, 7) |
+| **G05 / G09 / G14** | Run SSH password brute-force (Lab 7 A7), telemetry flood (A3), and revoke `sensor02` cert (`scripts/manage_crl.py --revoke sensor02`) | Pre-hardening VM (`nmap` open ports, Lynis **59**), no `fail2ban`, no CRL, no rate detection | Lynis improved (**59 → 63**), `fail2ban` bans attacker (`fail2ban_ban` `0.277 s`, `brute-force` `< 1 s`), A3 Welford `rate-anomaly` fires in **`58.001 s`**, `sensor02` rejected on Mosquitto `:8883` & Nginx `:8443` (`HTTP 400`), `sensor02b` recovered in **`6.35 s`** | Hardened SSH + `fail2ban` + Welford z-score + layered CRL revocation (Labs 4, 7) |
 
 ---
 
@@ -208,5 +208,5 @@ All six validation tests were executed exclusively on the local host-only testbe
    - **Unauthorized ACP changes (`G06`, `G11`)**: Real-time Mobius subscription `acp-changed` critical alert (`0.243 s` in A5).
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Lab 6 COMPLETE & VERIFIED — OWASP Threat Dragon v2 JSON (`threatmodel/greenhouse-threat-model.json`) & PNG (`threatmodel/greenhouse-dfd.png`), harmonized `A1–A12` assets, 14-threat MTSFB 5×5 register with Clause 8.3 treatments + signed-off retained risk (`G13`), visual `G01` attack tree, 6 measured baseline-vs-current validations, Part F 6-point Secure-by-Default review, and Section 8 Q1–Q4 complete.
+Current checkpoint (2026-12-22): Lab 6 COMPLETE & VERIFIED — OWASP Threat Dragon v2 JSON (`threatmodel/greenhouse-threat-model.json`) & PNG (`threatmodel/greenhouse-dfd.png`), harmonized `A1–A12` assets, 14-threat MTSFB 5×5 register with Clause 8.3 treatments + signed-off retained risk (`G13`), visual `G01` attack tree, 6 measured baseline-vs-current validations, Part F 6-point Secure-by-Default review, and Section 8 Q1–Q4 complete. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

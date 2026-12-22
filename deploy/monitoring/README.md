@@ -36,5 +36,5 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   ```
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Monitoring stack verified live on Ubuntu VM (`192.168.56.10`, Node-RED `5.0.10`, InfluxDB `2.7` `720h0m0s`, Grafana `11.4.0`). Wave 3 A1–A7 TTDs verified `< 60 s` (A5 `0.243 s`, A2 `0.552 s`, A6 `< 1 s`, A7 `brute-force` `< 1 s` + `fail2ban_ban` `0.277 s`, A4 `2.035 s` + `4103` `0.999 s`, A3 Welford `58.001 s` `n=11`, A1 `tls_failure` `0.383 s`), and `deploy/monitoring/backup.sh` live-tested.
+Current checkpoint (2026-12-22): Monitoring stack verified live on Ubuntu VM (`192.168.56.10`, Node-RED `5.0.10`, InfluxDB `2.7` `720h0m0s`, Grafana `11.4.0`). Wave 3 A1–A7 TTDs verified `< 60 s` (A5 `0.243 s`, A2 `0.552 s`, A6 `< 1 s`, A7 `brute-force` `< 1 s` + `fail2ban_ban` `0.277 s`, A4 `2.035 s` + `4103` `0.999 s`, A3 Welford `58.001 s` `n=11`, A1 `tls_failure` `0.383 s`), and `deploy/monitoring/backup.sh` live-tested. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

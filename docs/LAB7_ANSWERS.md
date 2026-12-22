@@ -34,5 +34,5 @@ All five distinct alert rules (`brute-force` on A2/A4/A7, Welford statistical `r
    - **Informational** (single denied probe, normal `tls_connect`, or routine service restart): logged to InfluxDB/Grafana dashboard without paging to avoid alert fatigue.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Wave 3 Lab 7 A1–A7 TTDs (incl. Welford A3 `58.001 s` with `n=11`, A5 `acp-changed` `0.243 s`, A2 `0.552 s`, A4 `2.035 s` + `4103` `0.999 s`, A6 `< 1 s`, A7 `brute-force` `08:14:23.599Z` + `fail2ban_ban` `0.277 s`) & Q1–Q4 COMPLETE & VERIFIED.
+Current checkpoint (2026-12-22): Wave 3 Lab 7 A1–A7 TTDs (incl. Welford A3 `58.001 s` with `n=11`, A5 `acp-changed` `0.243 s`, A2 `0.552 s`, A4 `2.035 s` + `4103` `0.999 s`, A6 `< 1 s`, A7 `brute-force` `08:14:23.599Z` + `fail2ban_ban` `0.277 s`) & Q1–Q4 COMPLETE & VERIFIED. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

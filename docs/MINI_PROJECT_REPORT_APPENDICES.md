@@ -99,5 +99,5 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Section 7 Residual Risk / MTSFB SSP Compliance Summary / Prioritised Roadmap and Appendix E Individual Contribution & AI-Use Declaration authored for Mini Project Report readiness. VM allocation remains 3072 MB RAM / 4 cores.
+Current checkpoint (2026-12-22 19:20 +08:00): Section 7 Residual Risk / MTSFB SSP Compliance Summary / Prioritised Roadmap and Appendix E Individual Contribution & AI-Use Declaration authored for Mini Project Report readiness. VM allocation remains 3072 MB RAM / 4 cores. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

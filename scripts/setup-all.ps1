@@ -8,7 +8,7 @@
     - host:       Windows Mosquitto 8883 mTLS + ACL + CRL, Host-Only firewall rule, Python .local venv, EC P-256 PKI
     - vm:         Ubuntu 24.04.5 LTS VM (fixed 3072 MB RAM, 4 vCPUs, Hyper-V paravirt, NAT + Host-Only 192.168.56.10)
     - platform:   Mobius 3.0.1 + MySQL 8.0 (127.0.0.1:3306) + nginx mTLS 8443 + UFW/fail2ban/SSH/RBAC + ACPs + logshipper
-    - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 4, Grafana 11.4.0 + RBAC), SSH port-forwards, Control Panel
+    - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), SSH port-forwards, Control Panel
     - verify:     Non-destructive health, unit tests, and idempotency checks against host & VM
 
 .EXAMPLE
@@ -252,7 +252,7 @@ function Invoke-PlatformPhase {
 }
 
 function Invoke-MonitoringPhase {
-    Write-Step "Phase: monitoring (Docker Compose InfluxDB 2.7/Node-RED 4/Grafana 11.4.0, port-forwards, Control Panel)"
+    Write-Step "Phase: monitoring (Docker Compose InfluxDB 2.7/Node-RED 5/Grafana 11.4.0, port-forwards, Control Panel)"
     $sshBase = @('-i', $SshKey, '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
     Invoke-Action "Sync deploy/monitoring/* + dashboard mTLS cert, auto-generate .env if missing, bring up Docker Compose, and configure Grafana Viewer RBAC" {

@@ -1,7 +1,7 @@
 # Lab 3: Device and Communication Security — Verification Report & Reflection Answers
 
 **Updated:** 22 December 2026  
-**Testbed:** Windows 11 Host Gateway (`gw.greenhouse.lab` / `192.168.56.1`, Mosquitto 2.1.4 mTLS `:8883`) + Ubuntu 24.04.5 LTS VM (`192.168.56.10`, Mobius 3.0.1 / nginx `:8443`).  
+**Testbed:** Windows 11 Host Gateway (`gw.greenhouse.lab` / `192.168.56.1`, Mosquitto 2.1.2 mTLS `:8883`) + Ubuntu 24.04.5 LTS VM (`192.168.56.10`, Mobius 3.0.1 / nginx `:8443`).  
 **Scope Note:** Two Python sensor simulators (`sensor01`, `sensor02b`) currently implement the simulated track per project rules; physical ESP32 (`esp32_tls.ino` + `secrets.h`) hardware flashing is deferred (`DEFERRED-HW`) until hardware is connected (`secrets.h` is already excluded via `.gitignore`).
 
 ---

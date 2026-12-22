@@ -70,7 +70,7 @@
             "data": {
               "type": "tm.BoundaryBox",
               "name": "TB4: Operators & Admins",
-              "description": "Named human accounts accessing VM via key-only SSH and loopback tunnels.",
+              "description": "Named human accounts for VM and Grafana roles; SSH is key-only and restricted to the sudo group, UIs use loopback tunnels.",
               "isTrustBoundary": true
             }
           },
@@ -255,7 +255,7 @@
             "zIndex": 2,
             "data": {
               "type": "tm.Process",
-              "name": "6.0 Mobius 3.0.1 CSE\n(127.0.0.1:7579, ACPs)",
+              "name": "6.0 Mobius 3.0.1 CSE\n(*:7579 UFW-blocked, ACPs)",
               "description": "oneM2M IN-CSE enforcing explicit /admin-acp and /telemetry-acp default-deny (4103) and ACP-change subscriptions.",
               "outOfScope": false,
               "hasOpenThreats": false,

@@ -38,7 +38,7 @@ Each sensing cycle executes a deterministic, authenticated pipeline (no actuator
 1. **Sense & Publish (5 s interval):** `sensor01` and `sensor02b` generate/read `{device, temperature, hum, unit, ts}` and publish over MQTT mTLS `:8883` to their own ACL-restricted topic `greenhouse/<device>/telemetry`.
 2. **Validate & Forward:** `src/bridge.py` (`Cbridge`) receives telemetry over mTLS `:8883`, verifies JSON schema, topic-to-`device` equality, finite numeric types, and humidity `0–100%`, strips unexpected fields, attaches a 30-day `et`, and POSTs an oneM2M `contentInstance` (`ty=4`) over HTTPS mTLS `:8443`.
 3. **Authorize & Persist:** nginx verifies the client cert against `ca.crt` and `revoked.crl` and enforces `CN == X-M2M-Origin` before proxying locally to Mobius `127.0.0.1:7579`; Mobius enforces `/telemetry-acp` and persists to MySQL `127.0.0.1:3306`.
-4. **Monitor & Alert:** Windows `logshipper.py`, Ubuntu `greenhouse-logshipper.service`, nginx `onem2m.json`, and Mobius ACP subscriptions stream events to Node-RED 4 → InfluxDB 2.7 (30d) → Grafana 11.4.0, evaluating 5 detection rules (`brute-force`, Welford `rate-anomaly`, `acp-changed`, `implausible-value`, `fail2ban_ban`).
+4. **Monitor & Alert:** Windows `logshipper.py`, Ubuntu `greenhouse-logshipper.service`, nginx `onem2m.json`, and Mobius ACP subscriptions stream events to Node-RED 5 → InfluxDB 2.7 (30d) → Grafana 11.4.0, evaluating 5 detection rules (`brute-force`, Welford `rate-anomaly`, `acp-changed`, `implausible-value`, `fail2ban_ban`).
 
 *(Complete IoT Design Methodology Steps 1–10 with explicit design and security decisions at every step are documented in [GREENHOUSE_DESIGN.md](GREENHOUSE_DESIGN.md).)*
 
@@ -56,7 +56,7 @@ flowchart LR
   end
 
   subgraph HOST["Gateway Zone — Windows Host (192.168.56.1)"]
-    MQ["Mosquitto 2.1.4<br/>mTLS 8883 + Per-Device ACL + CRL<br/>(Plaintext 1883 CLOSED)"]
+    MQ["Mosquitto 2.1.2<br/>mTLS 8883 + Per-Device ACL + CRL<br/>(Plaintext 1883 CLOSED)"]
     BR["Python Bridge (src/bridge.py)<br/>Payload Validation + Cert Identity"]
     LSW["Windows Logshipper<br/>secmon/windows/events"]
     CP["netbug Dark UI + Three.js 3D Greenhouse<br/>127.0.0.1:8788"]
@@ -64,10 +64,10 @@ flowchart LR
 
   subgraph VM["Platform & Monitoring Zone — Ubuntu 24.04.5 VM (192.168.56.10)"]
     NG["nginx Reverse Proxy<br/>HTTPS mTLS 8443 + CN->Origin Binding + CRL<br/>JSON Log: /var/log/nginx/onem2m.json"]
-    MB["Mobius 3.0.1 oneM2M IN-CSE<br/>127.0.0.1:7579 + Explicit ACPs"]
+    MB["Mobius 3.0.1 oneM2M IN-CSE<br/>:7579 (UFW-blocked ext) + Explicit ACPs"]
     DB["MySQL 8<br/>127.0.0.1:3306 (Local Only)"]
     LSU["Ubuntu Logshipper (systemd)<br/>sshd/fail2ban -> secmon/greenhouse/events"]
-    NR["Node-RED 4 (127.0.0.1:1880)<br/>Detection Flows + adminAuth"]
+    NR["Node-RED 5 (127.0.0.1:1880)<br/>Detection Flows + adminAuth"]
     IX["InfluxDB 2.7 (Internal Only)<br/>Bucket: security (30d Retention)"]
     GR["Grafana 11.4.0 (127.0.0.1:3000)<br/>RBAC: secadmin / operator / auditor"]
   end
@@ -122,8 +122,8 @@ flowchart LR
 | **A2** | Greenhouse temperature & humidity telemetry | Data | MQTT `greenhouse/+/telemetry`, Mobius, MySQL, InfluxDB | L | H | M | Prevent spoofing, tampering, and silent data loss |
 | **A3** | Windows host, Ubuntu VM, and firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`3072 MB / 4 vCPU`) | M | H | H | Maintain zone isolation and service availability |
 | **A4** | Sensor simulator/firmware & update signing keys | Software / Firmware | Host `src/simulator.py`, `src/updater.py`, signing key in `.local/` | M | H | M | Prevent malicious code execution and version rollback |
-| **A5** | Mobius 3.0.1 AEs, containers, and ACPs | Platform Policy / Data | Ubuntu VM `127.0.0.1:7579` (`/Mobius/*`, `/admin-acp`, `/telemetry-acp`) | H | H | H | Enforce default-deny (`4103`) and least-privilege oneM2M access |
-| **A6** | Mosquitto 2.1.4 configuration, ACLs, and CRL | Software / Config | Windows Host `C:\Program Files\mosquitto\`, `C:\ProgramData\greenhouse-lab\` | M | H | H | Enforce mTLS, topic isolation, and immediate revocation |
+| **A5** | Mobius 3.0.1 AEs, containers, and ACPs | Platform Policy / Data | Ubuntu VM `:7579`, UFW-blocked externally (`/Mobius/*`, `/admin-acp`, `/telemetry-acp`) | H | H | H | Enforce default-deny (`4103`) and least-privilege oneM2M access |
+| **A6** | Mosquitto 2.1.2 configuration, ACLs, and CRL | Software / Config | Windows Host `C:\Program Files\mosquitto\`, `C:\ProgramData\greenhouse-lab\` | M | H | H | Enforce mTLS, topic isolation, and immediate revocation |
 | **A7** | Python bridge (`src/bridge.py`) and `Cbridge` identity | Software / Credential | Windows Host `192.168.56.1` (Control Panel managed; optional VM unit) | M | H | H | Validate payloads and restrict platform write scope |
 | **A8** | MySQL 8 database, credentials & backups | Data / Credential | Ubuntu VM `127.0.0.1:3306`; `/etc/greenhouse/mobius-secret.json` (`0640`) | H | H | H | Bind loopback-only and protect persistent oneM2M storage |
 | **A9** | Named human accounts, Grafana RBAC & API tokens | Platform Account | Ubuntu VM OS (`secadmin`, `operator`, `auditor`), Grafana `:3000`, Node-RED `:1880` | H | H | M | Prevent unauthorized dashboard/config changes and enforce accountability |
@@ -159,16 +159,16 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **5** | Data | Data management security | **Yes** | Bridge schema/range validation (`0–100%` RH), 30-day `et`/retention, backup plan | SR-03, SR-06, SR-12 |
 | **6** | Data | Cryptographic data protection | **Yes** | Restricted key permissions (Windows ACLs / `0640`), `ca.key` excluded from VM/containers | SR-02, SR-07 |
 | **7** | Data | User data privacy & protection (PDPA 2010) | **Yes** | PII-free telemetry; named logs minimized, RBAC-restricted & expired after 30 days (`720h0m0s`) | SR-06 |
-| **8** | Device | Secure configuration management | **Yes** | Anonymous MQTT disabled, SSH key-only, `fail2ban`, UFW allowlist, Lynis `59 → 61` | SR-01, SR-07, SR-08 |
+| **8** | Device | Secure configuration management | **Yes** | Anonymous MQTT disabled, SSH key-only, `fail2ban`, UFW allowlist, Lynis `59 → 63` | SR-01, SR-07, SR-08 |
 | **9** | Device | Software & firmware update security | **Yes** | ECDSA SHA-256 signed updates with atomic monotonic anti-rollback (`src/updater.py`) | SR-09 |
 | **10** | Device | Physical security | **No** *(deferred HW)* | Current rebuild uses simulators on a supervised laptop/VM; enclosure/physical controls apply upon physical ESP32 integration (`SR-13`) and prior to unattended deployment | SR-13 (planned) |
 | **11** | Device | Hardware-based security (TPM, SE, PUF) | **No** | Simulators & planned ESP32-2432S028R lack a discrete Secure Element; residual risk (`G14`) mitigated via CRL revocation | — |
 | **12** | Network | Service provision security | **No** | Self-hosted single-tenant academic testbed; no external multi-tenant provisioning provider | — |
 | **13** | Network | Integration of security policies & techniques | **No** | Enterprise-wide multi-vendor orchestration out of prototype scope; covered via Controls 3, 8, 14, 17 | — |
-| **14** | Network | Network security & isolation | **Yes** | Host-only segmentation, UFW `22`/`8443` only, loopback `7579`/`3306`, Docker `private` network | SR-08 |
+| **14** | Network | Network security & isolation | **Yes** | Host-only segmentation, UFW `22`/`8443` only, UFW-blocked `7579`, loopback `3306`, Docker `private` network | SR-08 |
 | **15** | Monitoring | Security audit | **Yes** | Structured JSON logs (`onem2m.json`, Mosquitto, `auth.log`), pre/post `nmap`/Lynis, `auditor` role | SR-08, SR-10 |
 | **16** | Monitoring | Vulnerability & patch management | **Yes** | Ubuntu `dpkg --audit`/`apt` updates and pinned component versions | SR-08 |
-| **17** | Monitoring | Security logging & monitoring | **Yes** | 4-layer ingestion + Node-RED 4 + InfluxDB 2.7 + Grafana 11.4.0 (`TTD < 60 s`) | SR-10 |
+| **17** | Monitoring | Security logging & monitoring | **Yes** | 4-layer ingestion + Node-RED 5 + InfluxDB 2.7 + Grafana 11.4.0 (`TTD < 60 s`) | SR-10 |
 | **18** | Resilience | Supply chain security (SBOM) | **No** | Formal vendor SBOM governance out of educational prototype scope; versions/commits pinned | — |
 | **19** | Resilience | Resilience & availability | **Yes** | Isolated services, daily backup procedure, 10-minute recovery objective, uninterrupted `sensor01` | SR-12 |
 | **20** | Resilience | Incident response & recovery | **Yes** | 1-page NIST SP 800-61 playbook + rehearsed layered `sensor02` → `sensor02b` revocation | SR-12 |
@@ -182,13 +182,13 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | Req ID | Requirement (SHALL) | Source (SSP / ETSI) | Threat(s) | Layer | Verification Method | Lab | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **SR-01** (`M1`) | Every device and service SHALL authenticate with a unique CA-signed EC P-256 X.509 cert (SKI/AKI); anonymous, wrong-CA, and revoked certs SHALL be rejected. | SSP C1, C2, C8; ETSI 5.1-1 | T-Sec-3, G01 | Device / Gateway / Platform | `inventory.json` check + `verify-mqtt.py` negative mTLS tests | Lab 3 | **Verified** |
-| **SR-02** (`M2, M8`) | Device-to-broker traffic SHALL use MQTT mTLS `:8883` and platform traffic SHALL use HTTPS mTLS `:8443`; plaintext `:1883` and external `:7579` SHALL be closed. | SSP C1, C4, C6; ETSI 5.5-1 | T-Sec-4, G03, G07 | Communication | `verify-mqtt.py` (`7/7`), PSK `:8884` closed, `verify-platform.py` `:7579` timeout | Lab 3, 5 | **Verified** |
+| **SR-02** (`M2, M8`) | Device-to-broker traffic SHALL use MQTT mTLS `:8883` and platform traffic SHALL use HTTPS mTLS `:8443`; plaintext `:1883` and external `:7579` SHALL be closed. | SSP C1, C4, C6; ETSI 5.5-1 | T-Sec-4, G03, G07 | Communication | `verify-mqtt.py` (`9/9`), PSK `:8884` closed, `verify-platform.py` `:7579` timeout | Lab 3, 5 | **Verified** |
 | **SR-03** (`M3`) | Broker ACLs SHALL confine each sensor to `greenhouse/<cn>/telemetry`, and `src/bridge.py` SHALL validate JSON schema, identity match, numeric types, and humidity `0–100%`. | SSP C1, C3, C5 | T-Sec-3, T-Sec-4 | Gateway | `verify-mqtt.py` cross-topic deny + `test_bridge.py` + live E2E | Lab 3, 5 | **Verified** |
 | **SR-04** (`M6`) | VM and Grafana access SHALL enforce named RBAC (`secadmin`, `operator`, `auditor`), and Node-RED SHALL enforce `adminAuth` (`401` unauthenticated). | SSP C3; ETSI 5.1-3 | T-Sec-3, T-Sec-6 | Gateway / Platform | VM `controls-post.txt`, Grafana `200`/`403` role checks, Node-RED `401` probe | Lab 4, 7 | **Verified** |
-| **SR-05** (`M7, M8`) | Each Mobius AE/container SHALL link to an explicit ACP returning `403/4103` on unauthorized ops, and nginx `:8443` SHALL enforce `CN == X-M2M-Origin` (`403` mismatch, `400` no cert). | SSP C1, C3, C4 | T-Sec-3, G02, G11 | Platform | `provision_resources.py` + `verify-platform.py` (`7/7`) + `onem2m.json` | Lab 5 | **Verified** |
+| **SR-05** (`M7, M8`) | Each Mobius AE/container SHALL link to an explicit ACP returning `403/4103` on unauthorized ops, and nginx `:8443` SHALL enforce `CN == X-M2M-Origin` (`403` mismatch, `400` no cert). | SSP C1, C3, C4 | T-Sec-3, G02, G11 | Platform | `provision_resources.py` + `verify-platform.py` (`12/12`) + `onem2m.json` | Lab 5 | **Verified** |
 | **SR-06** (`M12`) | Telemetry SHALL contain zero PII, named logs SHALL be RBAC-restricted, and InfluxDB/Mobius SHALL enforce 30-day (`720h0m0s`) retention/expiry. | SSP C5, C7; PDPA 2010 | T-P-2, T-P-7 | Data / Platform | Schema audit, InfluxDB bucket retention (`720h0m0s`), `bridge.py` `et` check | Lab 2, 5, 7 | **Verified** |
 | **SR-07** | Private keys, passwords, and tokens SHALL remain excluded from source/Git under restricted local storage (`.local/`, `/etc/greenhouse/` `0640`), with `ca.key` never copied to VM/containers. | SSP C6, C8; ETSI 5.4-1 | T-Sec-2, T-Sec-3 | All | Git scan, ACL/permission inspection, evidence zip secret scan (0 leaks) | Lab 1, 3, 4 | **Verified** |
-| **SR-08** (`M5`) | Ubuntu VM SHALL enforce SSH key-only login, active `fail2ban`, UFW `22`/`8443` host-only, loopback MySQL `:3306`, and measured pre/post Lynis & `nmap` hardening. | SSP C8, C14, C15, C16 | T-Sec-1, T-Sec-3, T-Sec-6 | Gateway / Network | Pre vs post `nmap`/`lynis` (`59 → 61`), `ufw`, live A7 `fail2ban` ban | Lab 4 | **Verified** |
+| **SR-08** (`M5`) | Ubuntu VM SHALL enforce SSH key-only login, active `fail2ban`, UFW `22`/`8443` host-only, loopback MySQL `:3306`, and measured pre/post Lynis & `nmap` hardening. | SSP C8, C14, C15, C16 | T-Sec-1, T-Sec-3, T-Sec-6 | Gateway / Network | Pre vs post `nmap`/`lynis` (`59 → 63`), `ufw`, live A7 `fail2ban` ban | Lab 4 | **Verified** |
 | **SR-09** (`M4`) | `src/updater.py` SHALL verify ECDSA SHA-256 signatures and SHALL reject tampered, replayed, or lower-version updates across restarts. | SSP C9; ETSI 5.3-1 | T-Sec-2, G04 | Device | `test_updater.py` + live 5-step restart verification (`updater-live.json`) | Lab 3 | **Verified** |
 | **SR-10** (`M10`) | Monitoring SHALL ingest ≥2 layers and fire ≥3 alert rules (incl. Welford statistical rule) within `60 s` (`TTD < 60 s`). | SSP C15, C17 | T-Sec-1, T-Sec-3 | Monitoring | `monitoring.test.cjs`, live A1–A7 TTDs (`attacks-a1-a7.json`), Grafana screenshots | Lab 7 | **Verified** |
 | **SR-11** (`M9`) | Threat model SHALL document a DFD, ≥12 rated STRIDE threats, an attack tree, and ≥4 measured baseline-vs-current comparisons. | SSP Cl. 8.1–8.3 | All (`G01`–`G14`) | All | Audit `docs/LAB6_THREAT_MODEL.md` (14 threats, `G01` tree, 6 comparisons) | Lab 6 | **Verified** |
@@ -221,11 +221,11 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | --- | --- | --- | --- |
 | **Week 1** | Group formation, use-case pivot approval, Lab 1 baseline testbed & attacks (`F1–F7`) | Amjad (testbed), Fadhil (attacks) | Working `1883 → 7579` baseline + `.local/evidence/lab1-baseline/` |
 | **Week 2** | Lab 2 context classification, asset inventory, MTSFB controls, RTM v1 & **Milestone 1 Proposal** | Tariq (context/assets), Dasuki (controls/RTM) | `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/LAB2_RTM.md` |
-| **Week 3** | Lab 3 PKI (`generate_pki.py`), Mosquitto mTLS `:8883` + ACL + CRL, PSK `:8884` comparison, `updater.py` | Dasuki (PKI/ACL/updater), Fadhil (`verify-mqtt.py`) | `verify-mqtt.json` (`7/7 PASS`), `updater-live.json` (`5/5 PASS`) |
-| **Week 4** | **Design Specification (IoT Steps 1–10)** & Lab 4 VM hardening (SSH, RBAC, UFW, `fail2ban`, Lynis) | Amjad (VM/design), Tariq (Steps 1–10), Fadhil (Lynis/nmap) | `docs/GREENHOUSE_DESIGN.md`, Lynis `59 → 61` |
-| **Week 5** | Lab 5 & 5A nginx `:8443` mTLS CN-origin binding, Mobius ACPs (`/admin-acp`, `/telemetry-acp`), secure `bridge.py` | Dasuki (nginx/ACPs), Amjad (`bridge.py`), Fadhil (`verify-platform.py`) | `verify-platform.json` (`7/7 PASS`), `secure-e2e.json` |
+| **Week 3** | Lab 3 PKI (`generate_pki.py`), Mosquitto mTLS `:8883` + ACL + CRL, PSK `:8884` comparison, `updater.py` | Dasuki (PKI/ACL/updater), Fadhil (`verify-mqtt.py`) | `verify-mqtt.json` (`9/9 PASS`), `updater-live.json` (`5/5 PASS`) |
+| **Week 4** | **Design Specification (IoT Steps 1–10)** & Lab 4 VM hardening (SSH, RBAC, UFW, `fail2ban`, Lynis) | Amjad (VM/design), Tariq (Steps 1–10), Fadhil (Lynis/nmap) | `docs/GREENHOUSE_DESIGN.md`, Lynis `59 → 63` |
+| **Week 5** | Lab 5 & 5A nginx `:8443` mTLS CN-origin binding, Mobius ACPs (`/admin-acp`, `/telemetry-acp`), secure `bridge.py` | Dasuki (nginx/ACPs), Amjad (`bridge.py`), Fadhil (`verify-platform.py`) | `verify-platform.json` (`12/12 PASS`), `secure-e2e.json` |
 | **Week 6** | Lab 6 **Milestone 2 Threat Model**: DFD, 14 STRIDE risks (`G01–G14`), `G01` attack tree, 6 before/after comparisons | Tariq (STRIDE/tree), Fadhil (comparisons) | `docs/LAB6_THREAT_MODEL.md` |
-| **Week 7** | Lab 7 Monitoring stack (Node-RED 4, InfluxDB 2.7 `30d`, Grafana 11.4.0 RBAC, multi-layer logshippers) | Amjad (Docker/Node-RED), Dasuki (RBAC/logshipper) | `monitoring.test.cjs` PASS, live Grafana dashboards |
+| **Week 7** | Lab 7 Monitoring stack (Node-RED 5, InfluxDB 2.7 `30d`, Grafana 11.4.0 RBAC, multi-layer logshippers) | Amjad (Docker/Node-RED), Dasuki (RBAC/logshipper) | `monitoring.test.cjs` PASS, live Grafana dashboards |
 | **Week 8** | Lab 7 Attack validation (A1–A7 `TTD < 60 s`), NIST SP 800-61 playbook & `sensor02`→`sensor02b` revocation drill | Fadhil (A1–A7), Dasuki (CRL drill), Tariq (playbook) | Wave 3 `attacks-a1-a7.json`, `revocation-drill.json`, 10 screenshots |
 | **Week 9** | Integration clinic 1: Control Panel (`netbug` UI + 3D twin), reproducible setup (`setup-all.ps1`), compliance audit | Amjad (UI/scripts), All (cross-check) | Clean public repo, `LAB_AUDIT_REPORT.md` |
 | **Week 10** | **Progress Review** walkthrough, RTM refresh, physical ESP32-2432S028R + dual-DHT22 bench integration (`SR-13`) | Amjad & Dasuki (ESP32), Tariq (RTM review) | Live walkthrough; close `SR-13` when hardware available |
@@ -241,9 +241,9 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | --- | --- | --- |
 | **Lab 1** | Insecure Baseline | End-to-end plaintext `1883 → 7579` flow and baseline attacks (sniffing, anonymous injection, cross-topic & `Cattacker` origin spoofing) captured; `F1–F7` & Q1–Q4 documented in [LAB1_BASELINE.md](LAB1_BASELINE.md). |
 | **Lab 2** | Context & RTM | Greenhouse Parts A–F, harmonized `A1–A12`, complete Table 14 Controls `1–29`, formal `SHALL` RTM (`SR-01`–`SR-13`), and Q1–Q3 reflections in [LAB2_RTM.md](LAB2_RTM.md). |
-| **Lab 3** | Device & Broker Security | Mosquitto mTLS `:8883` + ACL + CRL (`verify-mqtt.py` **7/7 PASS**, `:1883` closed); TLS-PSK `:8884` compared & closed; signed updater **5/5 PASS**. |
-| **Lab 4** | Gateway Hardening & RBAC | VM RBAC (`secadmin`, `operator`, `auditor`), SSH key-only, `fail2ban` active, UFW `22`/`8443` host-only, Lynis **59 → 61**. |
-| **Lab 5 & 5A** | oneM2M Platform Security | nginx `:8443` mTLS + CN-to-origin binding + structured `onem2m.json`; Mobius ACPs (`verify-platform.py` **7/7 PASS**); secure E2E verified. |
+| **Lab 3** | Device & Broker Security | Mosquitto mTLS `:8883` + ACL + CRL (`verify-mqtt.py` **9/9 PASS**, `:1883` closed); TLS-PSK `:8884` compared & closed; signed updater **5/5 PASS**. |
+| **Lab 4** | Gateway Hardening & RBAC | VM RBAC (`secadmin`, `operator`, `auditor`), SSH key-only, `fail2ban` active, UFW `22`/`8443` host-only, Lynis **59 → 63**. |
+| **Lab 5 & 5A** | oneM2M Platform Security | nginx `:8443` mTLS + CN-to-origin binding + structured `onem2m.json`; Mobius ACPs (`verify-platform.py` **12/12 PASS**); secure E2E verified. |
 | **Lab 6** | Threat Modelling | Greenhouse DFD, 14 rated STRIDE threats (`G01`–`G14`), `G01` attack tree, and 6 measured before/after comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md). |
-| **Lab 7** | Monitoring & Incident Response | Node-RED 4 / InfluxDB 2.7 (`30d`) / Grafana 11.4.0 (RBAC verified); Wave 3 all 5 alert rules fired `< 60 s`: **A5 `acp-changed` `0.243 s`**, **A2 `brute-force` `0.552 s`**, **A6 `implausible-value` `< 1 s`**, **A4 `brute-force` `2.035 s`** (`+ cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` `58.001 s`** (`n=11`), plus **A1 `tls_failure` `0.383 s`** & **A7 `fail2ban_ban` `0.277 s`**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation & recovery verified across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `HTTP 400`, Mobius `201/2001`). |
+| **Lab 7** | Monitoring & Incident Response | Node-RED 5 / InfluxDB 2.7 (`30d`) / Grafana 11.4.0 (RBAC verified); Wave 3 all 5 alert rules fired `< 60 s`: **A5 `acp-changed` `0.243 s`**, **A2 `brute-force` `0.552 s`**, **A6 `implausible-value` `< 1 s`**, **A4 `brute-force` `2.035 s`** (`+ cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` `58.001 s`** (`n=11`), plus **A1 `tls_failure` `0.383 s`** & **A7 `fail2ban_ban` `0.277 s`**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation & recovery verified across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `HTTP 400`, Mobius `201/2001`). |
 | **Hardware** | Physical Node Integration | Pending physical ESP32-2432S028R + dual-DHT22 assembly (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32 Hardware` swap mode ready. |

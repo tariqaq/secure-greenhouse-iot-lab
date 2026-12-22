@@ -30,7 +30,7 @@ flowchart LR
     end
 
     subgraph Z2["Zone 2: Gateway & Broker Zone (Windows 11 Host 192.168.56.1)"]
-        MQ["Mosquitto 2.1.4\n192.168.56.1:8883 mTLS + ACL + CRL\n(1883 plaintext CLOSED)"]
+        MQ["Mosquitto 2.1.2\n192.168.56.1:8883 mTLS + ACL + CRL\n(1883 plaintext CLOSED)"]
         BR["src/bridge.py\n(CN=bridge / X-M2M-Origin: Cbridge)"]
         WL["Windows logshipper.py\n(CN=logshipper)"]
         CP["Control Panel\n127.0.0.1:8788 (local only)"]
@@ -43,9 +43,9 @@ flowchart LR
     end
 
     subgraph Z4["Zone 4: Internal Platform & Data Zone (VM Loopback 127.0.0.1)"]
-        MB["Mobius 3.0.1 IN-CSE\n127.0.0.1:7579 (7579 DENY externally)"]
+        MB["Mobius 3.0.1 IN-CSE\n*:7579 (UFW DENY externally)"]
         DB["MySQL 8.0\n127.0.0.1:3306"]
-        NR["Node-RED 4 (adminAuth)\n127.0.0.1:1880"]
+        NR["Node-RED 5 (adminAuth)\n127.0.0.1:1880"]
         IF["InfluxDB 2.7 (30d retention)\nDocker internal"]
         GF["Grafana 11.4.0 (RBAC)\n127.0.0.1:3000 (SSH tunnel)"]
     end
@@ -175,7 +175,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
    ```
 3. **What are the trade-offs of terminating TLS at nginx rather than inside Mobius?**  
    **Advantages:** Mature OpenSSL TLS 1.2/1.3 cipher/CRL handling (`ssl_crl`), clean declarative CN-to-`X-M2M-Origin` binding before requests ever reach Node.js, version-independent protection across Mobius upgrades, and uniform structured JSON audit logging (`/var/log/nginx/onem2m.json`) even for rejected handshakes and spoofed headers.  
-   **Trade-offs:** Plaintext HTTP traverses the loopback hop (`127.0.0.1:7579`), so host isolation (UFW `DENY 7579/tcp`, loopback-only access, trusted OS) is mandatory; nginx also introduces an extra process/config to patch and monitor, and Mobius itself sees `127.0.0.1` unless `X-Forwarded-For` is forwarded.
+   **Trade-offs:** Plaintext HTTP traverses the loopback hop (`127.0.0.1:7579`), so host isolation (UFW `DENY 7579/tcp`, since Mobius listens on `*:7579`; trusted OS) is mandatory; nginx also introduces an extra process/config to patch and monitor, and Mobius itself sees `127.0.0.1` unless `X-Forwarded-For` is forwarded.
 4. **Recommend how your platform should respond to 50 consecutive `4103` responses for one originator.**  
    Trigger a high-severity **Access-Control Abuse / Privilege-Probing alert** in Node-RED/Grafana (our existing `brute-force` rule fires at threshold `<60 s`, e.g., A4 at `2.035 s` + `cse_denied` `0.999 s`), automatically correlate the client certificate CN and source IP from `/var/log/nginx/onem2m.json`, temporarily **rate-limit or block** the offending CN at nginx (and revoke its certificate via `scripts/manage_crl.py` + `nginx -s reload` if compromise is confirmed), notify `secadmin` per `docs/INCIDENT_PLAYBOOK.md`, and preserve logs for `auditor` investigation without disrupting unaffected identities.
 

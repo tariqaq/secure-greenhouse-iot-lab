@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 22 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
+Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Updated: 22 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **D — Control Panel (`netbug` + 3D Twin)** | `ops-dashboard` | `src/control_panel/` (`netbug` dark UI, twilight Three.js 3D greenhouse with `InstancedMesh` & off-tab pause, 1 s non-blocking VM/Host polling via verified `.local/known_hosts` SSH, 7 live log streams, Customize popover, `ESP32 Hardware` swap mode, formatted Markdown doc viewer) | `done` |
 | **E — Repo Hygiene, README & Git Sync** | `verifier-docs` | `docs/TASKS.md`, secret-free Git hygiene (`.gitignore` guardrails, 0 leaks in history), lecturer-ready `README.md`, `STATE.md`/`RESUME.md`/`AGENTS.md` sync | `done` |
 | **F — 22 Dec Compliance Remediation** | `audit-*` swarm | 90-day CRL renewal, Lab 3 T6/T7 + PSK bytes + `lab3_tls.pcapng` + `docs/LAB3_ANSWERS.md`; Lab 4 SSH/nginx `:80`/upgrade/SBOM + Lab 5A `grpLatest`/`lbl` + orphan `/Mobius/greenhouse` removal + `docs/LAB4_5_ANSWERS.md`; Lab 1 `docs/LAB1_BASELINE.md` + Design Steps 1–10; Lab 6 Threat Dragon JSON/PNG + `G01` tree; Lab 7 backup script + screenshot/package rebuild; `docs/MINI_PROJECT_REPORT_APPENDICES.md` (§7 & Appendix E) | `done` |
+| **G — 23 Dec Live-State Sync** | `root` | Checked live VM/host against repo and docs; corrected Mosquitto, Node-RED, Mobius bind, Lynis, harness counts, SSH role wording and Lab 6 DFD; synced VM `compose.yaml` to pinned `nodered/node-red:5.0.10` | `done` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 5 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
@@ -21,5 +22,5 @@ Updated: 22 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 demo slides + backup screen video, and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): All workstreams A–F complete with Wave 3 TTDs (all 5 alert rules <60 s), 10 screenshots, netbug 3D Control Panel, and 22 Dec compliance remediation. VM allocation remains 3072 MB RAM / 4 cores; SR-13 ESP32 deferred.
+Current checkpoint (2026-12-22 19:20 +08:00): All workstreams A–F complete with Wave 3 TTDs (all 5 alert rules <60 s), 10 screenshots, netbug 3D Control Panel, and 22 Dec compliance remediation. VM allocation remains 3072 MB RAM / 4 cores; SR-13 ESP32 deferred. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->

@@ -8,7 +8,7 @@ Scope: Advisory smart greenhouse temperature and humidity monitoring; adapts the
 | --- | --- |
 | Labs 1–2 | Document actual insecure baseline (`docs/LAB1_BASELINE.md`), system boundaries, harmonized `A1–A12` assets, and greenhouse requirements (`docs/LAB2_RTM.md`); retain measured evidence under `.local/evidence/`. |
 | Lab 3 | Unique EC P-256 identities, MQTT mTLS `:8883` and per-device ACLs, negative tests (`verify-mqtt.json`) and signed update/rollback verification (`updater-live.json`); broker authentication and denial events. |
-| Lab 4 | Gateway pre/post hardening measurements (`nmap`, Lynis `59 -> 61+`), UFW segmentation, named roles (`secadmin`, `operator`, `auditor`), `fail2ban` sshd jail, and security logs. |
+| Lab 4 | Gateway pre/post hardening measurements (`nmap`, Lynis `59 -> 63`), UFW segmentation, named roles (`secadmin`, `operator`, `auditor`), `fail2ban` sshd jail, and security logs. |
 | Lab 5 | Per-device/application AEs and explicit ACPs (`/admin-acp`, `/telemetry-acp`), default-deny `4103` tests (`verify-platform.json`), Nginx mTLS `:8443` + CN-origin binding, structured `/var/log/nginx/onem2m.json`, and Mobius ACP-change subscriptions. |
 | Lab 6 | Greenhouse OWASP Threat Dragon JSON & DFD (`threatmodel/`), trust boundaries, 14 STRIDE/MTSFB threats, `G01` attack tree, 6 baseline/current comparisons, Part F review, and Q1–Q4 (`docs/LAB6_THREAT_MODEL.md`). |
 | Lab 7 | Multi-layer event ingestion, rule + Welford statistical detection (`< 60 s`), Grafana RBAC dashboard, A1–A7 rehearsal, layered `sensor02` -> `sensor02b` revocation/recovery, NIST SP 800-61 playbook, retention & backups. |
@@ -36,5 +36,5 @@ Minimum architecture: two sensor nodes (`sensor01`, `sensor02b` Python simulator
 - [x] All evidence was captured exclusively on the isolated host-only testbed (`192.168.56.1` / `192.168.56.10`) and packaged cleanly in `.local/Lab7_Complete_Evidence_Package.zip` and `.local/lab7_submission/` with zero secret leaks.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22): Lab 7 COMPLETE & VERIFIED on local testbed (3072 MB RAM / 4 cores). Wave 3 A1–A7 TTDs (all 5 alert rules `< 60 s`), layered `sensor02`->`sensor02b` revocation (`all_passed: true`), 6-phase playbook, backup script, 10 verified screenshots, and sanitized submission packages complete. Physical ESP32 (`SR-13`) honestly documented as deferred pending hardware availability.
+Current checkpoint (2026-12-22): Lab 7 COMPLETE & VERIFIED on local testbed (3072 MB RAM / 4 cores). Wave 3 A1–A7 TTDs (all 5 alert rules `< 60 s`), layered `sensor02`->`sensor02b` revocation (`all_passed: true`), 6-phase playbook, backup script, 10 verified screenshots, and sanitized submission packages complete. Physical ESP32 (`SR-13`) honestly documented as deferred pending hardware availability. Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->
