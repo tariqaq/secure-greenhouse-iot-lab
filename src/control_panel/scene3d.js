@@ -2494,7 +2494,7 @@ class GreenhouseScene {
         const pt = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t, 0, 1));
         if (pt && Number.isFinite(pt.x)) pkt.mesh.position.copy(pt);
         const reach = THREE.MathUtils.smoothstep(this.camera.position.distanceTo(pkt.mesh.position), 2, 7);
-        pkt.mesh.scale.setScalar(1 + construct * (reach * 1.2 - 0.5));
+        pkt.mesh.scale.setScalar(1 + construct * (reach * 0.7 - 0.5));
         if (pkt.trails) {
           for (const tr of pkt.trails) {
             const tp = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t - tr.lag, 0, 1));

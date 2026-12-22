@@ -22,9 +22,10 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - **10 high-res screenshots** in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip` (0 leaks).
   - Layered `sensor02` → `sensor02b` revocation & recovery verified across Mosquitto (`6.35 s`, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`), re-verified `2026-12-18T08:13:57Z`.
 - **Control Panel (`netbug` UI + 3D Twin + Exports + Embedded Dashboards):** `src/control_panel/server.py` + `src/control_panel/exporters.py` + `index.html`/`styles.css`/`app.js`/`scene3d.js` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts` with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`). Upgraded 23 Dec 2026 with:
-  - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **Light/Dark A4/Letter PDF/HTML executive report** (`POST /api/export/report`, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
+  - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **single-theme A4/Letter PDF/HTML report** (`POST /api/export/report`, `report.css`, bundled OFL fonts, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
   - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Fullscreen/Reload controls, offline fallbacks, and native RBAC login intact.
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
+  - **World / Animus switch on the 3D twin** (`animus.js`): a white wireframe construct that keeps only devices, lanes and packets, reached through a triangulated transition; the choice persists in the browser and reduced-motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`) and high-contrast dark & light theme polish.
 - **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 14 new export/PDF tests in `tests/test_control_panel_export.py`) **24/24 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
@@ -34,6 +35,12 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - Repo vs live: broker config, ACL, CRL, nginx, Node-RED flows/settings, Grafana dashboard and logshipper match. VM `compose.yaml` used `nodered/node-red:latest`; now synced to the repo's pinned `5.0.10` (same image ID; previous file kept as `compose.yaml.bak-20261223`).
 - `mcp-virtualbox` 0.5.0 registered in Claude Code at user scope and working.
 - `operator` and `auditor` have no VM SSH login by design (`AllowGroups sudo`).
+
+## 23 Dec 2026 Dashboard, Report & Presentation Work (observed)
+- Animus view captured headless on the real GPU: transition both ways, all camera presets, persistence across reload and rapid toggling, no console errors.
+- PDF report redesigned: one theme, no browser header, footer or file path, page numbers, parsed log tables. Every page inspected; `unittest` 24/24 PASS.
+- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (13 slides, source `deck.html`) built from recorded results and live screenshots.
+- Showcase videos (English and Bahasa Melayu narration, English captions): film and app footage built under `D:\iot_secure_gh\showcase` (outside git); narration pending because the ElevenLabs free queue was busy.
 
 ## Remaining Deferred / Upcoming Items
 - **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32 Hardware` swap mode ready).

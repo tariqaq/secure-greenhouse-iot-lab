@@ -5,6 +5,10 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 ---
 
+**Presentation:** `docs/presentation/Smart_Greenhouse_Presentation.pdf` (source `deck.html`; export with headless Chrome).
+
+---
+
 ## 1. Fixed User Rules & Scope
 
 - **Use Case:** Advisory Smart Greenhouse Temperature & Humidity Monitoring System (no actuators).
