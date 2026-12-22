@@ -1,9 +1,9 @@
 /* Smart Greenhouse Control Panel — Carbon Minimal Controller */
 (() => {
   const LIVE_WIDGETS = [
-    { id: "scene3d", label: "3D Greenhouse Stage" },
-    { id: "probes", label: "Live Metric Strip" },
-    { id: "tiles", label: "Summary Tiles" },
+    { id: "scene3d", label: "3D view" },
+    { id: "probes", label: "Metrics" },
+    { id: "tiles", label: "Tiles" },
   ];
 
   const STREAMS = [
@@ -201,7 +201,7 @@
   function toggleGrafanaKiosk() {
     GRAFANA_KIOSK = !GRAFANA_KIOSK;
     const btn = document.getElementById("btn-grafana-kiosk");
-    if (btn) btn.textContent = GRAFANA_KIOSK ? "Grafana Menu" : "Clean View";
+    if (btn) btn.textContent = GRAFANA_KIOSK ? "Menu" : "Hide menu";
     const iframe = document.getElementById("iframe-grafana");
     if (iframe) {
       const targetUrl = getEmbedTargetUrl("grafana");
@@ -427,18 +427,18 @@
     let pipelineStatus = "streaming";
     let tone = "ok";
     let headline = "Telemetry streaming.";
-    let sub = `8883 → 8443 · 2/2 sensors · bridge on`;
+    let sub = "2/2 sensors · bridge on";
 
     if (!brokerUp) {
       pipelineStatus = "broker_down";
       tone = "down";
       headline = "Broker offline.";
-      sub = mosqSvc === "stopped" ? "Mosquitto service stopped" : "Mosquitto :8883 unreachable";
+      sub = mosqSvc === "stopped" ? "Mosquitto service stopped" : "Mosquitto unreachable";
     } else if (!vmOnline || !nginxUp) {
       pipelineStatus = "degraded";
       tone = "down";
       headline = "Platform degraded.";
-      sub = !vmOnline ? "192.168.56.10 unreachable" : "Nginx :8443 unreachable";
+      sub = !vmOnline ? "VM unreachable" : "Nginx unreachable";
     } else if (activeSensors === 0) {
       pipelineStatus = "sensors_offline";
       tone = "down";
@@ -460,9 +460,7 @@
       pipelineStatus = "streaming";
       tone = "ok";
       headline = "Telemetry streaming.";
-      sub = isEsp32
-        ? "8883 → 8443 · ESP32 + sensor02b · bridge on"
-        : "8883 → 8443 · 2/2 sensors · bridge on";
+      sub = "2/2 sensors · bridge on";
     }
 
     return {
@@ -506,9 +504,6 @@
       const d = await res.json();
       LAST_STATE = d;
       document.body.classList.toggle("viewer", d.can_control === false);
-
-      const ver = document.getElementById("m-ver");
-      if (ver) ver.textContent = `${d.git?.branch || "main"} · ${d.git?.head || "-------"}`;
 
       const procs = d.processes || {};
       const vm = d.vm_stats || {};
@@ -583,8 +578,8 @@
       // 6-col unboxed probe strip
       const mosqP = st.pMap.mosquitto_8883;
       const ngP = st.pMap.nginx_8443;
-      setProbe("r-mosq", st.brokerUp ? `${mosqP.latency_ms}ms` : "DOWN", st.brokerUp ? "mTLS" : "offline", st.brokerUp ? "ok" : "down");
-      setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "Mobius" : "offline", ngP?.up ? "ok" : "down");
+      setProbe("r-mosq", st.brokerUp ? `${mosqP.latency_ms}ms` : "DOWN", st.brokerUp ? "" : "offline", st.brokerUp ? "ok" : "down");
+      setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "" : "offline", ngP?.up ? "ok" : "down");
       setProbe("r-vmcpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%", vm.online ? `load ${(vm.load_avg || "0").split(" ")[0]}` : "offline", vm.online ? "ok" : "down");
       const vmRamPct = vm.ram_pct ?? (vm.ram_total_mb ? Math.round((vm.ram_used_mb || 0) * 100 / vm.ram_total_mb) : 0);
       setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "3072 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
@@ -594,7 +589,7 @@
         const s = typeof c === "string" ? (c.split("|")[1] || "") : (c.status || "");
         return /^up\b/i.test(s) || /running/i.test(s);
       }).length;
-      setProbe("r-docker", vm.online ? `${dkUp}/3` : "0/3", "containers", !vm.online ? "down" : (dkUp >= 3 ? "ok" : "lag"));
+      setProbe("r-docker", vm.online ? `${dkUp}/3` : "0/3", "", !vm.online ? "down" : (dkUp >= 3 ? "ok" : "lag"));
 
       // 2x2 Summary Tiles (accurate counts & subtle health dots)
       const setDot = (id, tone) => {
@@ -607,8 +602,7 @@
       const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "paused";
       if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
       if (tSensS) {
-        const modeTxt = st.isEsp32 ? "ESP32" : "Virtual";
-        tSensS.textContent = `${modeTxt} · ${br.forwarded} fwd · ${br.rejected} rej`;
+        tSensS.textContent = `${br.forwarded} forwarded · ${br.rejected} rejected`;
       }
       const sensTone = (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
       setDot("tile-sensors-dot", sensTone);
@@ -619,7 +613,7 @@
       const tVmV = document.getElementById("tile-vm-val");
       const tVmS = document.getElementById("tile-vm-sub");
       if (tVmV) tVmV.textContent = vm.online ? `${svcUp} / ${svcTotal} active` : "VM offline";
-      if (tVmS) tVmS.textContent = vm.online ? `192.168.56.10 · up ${vm.uptime} · ${dkUp}/3 docker` : "192.168.56.10 unreachable";
+      if (tVmS) tVmS.textContent = vm.online ? `Up ${vm.uptime}` : "";
       setDot("tile-vm-dot", !vm.online ? "down" : (svcUp === svcTotal && dkUp >= 3 ? "ok" : "lag"));
 
       const p1883Open = Boolean(st.pMap.mosquitto_1883?.up);
@@ -628,10 +622,10 @@
       const tSecV = document.getElementById("tile-sec-val");
       const tSecS = document.getElementById("tile-sec-sub");
       if (tSecV) {
-        if (p1883Open) tSecV.textContent = "1883 OPEN (!)";
-        else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "mTLS degraded";
+        if (p1883Open) tSecV.textContent = "Port 1883 open";
+        else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "Endpoint down";
         else if (!grafUp || !nrUp) tSecV.textContent = "Tunnel down";
-        else tSecV.textContent = "mTLS · UFW · Fail2ban";
+        else tSecV.textContent = "All checks pass";
       }
       if (tSecS) {
         tSecS.textContent = `1883 ${p1883Open ? "OPEN" : "closed"} · Grafana ${grafUp ? "up" : "down"} · Node-RED ${nrUp ? "up" : "down"}`;
@@ -645,7 +639,7 @@
       if (tLogsV) tLogsV.textContent = `${totalLogs} lines`;
       if (tLogsS) {
         const histCnt = d.telemetry_history_count ?? 0;
-        tLogsS.textContent = `${histCnt} readings · 7 streams`;
+        tLogsS.textContent = `${histCnt} readings`;
       }
       setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
 
@@ -663,7 +657,6 @@
         const rowEl = document.getElementById(`row-${item.short}`);
         const dot = document.getElementById(`dot-${item.short}`);
         const badge = document.getElementById(`badge-${item.short}`);
-        const pid = document.getElementById(`pid-${item.short}`);
         const sw = document.getElementById(`sw-${item.short}`);
         const val = document.getElementById(`val-${item.short}`);
 
@@ -677,8 +670,7 @@
             badge.textContent = brText;
             badge.className = `row-state ${brTone}`;
           }
-          if (pid) pid.textContent = procRunning ? `PID ${procs[item.key].pid}` : "";
-          if (val) val.textContent = `${br.forwarded} fwd · ${br.rejected} rej`;
+          if (val) val.textContent = `${br.forwarded} forwarded · ${br.rejected} rejected`;
         } else {
           let tone = item.active ? "ok" : "down";
           let label = item.active ? "live" : "offline";
@@ -691,7 +683,6 @@
             badge.textContent = label;
             badge.className = `row-state${item.active ? " ok" : (item.hwLocked ? " lag" : "")}`;
           }
-          if (pid) pid.textContent = procRunning ? `PID ${procs[item.key].pid}` : (item.hwLocked ? "HARDWARE" : "");
           if (val) {
             const t = d.telemetry?.[item.key];
             val.textContent = t && t.temperature != null
@@ -758,7 +749,7 @@
           if (p.expect_closed) {
             dotCls = p.up ? "down" : "ok";
             rCls = p.up ? "down" : "ok";
-            label = p.up ? "OPEN (!)" : "CLOSED";
+            label = p.up ? "OPEN" : "CLOSED";
           }
           const embedTab = p.id === "grafana_3000" ? "grafana" : (p.id === "nodered_1880" ? "nodered" : null);
           const embedBtn = embedTab ? `<button class="s-pill" type="button" data-go-embed="${embedTab}">Embed</button>` : "";
@@ -842,13 +833,7 @@
     if (!d) return;
 
     const streams = d.log_streams || {};
-    const totalLogs = Object.values(streams).reduce((a, b) => a + (b?.length || 0), 0);
     const histCnt = d.telemetry_history_count ?? 0;
-    const meta = document.getElementById("export-modal-meta");
-    if (meta) {
-      meta.textContent = `${histCnt} readings · ${totalLogs} log lines`;
-    }
-
     const dsCounts = {
       telemetry: histCnt,
       mosquitto: (streams.mosquitto || []).length,

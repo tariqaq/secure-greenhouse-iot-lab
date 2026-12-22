@@ -38,8 +38,9 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 
 ## 23 Dec 2026 Dashboard, Report & Presentation Work (observed)
 - Animus view captured headless on the real GPU: transition both ways, all camera presets, persistence across reload and rapid toggling, no console errors.
-- PDF report redesigned as a compact document (about 4 pages): one theme, numbered sections that flow on, side-by-side charts, no cover, no browser header or file path. Every page inspected.
-- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (18 slides, source `deck.html`) explains every service in plain language, using recorded results and live screenshots.
+- Explanatory text removed from the Control Panel, report, slides and film: version hash, ports, addresses, PIDs, feature lists, captions and notes.
+- PDF report redesigned as a compact document (3 pages): one theme, numbered sections that flow on, side-by-side charts, no cover, no browser header or file path. Every page inspected.
+- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (8 slides, source `deck.html`) explains every service in plain language, using recorded results and live screenshots.
 - LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there.
 - VM status needs two missed polls before showing offline. `unittest` 25/25 PASS.
 - Showcase videos (English and Bahasa Melayu narration, English captions): film and app footage built under `D:\iot_secure_gh\showcase` (outside git). English voice generated with ElevenLabs (1,663 credits). Malay voice uses the local open model Chatterbox Multilingual because of an ElevenLabs outage.

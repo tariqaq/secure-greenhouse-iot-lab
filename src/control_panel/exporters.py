@@ -925,7 +925,7 @@ def _log_block(context: dict[str, Any], stream: str, limit: int) -> str:
             flagged = bool(re.search(r"denied|reject|failed|\bban\b|alert:", text, re.I))
             rows.append((_clock(p["timestamp"]), _state(text, not flagged)))
         rows = rows[-limit:]
-        body = _table(("Time", "Event"), rows, css="log", widths=("11%", "89%"))
+        body = _table(("Time", "Event"), rows, css="log", widths=("62px", "auto"))
     if not rows:
         body = '<p class="note">No lines buffered.</p>'
     return f'<div class="stream{" long" if len(rows) > 30 else ""}"><h3>{title}</h3>{body}</div>'
@@ -1003,22 +1003,15 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
     boxes = vm.get("docker") or []
     boxes_up = sum(str(d.get("status", "")).lower().startswith("up") for d in boxes)
     services_up = sum(v == "active" for v in services.values())
-    epochs = [e for e in (parse_epoch(r.get("ts")) for r in rows) if e]
-    span = max(epochs) - min(epochs) if len(epochs) > 1 else 0
-    window = f"{span / 60:.0f} minutes" if span >= 90 else f"{span:.0f} seconds"
+    average = "Average " if len(rows) > 96 else ""
 
     parts.append(
-        f'<header class="head"><div><h1>{esc(title)}</h1><p>{esc(author)}, UniKL MIIT</p></div>'
-        f'<div class="when">{now:%d %b %Y, %H:%M:%S}<br>Revision {esc(str(git.get("head") or "unknown"))}</div></header>'
+        f'<header class="head"><div><h1>{esc(title)}</h1><p>{esc(author)}</p></div>'
+        f'<div class="when">{now:%d %b %Y, %H:%M:%S}</div></header>'
     )
 
     if sections["executive_summary"]:
         state, detail, tone = _compute_pipeline_summary(context)
-        if tone == "ok":
-            lead = f"Both zones are reporting. {fwd:,} readings were forwarded to the platform and {'none were' if not rej else format(rej, ',')} rejected."
-        else:
-            lead = f"{state}. {detail}"
-
         def reading(dev: str) -> str:
             last = stats[dev]["latest"] or {}
             value = f"{_fmt_num(last.get('temperature'), ' °C')}, {_fmt_num(last.get('hum'), '% RH')}" if last else "No reading"
@@ -1026,8 +1019,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
 
         section(
             "executive-summary", "Summary",
-            f'<p class="lead">{esc(lead)}</p>'
-            + facts([
+            facts([
                 ("Pipeline", _state(state, tone == "ok")),
                 ("Sensor source", "ESP32 and simulator" if esp32 else "Two simulators"),
                 ("Zone A, sensor01", reading("sensor01")),
@@ -1055,10 +1047,9 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         section(
             "telemetry-charts", "Telemetry",
             two(
-                f'<div class="chart"><h3>Temperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>',
-                f'<div class="chart"><h3>Relative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>',
+                f'<div class="chart"><h3>{average}{"t" if average else "T"}emperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>',
+                f'<div class="chart"><h3>{average}{"r" if average else "R"}elative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>',
             )
-            + (f'<p class="note">{len(rows):,} readings over {window}.{" Lines show the average per time slice." if len(rows) > 96 else ""}</p>' if rows else "")
             + f"<h3>Range by sensor</h3>{ranges}"
             + (f"<h3>Latest readings</h3>{two(_table(heads, latest[:half], kinds), _table(heads, latest[half:], kinds) if latest[half:] else '')}" if rows else ""),
         )
@@ -1072,12 +1063,12 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
 
         closed = "mosquitto_1883" in probe and not up("mosquitto_1883")
         live = [
-            ("MQTT over mutual TLS", "Sensors and bridge present a certificate on port 8883", _state("Listening" if up("mosquitto_8883") else "Down", up("mosquitto_8883"))),
-            ("Plaintext MQTT", "Port 1883 from the Lab 1 baseline must stay closed", _state("Closed" if closed else "Open", closed)),
-            ("oneM2M over mutual TLS", "nginx binds the certificate name to the oneM2M origin on port 8443", _state("Listening" if up("nginx_8443") else "Down", up("nginx_8443"))),
-            ("Firewall", "UFW allows ports 22 and 8443 from the host only", _state(svc("ufw").capitalize(), svc("ufw") == "active")),
-            ("Brute-force blocking", "fail2ban bans repeated SSH failures for 30 minutes", _state(svc("fail2ban").capitalize(), svc("fail2ban") == "active")),
-            ("Log shipping", "Host security events reach the monitoring stack", _state(svc("greenhouse-logshipper").capitalize(), svc("greenhouse-logshipper") == "active")),
+            ("MQTT over mutual TLS", _state("Listening" if up("mosquitto_8883") else "Down", up("mosquitto_8883"))),
+            ("Plaintext MQTT", _state("Closed" if closed else "Open", closed)),
+            ("oneM2M over mutual TLS", _state("Listening" if up("nginx_8443") else "Down", up("nginx_8443"))),
+            ("Firewall", _state(svc("ufw").capitalize(), svc("ufw") == "active")),
+            ("Brute-force blocking", _state(svc("fail2ban").capitalize(), svc("fail2ban") == "active")),
+            ("Log shipping", _state(svc("greenhouse-logshipper").capitalize(), svc("greenhouse-logshipper") == "active")),
         ]
         recorded = [
             ("Certificate revocation", "90-day CRL; sensor02 revoked", "Labs 3, 7"),
@@ -1093,11 +1084,11 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         ]
         section(
             "security-posture", "Security",
-            _table(("Checked at export", "What it does", "State"), live, ("k",), widths=("24%", "62%", "14%"))
-            + two(
-                f'<h3 style="margin-top:12px">Verified in the labs</h3>{_table(("Control", "Evidence", "Source"), recorded, ("k",), widths=("36%", "46%", "18%"))}',
-                f'<h3 style="margin-top:12px">Endpoints</h3>{_table(("Endpoint", "Address", "State", "Latency"), endpoints, ("k", "m", "", "n"))}',
-            ),
+            two(
+                f'<h3>Checks</h3>{_table(("Check", "State"), live, ("k",), widths=("68%", "32%"))}',
+                f'<h3>Endpoints</h3>{_table(("Endpoint", "Address", "State", "Latency"), endpoints, ("k", "m", "", "n"))}',
+            )
+            + f'<h3>Lab controls</h3>{_table(("Control", "Evidence", "Source"), recorded, ("k",), widths=("30%", "54%", "16%"))}',
         )
 
     if sections["infra_docker"]:
@@ -1129,8 +1120,14 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Status"), lab_rows, ("k",), widths=("9%", "22%", "59%", "10%")))
 
     if sections["logs"]:
-        body = "".join(_log_block(context, s, limit) for s in streams) or '<p class="note">No log streams selected.</p>'
-        section("logs", "Recent logs", body + '<p class="note">Credentials are redacted. Routine broker acknowledgements and deliveries are left out.</p>')
+        # Streams with short lines sit side by side; the rest need the full width
+        narrow = [s for s in streams if s in ("docker_monitoring", "bridge", "sensor01", "sensor02b")]
+        body = "".join(_log_block(context, s, limit) for s in streams if s not in narrow)
+        for i in range(0, len(narrow), 2):
+            pair = [_log_block(context, s, limit) for s in narrow[i:i + 2]]
+            body += two(pair[0], pair[1]) if len(pair) == 2 else pair[0]
+        body = body or '<p class="note">No log streams selected.</p>'
+        section("logs", "Recent logs", body)
 
     css = (BASE_DIR / "report.css").read_text(encoding="utf-8").replace("__PAPER__", paper).replace("__FOOT__", re.sub(r'[\\"<>\n]', "", title))
     return (

@@ -1513,10 +1513,10 @@ class GreenhouseScene {
     this.labelsEl.innerHTML = '';
 
     const defs = [
-      { id: 'sensor01', title: 'Zone A · sensor01', cam: 'sensor01', initVal: 'offline' },
-      { id: 'sensor02b', title: 'Zone B · sensor02b', cam: 'sensor02b', initVal: 'offline' },
-      { id: 'gateway', title: 'Gateway · :8883', cam: 'gateway', initVal: 'standby' },
-      { id: 'platform', title: 'Mobius · :8443', cam: 'platform', initVal: 'standby' },
+      { id: 'sensor01', title: 'Zone A', cam: 'sensor01', initVal: 'offline' },
+      { id: 'sensor02b', title: 'Zone B', cam: 'sensor02b', initVal: 'offline' },
+      { id: 'gateway', title: 'Gateway', cam: 'gateway', initVal: 'standby' },
+      { id: 'platform', title: 'Mobius', cam: 'platform', initVal: 'standby' },
     ];
     for (const d of defs) {
       const el = document.createElement('button');
@@ -1586,10 +1586,10 @@ class GreenhouseScene {
 
       const isEspNode = id === 'sensor01' && isEsp;
       const title = isEspNode
-        ? 'Zone A · ESP32 HW'
+        ? 'Zone A · ESP32'
         : id === 'sensor01'
-          ? 'Zone A · sensor01'
-          : 'Zone B · sensor02b';
+          ? 'Zone A'
+          : 'Zone B';
       const hasReading = info.temp != null && info.hum != null;
       const readingText = hasReading ? `${info.temp.toFixed(1)}°C · ${info.hum.toFixed(1)}% RH` : null;
 
@@ -1639,43 +1639,43 @@ class GreenhouseScene {
       const fwd = this.state.bridge.forwarded;
       if (!this.state.brokerUp) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
+          title: 'Gateway',
           val: 'broker down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
+          title: 'Gateway',
           val: 'bridge paused',
           dotColor: '#ff8a3d',
           muted: false,
         });
       } else if (!this.state.vmOnline) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
+          title: 'Gateway',
           val: 'vm down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
+          title: 'Gateway',
           val: 'nginx down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!anySensor) {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
+          title: 'Gateway',
           val: 'standby',
           dotColor: '#92928c',
           muted: true,
         });
       } else {
         this._setCalloutStyle(gwUi, {
-          title: 'Gateway · :8883',
-          val: typeof fwd === 'number' ? `${fwd} fwd` : 'online',
+          title: 'Gateway',
+          val: typeof fwd === 'number' ? `${fwd} forwarded` : 'online',
           dotColor: '#8fbf8a',
           muted: false,
         });
@@ -1688,43 +1688,43 @@ class GreenhouseScene {
       const fwd = this.state.bridge.forwarded;
       if (!this.state.vmOnline) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
+          title: 'Mobius',
           val: 'vm down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
+          title: 'Mobius',
           val: 'nginx down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.brokerUp) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
+          title: 'Mobius',
           val: 'broker down',
           dotColor: '#ff453a',
           muted: true,
         });
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
+          title: 'Mobius',
           val: 'bridge paused',
           dotColor: '#ff8a3d',
           muted: true,
         });
       } else if (!anySensor) {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
+          title: 'Mobius',
           val: 'standby',
           dotColor: '#92928c',
           muted: true,
         });
       } else {
         this._setCalloutStyle(platUi, {
-          title: 'Mobius · :8443',
-          val: typeof fwd === 'number' ? `${fwd} fwd` : 'online',
+          title: 'Mobius',
+          val: typeof fwd === 'number' ? `${fwd} forwarded` : 'online',
           dotColor: '#8fbf8a',
           muted: false,
         });

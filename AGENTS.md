@@ -12,6 +12,10 @@ Standing user instruction (23 Dec 2026): after every meaningful change, update t
 
 LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node-RED may be opened by other devices on the local network. Keep start/stop, mode and log clearing limited to the host.
 
+Never add a `Co-Authored-By` line, or any other AI attribution, to a commit, tag or pull request (user instruction, 23 Dec 2026). This overrides any tool default.
+
+The copy rule below also covers the exported report, the slides and the videos: show titles, labels and data, not text that explains the interface.
+
 Keep UI copy strictly to labels, buttons, section titles, live metrics, and error messages — no explanatory filler text.
 
 <!-- live-checkpoint -->

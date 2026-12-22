@@ -26,7 +26,6 @@
     <header class="nav">
       <div class="nav-l">
         <a class="wordmark" href="#live" data-tab="live">greenhouse</a>
-        <span class="ver" id="m-ver">main · -------</span>
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Views">
@@ -73,7 +72,7 @@
         <div class="hero-r">
           <div class="big-metric is-offline" id="hero-s01">
             <div class="bm-head">
-              <span class="bm-label">sensor01 · Zone A</span>
+              <span class="bm-label">Zone A</span>
               <span class="bm-sub" id="hero-s01-sub">offline</span>
             </div>
             <div class="metric-pair">
@@ -84,7 +83,7 @@
           </div>
           <div class="big-metric is-offline" id="hero-s02b">
             <div class="bm-head">
-              <span class="bm-label">sensor02b · Zone B</span>
+              <span class="bm-label">Zone B</span>
               <span class="bm-sub" id="hero-s02b-sub">offline</span>
             </div>
             <div class="metric-pair">
@@ -101,8 +100,8 @@
         <div class="chart-bar">
           <div class="cam-pills" role="group" aria-label="Camera presets">
             <button class="s-pill active" type="button" data-cam="overview">Overview</button>
-            <button class="s-pill" type="button" data-cam="sensor01">Zone A · sensor01</button>
-            <button class="s-pill" type="button" data-cam="sensor02b">Zone B · sensor02b</button>
+            <button class="s-pill" type="button" data-cam="sensor01">Zone A</button>
+            <button class="s-pill" type="button" data-cam="sensor02b">Zone B</button>
             <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
           <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
@@ -145,7 +144,7 @@
         <div class="probe" id="r-docker">
           <span class="p-k">Docker</span>
           <span class="p-v" data-role="val">0/3</span>
-          <span class="p-s" data-role="sub">containers</span>
+          <span class="p-s" data-role="sub"></span>
         </div>
       </div>
 
@@ -157,21 +156,21 @@
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-sensors-val">0/2 sensors · Bridge stopped</div>
-          <div class="tile-s" id="tile-sensors-sub">Virtual · 0 fwd · 0 rej</div>
+          <div class="tile-s" id="tile-sensors-sub">0 forwarded · 0 rejected</div>
         </button>
 
         <button class="tile" type="button" data-go="system">
           <div class="tile-top">
-            <span class="tile-k"><span class="dot" id="tile-vm-dot"></span>Ubuntu Server VM</span>
+            <span class="tile-k"><span class="dot" id="tile-vm-dot"></span>VM</span>
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-vm-val">--</div>
-          <div class="tile-s" id="tile-vm-sub">192.168.56.10</div>
+          <div class="tile-s" id="tile-vm-sub"></div>
         </button>
 
         <button class="tile" type="button" data-go="system">
           <div class="tile-top">
-            <span class="tile-k"><span class="dot" id="tile-sec-dot"></span>Security &amp; Tunnels</span>
+            <span class="tile-k"><span class="dot" id="tile-sec-dot"></span>Security</span>
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-sec-val">--</div>
@@ -184,7 +183,7 @@
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-logs-val">0 lines</div>
-          <div class="tile-s" id="tile-logs-sub">0 readings · 7 streams</div>
+          <div class="tile-s" id="tile-logs-sub">0 readings</div>
         </button>
       </div>
     </section>
@@ -199,7 +198,7 @@
         <div class="group">
           <div class="row">
             <div class="row-l">
-              <div class="row-k">ESP32 Hardware Mode</div>
+              <div class="row-k">ESP32</div>
             </div>
             <label class="sw">
               <input type="checkbox" id="sw-esp32" />
@@ -215,9 +214,8 @@
                 <span class="dot down" id="dot-s01"></span>
                 <span>sensor01</span>
                 <span class="row-state" id="badge-s01">offline</span>
-                <span class="row-pid" id="pid-s01"></span>
               </div>
-              <div class="row-s">Zone A · :8883</div>
+              <div class="row-s">Zone A</div>
             </div>
             <div class="row-r">
               <span class="row-val" id="val-s01">--.-°C · --.-%</span>
@@ -234,9 +232,8 @@
                 <span class="dot down" id="dot-s02b"></span>
                 <span>sensor02b</span>
                 <span class="row-state" id="badge-s02b">offline</span>
-                <span class="row-pid" id="pid-s02b"></span>
               </div>
-              <div class="row-s">Zone B · :8883</div>
+              <div class="row-s">Zone B</div>
             </div>
             <div class="row-r">
               <span class="row-val" id="val-s02b">--.-°C · --.-%</span>
@@ -251,14 +248,12 @@
             <div class="row-l">
               <div class="row-k">
                 <span class="dot down" id="dot-bridge"></span>
-                <span>MQTT → Mobius Bridge</span>
+                <span>Bridge</span>
                 <span class="row-state" id="badge-bridge">paused</span>
-                <span class="row-pid" id="pid-bridge"></span>
               </div>
-              <div class="row-s">:8883 → :8443</div>
             </div>
             <div class="row-r">
-              <span class="row-val" id="val-bridge">0 fwd · 0 rej</span>
+              <span class="row-val" id="val-bridge">0 forwarded · 0 rejected</span>
               <label class="sw">
                 <input type="checkbox" id="sw-bridge" />
                 <span class="sw-track"></span>
@@ -294,12 +289,12 @@
     <section class="view" id="view-system">
       <div class="page-wrap page-wrap-md">
         <div class="page-hero">
-          <h2 class="page-title">System &amp; Endpoints</h2>
+          <h2 class="page-title">System</h2>
         </div>
 
         <div class="group">
           <div class="group-head">
-            <span class="group-title">Ubuntu Server 24.04 VM</span>
+            <span class="group-title">VM</span>
             <span class="group-meta" id="sys-vm-uptime">uptime --</span>
           </div>
           <div class="sys-metrics">
@@ -319,30 +314,30 @@
               <span class="sys-s" id="sys-vm-disk-sub">-- / -- GB</span>
             </div>
           </div>
-          <div class="group-subhead">Systemd Services</div>
+          <div class="group-subhead">Services</div>
           <div class="sys-list" id="sys-vm-services"></div>
-          <div class="group-subhead">Docker Containers</div>
+          <div class="group-subhead">Containers</div>
           <div class="sys-list" id="sys-vm-docker"></div>
         </div>
 
         <div class="group">
           <div class="group-head">
-            <span class="group-title">Windows 11 Host &amp; Live Endpoints</span>
+            <span class="group-title">Host</span>
             <span class="group-meta" id="sys-host-mosq">mosquitto: --</span>
           </div>
           <div class="sys-metrics sys-metrics-2">
             <div class="sys-m">
-              <span class="sys-k">Host CPU</span>
+              <span class="sys-k">CPU</span>
               <span class="sys-v" id="sys-host-cpu">--%</span>
               <span class="sys-s" id="sys-host-cores">-- cores</span>
             </div>
             <div class="sys-m">
-              <span class="sys-k">Host Memory</span>
+              <span class="sys-k">Memory</span>
               <span class="sys-v" id="sys-host-ram">--%</span>
               <span class="sys-s" id="sys-host-ram-sub">-- / -- GB</span>
             </div>
           </div>
-          <div class="group-subhead">Live Endpoints</div>
+          <div class="group-subhead">Endpoints</div>
           <div class="sys-list" id="sys-endpoints"></div>
         </div>
       </div>
@@ -370,7 +365,6 @@
           ></iframe>
           <div class="embed-fallback" id="embed-grafana-offline">
             <div class="fallback-card">
-              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:3000</span></div>
               <h3 class="fallback-title">Grafana unreachable</h3>
               <div class="fallback-actions">
                 <button class="pill-btn primary" id="btn-grafana-retry" type="button">Retry</button>
@@ -400,7 +394,6 @@
           ></iframe>
           <div class="embed-fallback" id="embed-nodered-offline">
             <div class="fallback-card">
-              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:1880</span></div>
               <h3 class="fallback-title">Node-RED unreachable</h3>
               <div class="fallback-actions">
                 <button class="pill-btn primary" id="btn-nodered-retry" type="button">Retry</button>
@@ -445,14 +438,13 @@
       <div class="modal-head">
         <div>
           <h2 class="modal-title" id="export-modal-title">Export</h2>
-          <p class="modal-meta" id="export-modal-meta">0 readings · 0 log lines</p>
         </div>
         <button class="modal-close" id="btn-export-close" type="button" aria-label="Close">&times;</button>
       </div>
 
       <div class="modal-tabs" role="tablist" aria-label="Export modes">
-        <button class="modal-tab active" type="button" role="tab" data-export-tab="csv" aria-selected="true">CSV Export</button>
-        <button class="modal-tab" type="button" role="tab" data-export-tab="pdf" aria-selected="false">PDF Report</button>
+        <button class="modal-tab active" type="button" role="tab" data-export-tab="csv" aria-selected="true">CSV</button>
+        <button class="modal-tab" type="button" role="tab" data-export-tab="pdf" aria-selected="false">PDF</button>
       </div>
 
       <!-- TAB 1: CSV EXPORT -->
@@ -531,7 +523,7 @@
           </div>
 
           <div class="exp-field exp-field-toggle">
-            <label class="exp-label" for="csv-include-meta">Metadata header (<code>#</code>)</label>
+            <label class="exp-label" for="csv-include-meta">Metadata</label>
             <label class="sw">
               <input type="checkbox" id="csv-include-meta" checked />
               <span class="sw-track"></span>
@@ -581,27 +573,27 @@
         <div class="exp-check-grid" id="pdf-sections">
           <label class="exp-check">
             <input type="checkbox" value="executive_summary" checked />
-            <span class="exp-check-k">Executive Summary</span>
+            <span class="exp-check-k">Summary</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="telemetry_charts" checked />
-            <span class="exp-check-k">Telemetry Charts</span>
+            <span class="exp-check-k">Telemetry</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="security_posture" checked />
-            <span class="exp-check-k">Security Posture</span>
+            <span class="exp-check-k">Security</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="infra_docker" checked />
-            <span class="exp-check-k">Infrastructure &amp; Docker</span>
+            <span class="exp-check-k">Infrastructure</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="logs" id="pdf-sec-logs" checked />
-            <span class="exp-check-k">Log Excerpts</span>
+            <span class="exp-check-k">Logs</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="lab_compliance" checked />
-            <span class="exp-check-k">Labs 1–7 Compliance</span>
+            <span class="exp-check-k">Labs</span>
           </label>
         </div>
 
@@ -634,7 +626,7 @@
           <div class="modal-actions">
             <button class="pill-btn" id="btn-preview-report" type="button">
               <span class="spinner hidden" aria-hidden="true"></span>
-              <span class="btn-label">Preview Report</span>
+              <span class="btn-label">Preview</span>
             </button>
             <button class="pill-btn primary" id="btn-download-pdf" type="button">
               <span class="spinner hidden" aria-hidden="true"></span>

@@ -20,8 +20,9 @@ section { margin-top: 20px; }
 .lead { font-size: 10.6px; line-height: 1.5; margin-bottom: 9px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 .two > div { min-width: 0; }
+.two:not(:has(.long)) { break-inside: avoid; }
 .two h3:first-child { margin-top: 0; }
-.two + h3, table + h3, .two + .two { margin-top: 12px; }
+.two + h3, table + h3, .two + .two, .stream + .two { margin-top: 12px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 9.2px; line-height: 1.38; }
 th { background: var(--head); color: #4d5054; font-weight: 600; text-align: left; }
