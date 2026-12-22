@@ -331,6 +331,12 @@ body {
 .pill-btn.primary:hover:not(:disabled) {
   opacity: 0.9;
 }
+.pill-btn.primary:disabled {
+  background: var(--surf-2);
+  color: var(--ink-3);
+  border-color: var(--hair);
+  opacity: 1;
+}
 
 .pill-btn.ghost {
   background: transparent;
