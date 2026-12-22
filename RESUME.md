@@ -37,6 +37,9 @@ ssh -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o
 # Combined SSH tunnel for Grafana (:3000) and Node-RED (:1880)
 ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts -o StrictHostKeyChecking=yes labadmin@192.168.56.10
 
+# Same, reachable from other devices on the network (use with --lan below)
+ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts -o StrictHostKeyChecking=yes labadmin@192.168.56.10
+
 # Launch local Control Panel (http://127.0.0.1:8788)
 .local\Scripts\python.exe src\control_panel\server.py
 
@@ -56,7 +59,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 24/24 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
+- **Offline unit tests:** Python `unittest` (`tests/`, 25/25 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 5 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
 - **Layered Revocation:** `sensor02` revoked in 90-day CRL + `sensor02b` active across Mosquitto (`6.35 s` recovery, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`).
@@ -70,5 +73,5 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-23 01:51 +08:00): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & PDF/HTML export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` & `24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
+Current checkpoint (2026-12-23 03:45 +08:00, panel and tunnel running in LAN mode): Ubuntu VM `iot_ubuntu_server` running (fixed 3072 MB RAM / 4 cores; 7 systemd services + 3 Docker containers active). Grafana iframe embedding & default home dashboard (`GF_SECURITY_ALLOW_EMBEDDING=true`, `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/greenhouse.json`, native RBAC intact) verified live on `127.0.0.1:3000`; Control Panel v2 Carbon Minimal (`1758b31`: CSV/ZIP & PDF/HTML export modal, seamless Grafana/Node-RED tabs, pipeline-accurate Live & 3D Twin states, auto-scrolling Logs, UI copy cleanup) verified live in browser (`node --check` & `24/24` Python `unittest` PASS). Synced with Wave 3 Lab 7 TTDs and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred. Ready for agent handoff (`D:\iot_secure_gh\HANDOFF.md`). Update (2026-12-23 02:08 +08:00): docs synced to the live system (Mosquitto 2.1.2, Node-RED 5.0.10 pinned on the VM, Mobius on `*:7579` behind UFW, Lynis 59 → 63, `verify-mqtt` 9/9, `verify-platform` 12/12).
 <!-- /live-checkpoint -->
