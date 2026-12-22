@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import base64
 import csv
 from datetime import datetime, timezone
 import html
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -45,6 +47,16 @@ REPORT_LOG_STREAMS = (
     "sensor02b",
 )
 
+REPORT_STREAM_TITLES = {
+    "mosquitto": "Mosquitto broker",
+    "nginx_onem2m": "nginx, oneM2M requests",
+    "ubuntu_auth": "Ubuntu authentication",
+    "docker_monitoring": "Node-RED detection",
+    "bridge": "MQTT to oneM2M bridge",
+    "sensor01": "Zone A sensor",
+    "sensor02b": "Zone B sensor",
+}
+
 REPORT_SECTIONS = (
     "executive_summary",
     "telemetry_charts",
@@ -57,7 +69,6 @@ REPORT_SECTIONS = (
 VALID_TIMESTAMP_FORMATS = ("iso_utc", "iso_local", "unix")
 VALID_PACKAGING = ("single_csv", "zip_csvs")
 VALID_REPORT_FORMATS = ("pdf", "html")
-VALID_THEMES = ("light", "dark")
 VALID_PAPERS = ("A4", "Letter")
 
 DEVICE_ZONES = {
@@ -771,167 +782,174 @@ def _sensor_stats(rows: list[dict[str, Any]], device: str) -> dict[str, Any]:
     }
 
 
-def _render_svg_chart(
-    title: str,
-    unit: str,
-    field: str,
-    rows: list[dict[str, Any]],
-    colors: dict[str, str],
-    theme: str,
-    default_bounds: tuple[float, float],
-) -> str:
-    """Render a crisp, publication-grade inline SVG time-series chart."""
-    w, h = 540, 215
-    pad_l, pad_r, pad_t, pad_b = 46, 18, 30, 32
-    plot_w = w - pad_l - pad_r
-    plot_h = h - pad_t - pad_b
+def _nice_ticks(lo: float, hi: float, target: int = 4) -> list[float]:
+    span = max(hi - lo, 1e-6)
+    raw = span / target
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next((m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw), 10 * mag)
+    first = math.floor(lo / step) * step
+    ticks = []
+    value = first
+    while value < hi + step * 0.999:
+        ticks.append(round(value, 6))
+        value += step
+    return ticks
 
-    grid_col = "#243247" if theme == "dark" else "#e2e8f0"
-    axis_col = "#94a3b8" if theme == "dark" else "#64748b"
-    title_col = "#f1f5f9" if theme == "dark" else "#0f172a"
-    bg_col = "#0f1724" if theme == "dark" else "#ffffff"
 
-    series: dict[str, list[tuple[float, float]]] = {"sensor01": [], "sensor02b": []}
-    for idx, r in enumerate(rows):
-        dev = r.get("device")
-        val = r.get(field)
-        if dev in series and isinstance(val, (int, float)):
-            ep = parse_epoch(r.get("ts"))
-            series[dev].append((ep if ep is not None else float(idx), float(val)))
+def _bucket_mean(points: list[tuple[float, float]], buckets: int = 48) -> list[tuple[float, float]]:
+    """Average readings into equal time buckets so the trend stays readable."""
+    if len(points) <= buckets:
+        return points
+    lo, hi = points[0][0], points[-1][0]
+    width = max((hi - lo) / buckets, 1e-6)
+    groups: dict[int, list[tuple[float, float]]] = {}
+    for ts, val in points:
+        groups.setdefault(min(buckets - 1, int((ts - lo) / width)), []).append((ts, val))
+    return [(statistics.mean(p[0] for p in g), statistics.mean(p[1] for p in g)) for _, g in sorted(groups.items())]
 
-    # Downsample gracefully if there are hundreds of points so SVG stays sleek
-    for dev in list(series.keys()):
-        pts = series[dev]
-        if len(pts) > 120:
-            step = max(1, len(pts) // 120)
-            sampled = pts[::step]
-            if sampled[-1] != pts[-1]:
-                sampled.append(pts[-1])
-            series[dev] = sampled
 
-    all_pts = series["sensor01"] + series["sensor02b"]
-    parts = [
-        f'<svg class="chart-svg" viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="{html.escape(title)}">',
-        f'<rect x="0" y="0" width="{w}" height="{h}" rx="10" fill="{bg_col}" />',
-        f'<text x="{pad_l}" y="19" font-size="12" font-weight="600" fill="{title_col}">{html.escape(title)}</text>',
-    ]
+SERIES = (("sensor01", "Zone A", "#16181b"), ("sensor02b", "Zone B", "#b4441e"))
 
-    # Legend in top-right
-    leg_x = w - 210
-    for offset, (dev, label) in enumerate((("sensor01", "Zone A (sensor01)"), ("sensor02b", "Zone B (sensor02b)"))):
-        lx = leg_x + offset * 105
-        col = colors[dev]
-        parts.append(f'<circle cx="{lx}" cy="15" r="4" fill="{col}" />')
-        parts.append(f'<text x="{lx + 8}" y="19" font-size="10" fill="{axis_col}">{html.escape(label)}</text>')
 
-    if not all_pts:
-        y_min, y_max = default_bounds
-        for i in range(5):
-            yv = y_min + (y_max - y_min) * i / 4.0
-            py = pad_t + plot_h - (i / 4.0) * plot_h
-            parts.append(f'<line x1="{pad_l}" y1="{py:.1f}" x2="{w - pad_r}" y2="{py:.1f}" stroke="{grid_col}" stroke-width="1" />')
-            parts.append(f'<text x="{pad_l - 6}" y="{py + 3:.1f}" text-anchor="end" font-size="9.5" fill="{axis_col}">{yv:.0f}{html.escape(unit)}</text>')
-        parts.append(
-            f'<text x="{pad_l + plot_w / 2:.1f}" y="{pad_t + plot_h / 2:.1f}" text-anchor="middle" '
-            f'font-size="11" fill="{axis_col}">No telemetry samples buffered in current session</text>'
-        )
-        parts.append("</svg>")
-        return "\n".join(parts)
+def _render_svg_chart(label: str, unit: str, field: str, rows: list[dict[str, Any]], bounds: tuple[float, float]) -> str:
+    """Two-series line chart, labelled at the line ends."""
+    w, h, left, right, top, bottom = 660, 200, 34, 62, 12, 24
+    pw, ph = w - left - right, h - top - bottom
+    muted, grid = "#6a6c6f", "#dddbd7"
+    series: dict[str, list[tuple[float, float]]] = {}
+    for dev, _, _ in SERIES:
+        pts = []
+        for idx, row in enumerate(rows):
+            val = row.get(field)
+            if row.get("device") == dev and isinstance(val, (int, float)):
+                epoch = parse_epoch(row.get("ts"))
+                pts.append((epoch if epoch is not None else float(idx), float(val)))
+        series[dev] = _bucket_mean(sorted(pts))
 
-    xs = [p[0] for p in all_pts]
-    ys = [p[1] for p in all_pts]
-    x_min, x_max = min(xs), max(xs)
-    if x_max <= x_min:
-        x_min -= 1.0
-        x_max += 1.0
+    points = [p for pts in series.values() for p in pts]
+    lo, hi = (min(p[1] for p in points), max(p[1] for p in points)) if points else bounds
+    if hi - lo < 2:
+        lo, hi = lo - 1, hi + 1
+    ticks = _nice_ticks(lo, hi)
+    y0, y1 = ticks[0], ticks[-1]
+    out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{html.escape(label)}">']
+    for tick in ticks:
+        y = top + ph - (tick - y0) / (y1 - y0) * ph
+        out.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left + pw}" y2="{y:.1f}" stroke="{grid}"/>')
+        out.append(f'<text x="{left - 8}" y="{y + 3:.1f}" text-anchor="end" font-size="9" fill="{muted}">{tick:g}</text>')
+    if not points:
+        out.append(f'<text x="{left + pw / 2:.0f}" y="{top + ph / 2:.0f}" text-anchor="middle" font-size="11" fill="{muted}">No telemetry samples buffered</text></svg>')
+        return "".join(out)
 
-    raw_ymin, raw_ymax = min(ys), max(ys)
-    span = max(2.0, raw_ymax - raw_ymin)
-    y_min = raw_ymin - span * 0.15
-    y_max = raw_ymax + span * 0.15
-    if field == "hum":
-        y_min = max(0.0, y_min)
-        y_max = min(100.0, max(y_min + 5.0, y_max))
-
-    def map_x(xv: float) -> float:
-        return pad_l + ((xv - x_min) / (x_max - x_min)) * plot_w
-
-    def map_y(yv: float) -> float:
-        return pad_t + plot_h - ((yv - y_min) / (y_max - y_min)) * plot_h
-
-    # Y gridlines + labels
-    for i in range(5):
-        frac = i / 4.0
-        yv = y_min + (y_max - y_min) * frac
-        py = pad_t + plot_h - frac * plot_h
-        parts.append(f'<line x1="{pad_l}" y1="{py:.1f}" x2="{w - pad_r}" y2="{py:.1f}" stroke="{grid_col}" stroke-width="1" />')
-        parts.append(f'<text x="{pad_l - 6}" y="{py + 3:.1f}" text-anchor="end" font-size="9.5" fill="{axis_col}">{yv:.1f}{html.escape(unit)}</text>')
-
-    # X axis labels (start, mid, end)
-    for frac, anchor in ((0.0, "start"), (0.5, "middle"), (1.0, "end")):
-        xv = x_min + (x_max - x_min) * frac
-        px = pad_l + frac * plot_w
-        if xv > 1_000_000_000:
-            lbl = datetime.fromtimestamp(xv, tz=timezone.utc).strftime("%H:%M:%S UTC")
-        else:
-            lbl = f"t+{int(xv)}"
-        parts.append(f'<text x="{px:.1f}" y="{h - 10}" text-anchor="{anchor}" font-size="9.5" fill="{axis_col}">{html.escape(lbl)}</text>')
-
-    # Series paths + subtle fills + endpoint markers
-    for dev in ("sensor01", "sensor02b"):
-        pts = series[dev]
-        if not pts:
+    x0, x1 = min(p[0] for p in points), max(p[0] for p in points)
+    if x1 <= x0:
+        x0, x1 = x0 - 1, x1 + 1
+    for frac, anchor in ((0, "start"), (0.5, "middle"), (1, "end")):
+        stamp = x0 + (x1 - x0) * frac
+        text = datetime.fromtimestamp(stamp).strftime("%H:%M:%S") if stamp > 1e9 else f"{stamp:g}"
+        out.append(f'<text x="{left + pw * frac:.1f}" y="{h - 6}" text-anchor="{anchor}" font-size="9" fill="{muted}">{text}</text>')
+    ends = []
+    for dev, name, colour in SERIES:
+        xy = [(left + (x - x0) / (x1 - x0) * pw, top + ph - (y - y0) / (y1 - y0) * ph) for x, y in series[dev]]
+        if not xy:
             continue
-        col = colors[dev]
-        coords = [(map_x(x), map_y(y)) for x, y in pts]
-        if len(coords) == 1:
-            cx, cy = coords[0]
-            parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.5" fill="{col}" />')
-        else:
-            poly = " ".join(f"{cx:.1f},{cy:.1f}" for cx, cy in coords)
-            base_y = pad_t + plot_h
-            area_pts = f"{coords[0][0]:.1f},{base_y:.1f} {poly} {coords[-1][0]:.1f},{base_y:.1f}"
-            parts.append(f'<polygon points="{area_pts}" fill="{col}" fill-opacity="0.11" />')
-            parts.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" points="{poly}" />')
-            lx, ly = coords[-1]
-            parts.append(f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.6" fill="{col}" />')
-
-    parts.append("</svg>")
-    return "\n".join(parts)
+        path = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
+        out.append(f'<polyline fill="none" stroke="{colour}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" points="{path}"/>')
+        out.append(f'<circle cx="{xy[-1][0]:.1f}" cy="{xy[-1][1]:.1f}" r="2.8" fill="{colour}"/>')
+        ends.append([xy[-1][1], name, colour])
+    ends.sort()
+    if len(ends) == 2 and ends[1][0] - ends[0][0] < 13:
+        middle = (ends[0][0] + ends[1][0]) / 2
+        ends[0][0], ends[1][0] = middle - 6.5, middle + 6.5
+    for y, name, colour in ends:
+        out.append(f'<text x="{left + pw + 9}" y="{y + 3.5:.1f}" font-size="10" font-weight="600" fill="{colour}">{name}</text>')
+    out.append("</svg>")
+    return "".join(out)
 
 
-def _fmt_num(val: float | None, suffix: str = "") -> str:
-    if val is None:
-        return "--"
-    return f"{val:.1f}{suffix}"
+def _fmt_num(val: Any, suffix: str = "") -> str:
+    return f"{val:.1f}{suffix}" if isinstance(val, (int, float)) else "n/a"
 
 
-def _badge(text: str, tone: str = "neutral") -> str:
-    return f'<span class="badge badge-{tone}">{html.escape(text)}</span>'
+def _state(text: str, good: bool) -> str:
+    return html.escape(text) if good else f'<span class="bad">{html.escape(text)}</span>'
 
 
-def _progress_bar(pct: float, tone: str = "ok") -> str:
-    clamped = max(0.0, min(100.0, float(pct or 0.0)))
-    return f'<div class="bar"><div class="bar-fill bar-{tone}" style="width:{clamped:.1f}%"></div></div>'
+def _table(headers: tuple[str, ...], rows: list[tuple[str, ...]], classes: tuple[str, ...] = (), css: str = "", widths: tuple[str, ...] = ()) -> str:
+    """Rows hold ready-to-insert HTML; classes apply per column."""
+    cls = classes + ("",) * (len(headers) - len(classes))
+    attr = lambda c: f' class="{c}"' if c else ""
+    cols = "<colgroup>" + "".join(f'<col style="width:{x}">' for x in widths) + "</colgroup>" if widths else ""
+    head = "".join(f"<th{attr('n' if c == 'n' else '')}>{html.escape(t)}</th>" for t, c in zip(headers, cls))
+    body = "".join("<tr>" + "".join(f"<td{attr(c)}>{v}</td>" for v, c in zip(row, cls)) + "</tr>" for row in rows)
+    return f'<table{attr(css)}>{cols}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+
+
+def _clock(stamp: str) -> str:
+    found = re.search(r"\d{2}:\d{2}:\d{2}", stamp or "")
+    return found.group(0) if found else ""
+
+
+_ROUTINE_BROKER_RE = re.compile(r"PUBACK|PINGREQ|PINGRESP|Sending PUBLISH|OpenSSL Error while trying to get the error")
+
+
+def _log_block(context: dict[str, Any], stream: str, limit: int) -> str:
+    entries = _extract_stream_entries(context, stream)
+    title = REPORT_STREAM_TITLES[stream]
+    if stream == "nginx_onem2m":
+        parsed = [_parse_nginx_entry(e, "iso_local") for e in entries][-limit:]
+        rows = []
+        for p in parsed:
+            if p["method"]:
+                refused = not p["status"].startswith("2")
+                rows.append((_clock(p["timestamp"]), html.escape(p["origin"]), html.escape(p["method"]), html.escape(p["uri"]), _state(p["status"], not refused), _state(p["rsc"], not refused)))
+            else:
+                rows.append((_clock(p["timestamp"]), "", "", html.escape(p["message"]), "", ""))
+        body = _table(("Time", "Origin", "Method", "Resource", "HTTP", "oneM2M"), rows, css="log", widths=("11%", "15%", "10%", "42%", "10%", "12%"))
+    else:
+        rows = []
+        for entry in entries:
+            p = _parse_generic_log_entry(entry, stream, "iso_local")
+            text = p["message"]
+            if stream == "mosquitto" and _ROUTINE_BROKER_RE.search(text):
+                continue
+            brace = text.find('{"timestamp"')
+            if stream == "docker_monitoring" and brace >= 0:
+                try:
+                    event = json.loads(text[brace:])
+                    alerts = ", ".join(str(a.get("rule") or a.get("type") or a) if isinstance(a, dict) else str(a) for a in event.get("alerts") or [])
+                    text = f"{event.get('type')} from {event.get('source')} ({event.get('layer')})" + (f", alert: {alerts}" if alerts else "")
+                except ValueError:
+                    pass
+            text = re.sub(r"^\[[\w-]+\]\s*", "", text)
+            flagged = bool(re.search(r"denied|reject|failed|\bban\b|alert:", text, re.I))
+            rows.append((_clock(p["timestamp"]), _state(text, not flagged)))
+        rows = rows[-limit:]
+        body = _table(("Time", "Event"), rows, css="log", widths=("11%", "89%"))
+    if not rows:
+        body = '<p class="note">No lines buffered.</p>'
+    return f'<div class="stream{" short" if len(rows) <= 30 else ""}"><h3>{title}<span>last {len(rows)}</span></h3>{body}</div>'
+
+
+def _font_faces() -> str:
+    faces = []
+    for family, name, weights in (("Inter", "inter-latin.woff2", "400 700"), ("JetBrains Mono", "jetbrains-mono-latin.woff2", "400 600")):
+        path = BASE_DIR / "fonts" / name
+        if path.exists():
+            data = base64.b64encode(path.read_bytes()).decode("ascii")
+            faces.append(f'@font-face{{font-family:"{family}";font-weight:{weights};src:url(data:font/woff2;base64,{data}) format("woff2");}}')
+    return "".join(faces)
 
 
 def render_report_html(context: dict[str, Any], options: dict[str, Any] | None = None) -> str:
-    """Render a standalone, publication-grade HTML report suitable for browser preview or headless PDF."""
+    """Render the standalone report used for both browser preview and headless PDF."""
     opts = options if isinstance(options, dict) else {}
+    esc = html.escape
+    title = str(opts.get("title") or "Smart Greenhouse Security & Telemetry Report").strip()[:160]
+    author = str(opts.get("author") or "IIB20804 IoT Security Lab").strip()[:120]
 
-    title = str(opts.get("title") or "Smart Greenhouse IoT — Telemetry & Security Report").strip()[:160]
-    author = str(opts.get("author") or "Smart Greenhouse Operations").strip()[:120]
-
-    theme = str(opts.get("theme") or "light").strip().lower()
-    if theme not in VALID_THEMES:
-        raise ValueError(f"theme must be one of {', '.join(VALID_THEMES)}")
-
-    raw_paper = str(opts.get("paper") or "A4").strip()
-    if raw_paper.lower() == "a4":
-        paper = "A4"
-    elif raw_paper.lower() == "letter":
-        paper = "Letter"
-    else:
+    paper = {"a4": "A4", "letter": "Letter"}.get(str(opts.get("paper") or "A4").strip().lower())
+    if paper is None:
         raise ValueError(f"paper must be one of {', '.join(VALID_PAPERS)}")
 
     raw_sections = opts.get("sections")
@@ -944,775 +962,163 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
 
     raw_streams = opts.get("log_streams")
     if raw_streams is None:
-        log_streams = ["mosquitto", "nginx_onem2m", "ubuntu_auth", "docker_monitoring", "bridge"]
-    else:
-        if not isinstance(raw_streams, list):
-            raise ValueError("log_streams must be a list")
-        log_streams = []
-        for s in raw_streams:
-            if s == "sensors_proc":
-                for sub in ("sensor01", "sensor02b"):
-                    if sub not in log_streams:
-                        log_streams.append(sub)
-            elif isinstance(s, str) and s in REPORT_LOG_STREAMS:
-                if s not in log_streams:
-                    log_streams.append(s)
-            else:
-                raise ValueError(f"Unsupported log stream: {s!r}")
+        raw_streams = ["mosquitto", "nginx_onem2m", "ubuntu_auth", "docker_monitoring", "bridge"]
+    if not isinstance(raw_streams, list):
+        raise ValueError("log_streams must be a list")
+    streams: list[str] = []
+    for item in raw_streams:
+        for name in ("sensor01", "sensor02b") if item == "sensors_proc" else (item,):
+            if name not in REPORT_LOG_STREAMS:
+                raise ValueError(f"Unsupported log stream: {item!r}")
+            if name not in streams:
+                streams.append(name)
+    limit = _parse_max_rows(opts.get("max_log_rows", 10), default=10, upper_bound=500) or 500
 
-    max_log_rows = _parse_max_rows(opts.get("max_log_rows", 40), default=40, upper_bound=500)
-    if max_log_rows is None:
-        max_log_rows = 500
+    now = datetime.now().astimezone()
+    rows = _get_telemetry_rows(context)
+    procs, bridge = context.get("processes") or {}, context.get("bridge") or {}
+    vm, host = context.get("vm_stats") or {}, context.get("host_stats") or {}
+    services, git = vm.get("services") or {}, context.get("git") or {}
+    probes = [p for p in context.get("probes") or [] if isinstance(p, dict)]
+    probe = {p.get("id"): p for p in probes}
+    esp32 = context.get("mode") == "esp32"
+    stats = {dev: _sensor_stats(rows, dev) for dev, _, _ in SERIES}
+    running = {dev: bool((procs.get(dev) or {}).get("running")) or (esp32 and dev == "sensor01") for dev, _, _ in SERIES}
+    fwd, rej = bridge.get("forwarded") or 0, bridge.get("rejected") or 0
+    parts: list[str] = []
 
-    now_utc = datetime.now(timezone.utc)
-    gen_utc = now_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
-    gen_local = now_utc.astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
+    def section(key: str, name: str, headline: str, body: str) -> None:
+        number = sum(p.startswith("<section") for p in parts) + 1
+        parts.append(f'<section id="sec-{key}"><p class="kicker">{number:02d} / {name}</p><h2>{headline}</h2>{body}</section>')
 
-    mode = str(context.get("mode", "virtual"))
-    git = context.get("git") or {}
-    procs = context.get("processes") or {}
-    vm = context.get("vm_stats") or {}
-    host = context.get("host_stats") or {}
-    bridge = context.get("bridge") or {"forwarded": 0, "rejected": 0}
-    probes = list(context.get("probes") or [])
-    p_map = {p.get("id"): p for p in probes if isinstance(p, dict)}
-    telemetry_rows = _get_telemetry_rows(context)
-    telemetry_live = context.get("telemetry") or {}
-    last_seen = context.get("last_seen_ts") or {}
+    parts.append(
+        f'<header class="cover"><p class="kicker">{now:%d %b %Y} · {now:%H:%M}</p>'
+        f'<div class="lead"><h1>{esc(title)}</h1><p>Live state of the greenhouse testbed at the time of export.</p></div>'
+        f'<div class="meta"><div><b>{esc(author)}</b><span>UniKL MIIT</span></div>'
+        f'<div><b>{"ESP32 and simulator" if esp32 else "Two simulated sensors"}</b><span>{len(rows)} buffered readings</span></div>'
+        f'<div><b>Revision {esc(str(git.get("head") or "unknown"))}</b><span>Branch {esc(str(git.get("branch") or "unknown"))}</span></div></div></header>'
+    )
 
-    pipeline_title, pipeline_desc, pipeline_tone = _compute_pipeline_summary(context)
-
-    if theme == "dark":
-        css_vars = """
-            --bg: #0b111b;
-            --surface: #111a28;
-            --surface-alt: #162133;
-            --border: #24334a;
-            --text: #f1f5f9;
-            --muted: #cbd5e1;
-            --subtle: #94a3b8;
-            --accent: #34d399;
-            --accent-2: #38bdf8;
-            --ok-bg: rgba(16,185,129,0.16);
-            --ok-fg: #6ee7b7;
-            --warn-bg: rgba(245,158,11,0.16);
-            --warn-fg: #fcd34d;
-            --danger-bg: rgba(239,68,68,0.16);
-            --danger-fg: #fca5a5;
-            --neutral-bg: rgba(148,163,184,0.15);
-            --neutral-fg: #cbd5e1;
-            --log-bg: #070c14;
-        """
-    else:
-        css_vars = """
-            --bg: #ffffff;
-            --surface: #f8fafc;
-            --surface-alt: #f1f5f9;
-            --border: #dbe3ee;
-            --text: #0f172a;
-            --muted: #334155;
-            --subtle: #64748b;
-            --accent: #059669;
-            --accent-2: #0284c7;
-            --ok-bg: #dcfce7;
-            --ok-fg: #166534;
-            --warn-bg: #fef3c7;
-            --warn-fg: #92400e;
-            --danger-bg: #fee2e2;
-            --danger-fg: #991b1b;
-            --neutral-bg: #e2e8f0;
-            --neutral-fg: #334155;
-            --log-bg: #0f172a;
-        """
-
-    blocks: list[str] = []
-
-    # ---- Section 1: Executive Summary ----
-    if sections.get("executive_summary"):
-        s1_t = telemetry_live.get("sensor01") or {}
-        s2_t = telemetry_live.get("sensor02b") or {}
-        s1_run = bool((procs.get("sensor01") or {}).get("running"))
-        s2_run = bool((procs.get("sensor02b") or {}).get("running"))
-        br_run = bool((procs.get("bridge") or {}).get("running"))
-        vm_svcs = vm.get("services") or {}
-        svc_active = sum(1 for v in vm_svcs.values() if v == "active")
-        svc_total = len(vm_svcs) or 7
-        dk_count = len(vm.get("docker") or [])
-
-        s1_val = f"{_fmt_num(s1_t.get('temperature'), ' °C')} · {_fmt_num(s1_t.get('hum'), '% RH')}" if s1_t else "No reading"
-        s2_val = f"{_fmt_num(s2_t.get('temperature'), ' °C')} · {_fmt_num(s2_t.get('hum'), '% RH')}" if s2_t else "No reading"
-        s1_badge = _badge("ESP32 HW", "warn") if mode == "esp32" else (_badge("LIVE", "ok") if s1_run else _badge("OFFLINE", "danger"))
-        s2_badge = _badge("LIVE", "ok") if s2_run else _badge("OFFLINE", "danger")
-        br_badge = _badge("RUNNING", "ok") if br_run else _badge("PAUSED", "warn")
-        vm_badge = _badge("ONLINE", "ok") if vm.get("online") else _badge("OFFLINE", "danger")
-
-        blocks.append(f"""
-        <section class="section" id="sec-executive-summary">
-          <div class="sec-head">
-            <h2>1. Executive Summary</h2>
-            <span class="sec-kicker">Live Operational Snapshot</span>
-          </div>
-          <div class="kpi-grid">
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">Pipeline State</span>{_badge(pipeline_title, pipeline_tone)}</div>
-              <div class="kpi-val">{html.escape(pipeline_title)}</div>
-              <div class="kpi-sub">{html.escape(pipeline_desc)}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">Zone A · sensor01</span>{s1_badge}</div>
-              <div class="kpi-val">{html.escape(s1_val)}</div>
-              <div class="kpi-sub">mTLS :8883 · Last seen: {html.escape(format_timestamp(last_seen.get('sensor01') or s1_t.get('ts'), 'iso_utc') or 'N/A')}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">Zone B · sensor02b</span>{s2_badge}</div>
-              <div class="kpi-val">{html.escape(s2_val)}</div>
-              <div class="kpi-sub">mTLS :8883 · Last seen: {html.escape(format_timestamp(last_seen.get('sensor02b') or s2_t.get('ts'), 'iso_utc') or 'N/A')}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">MQTT-to-Mobius Bridge</span>{br_badge}</div>
-              <div class="kpi-val">{int(bridge.get('forwarded', 0))} fwd / {int(bridge.get('rejected', 0))} rej</div>
-              <div class="kpi-sub">Last device: {html.escape(str(bridge.get('last_device') or 'none'))} · HTTPS mTLS :8443</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">Ubuntu Server VM</span>{vm_badge}</div>
-              <div class="kpi-val">{svc_active}/{svc_total} services · {dk_count}/3 Docker</div>
-              <div class="kpi-sub">Fixed 3072 MB RAM / 4 vCPU · RAM {vm.get('ram_used_mb', 0)}/{vm.get('ram_total_mb', 3072)} MB</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="kpi-label">Telemetry &amp; Audit Posture</span>{_badge('12/12 M1-M12', 'ok')}</div>
-              <div class="kpi-val">{len(telemetry_rows)} buffered samples</div>
-              <div class="kpi-sub">Labs 1-7 PASS · All 5 Wave 3 alerts &lt;60s · SR-13 HW deferred</div>
-            </div>
-          </div>
-        </section>
-        """)
-
-    # ---- Section 2: Telemetry Analytics & Inline SVG Charts ----
-    if sections.get("telemetry_charts"):
-        st1 = _sensor_stats(telemetry_rows, "sensor01")
-        st2 = _sensor_stats(telemetry_rows, "sensor02b")
-        temp_svg = _render_svg_chart(
-            "Temperature Trend (°C)",
-            "°",
-            "temperature",
-            telemetry_rows,
-            {"sensor01": "#10b981", "sensor02b": "#0ea5e9"},
-            theme,
-            (18.0, 36.0),
+    if sections["executive_summary"]:
+        head, detail, tone = _compute_pipeline_summary(context)
+        if tone == "ok":
+            head = "Both zones are reporting."
+            detail = f"{fwd:,} readings forwarded, {'none' if not rej else format(rej, ',')} rejected."
+        else:
+            head += "."
+        cols = []
+        for dev, name, _ in SERIES:
+            last = stats[dev]["latest"] or {}
+            value = f"{_fmt_num(last.get('temperature'), ' °C')}, {_fmt_num(last.get('hum'), '% RH')}" if last else "No reading"
+            cols.append(f'<div class="col"><h3>{name}</h3><p>{value}<br>{dev}, {"running" if running[dev] else "stopped"}</p></div>')
+        up = sum(v == "active" for v in services.values())
+        boxes = vm.get("docker") or []
+        cols.append(
+            f'<div class="col key"><h3>Platform</h3><p>{up} of {len(services)} services active<br>'
+            f'{sum(str(d.get("status", "")).lower().startswith("up") for d in boxes)} of {len(boxes)} containers up</p></div>'
         )
-        hum_svg = _render_svg_chart(
-            "Relative Humidity Trend (% RH)",
-            "%",
-            "hum",
-            telemetry_rows,
-            {"sensor01": "#8b5cf6", "sensor02b": "#f59e0b"},
-            theme,
-            (35.0, 95.0),
+        parts.append(f'<section class="statement" id="sec-executive-summary"><p class="kicker">01 / Summary</p><h2>{esc(head)}<em>{esc(detail)}</em></h2><div class="cols">{"".join(cols)}</div></section>')
+
+    if sections["telemetry_charts"]:
+        span = ""
+        epochs = [e for e in (parse_epoch(r.get("ts")) for r in rows) if e]
+        if len(epochs) > 1:
+            minutes = (max(epochs) - min(epochs)) / 60
+            span = f"{minutes:.0f} minutes" if minutes >= 1.5 else f"{minutes * 60:.0f} seconds"
+        summary = _table(
+            ("Sensor", "Readings", "Temp. min", "Temp. mean", "Temp. max", "Hum. min", "Hum. mean", "Hum. max"),
+            [(f"{name}, {dev}", f"{s['count']:,}", *(_fmt_num(s[k], "°") for k in ("temp_min", "temp_avg", "temp_max")), *(_fmt_num(s[k], "%") for k in ("hum_min", "hum_avg", "hum_max")))
+             for dev, name, _ in SERIES for s in (stats[dev],)],
+            ("k",) + ("n",) * 7,
+        )
+        recent = _table(
+            ("Time", "Sensor", "Temperature", "Humidity", "Delivery"),
+            [(datetime.fromtimestamp(parse_epoch(r.get("ts")) or 0).strftime("%H:%M:%S"), esc(f"{r.get('zone')}, {r.get('device')}"), _fmt_num(r.get("temperature"), " °C"), _fmt_num(r.get("hum"), "%"),
+              _state("Bridge running" if r.get("bridge_running") else "Bridge stopped", bool(r.get("bridge_running")))) for r in reversed(rows[-6:])],
+            ("m", "k", "n", "n"),
+        )
+        section(
+            "telemetry-charts", "Telemetry", f"{len(rows):,} readings{' over ' + span if span else ''}." if rows else "No readings buffered.",
+            f'<div class="chart"><h3>Temperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>'
+            f'<div class="chart"><h3>Relative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>'
+            + ('<p class="note">Lines show the average per time slice. The full range is in the table below.</p>' if len(rows) > 96 else "")
+            + f'<div class="block"><h3>Range by sensor</h3>{summary}</div>'
+            + (f'<div class="block"><h3>Latest readings</h3>{recent}</div>' if rows else ""),
         )
 
-        stat_rows_html = []
-        for dev, zone, st in (("sensor01", "Zone A", st1), ("sensor02b", "Zone B", st2)):
-            latest = st["latest"] or telemetry_live.get(dev) or {}
-            running = bool((procs.get(dev) or {}).get("running"))
-            st_badge = _badge("ESP32 HW", "warn") if (dev == "sensor01" and mode == "esp32") else (_badge("LIVE", "ok") if running else _badge("OFFLINE", "danger"))
-            stat_rows_html.append(
-                f"<tr>"
-                f"<td><strong>{html.escape(dev)}</strong> <span class='muted'>({zone})</span></td>"
-                f"<td>{st_badge}</td>"
-                f"<td class='num'>{st['count']}</td>"
-                f"<td class='num'>{_fmt_num(latest.get('temperature'), ' °C')}</td>"
-                f"<td class='num'>{_fmt_num(st['temp_min'], '°')} / {_fmt_num(st['temp_avg'], '°')} / {_fmt_num(st['temp_max'], '°')}</td>"
-                f"<td class='num'>{_fmt_num(latest.get('hum'), '%')}</td>"
-                f"<td class='num'>{_fmt_num(st['hum_min'], '%')} / {_fmt_num(st['hum_avg'], '%')} / {_fmt_num(st['hum_max'], '%')}</td>"
-                f"</tr>"
-            )
+    if sections["security_posture"]:
+        def up(pid: str) -> bool:
+            return bool((probe.get(pid) or {}).get("up"))
 
-        recent_readings = telemetry_rows[-20:][::-1]
-        reading_rows_html = []
-        for r in recent_readings:
-            br_ok = bool(r.get("bridge_running"))
-            reading_rows_html.append(
-                f"<tr>"
-                f"<td class='mono'>{html.escape(format_timestamp(r.get('ts'), 'iso_utc'))}</td>"
-                f"<td class='mono'>{html.escape(str(r.get('device', '')))}</td>"
-                f"<td>{html.escape(str(r.get('zone', '')))}</td>"
-                f"<td class='num'>{_fmt_num(r.get('temperature'), ' °C')}</td>"
-                f"<td class='num'>{_fmt_num(r.get('hum'), '% RH')}</td>"
-                f"<td>{_badge('Forwarded' if br_ok else 'Local Only', 'ok' if br_ok else 'warn')}</td>"
-                f"</tr>"
-            )
-        if not reading_rows_html:
-            reading_rows_html.append("<tr><td colspan='6' class='muted center'>No telemetry readings buffered in this Control Panel session.</td></tr>")
+        def svc(name: str) -> str:
+            return str(services.get(name, "unknown"))
 
-        blocks.append(f"""
-        <section class="section" id="sec-telemetry-charts">
-          <div class="sec-head">
-            <h2>2. Environmental Telemetry &amp; Trends</h2>
-            <span class="sec-kicker">Zone A &amp; Zone B Rolling Buffer ({len(telemetry_rows)} samples)</span>
-          </div>
-          <div class="chart-grid">
-            <div class="chart-card">{temp_svg}</div>
-            <div class="chart-card">{hum_svg}</div>
-          </div>
-          <div class="card">
-            <h3>Sensor Statistical Summary (Min / Avg / Max)</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Sensor / Zone</th>
-                  <th>State</th>
-                  <th class="num">Samples</th>
-                  <th class="num">Latest Temp</th>
-                  <th class="num">Temp Min / Avg / Max</th>
-                  <th class="num">Latest Hum</th>
-                  <th class="num">Hum Min / Avg / Max</th>
-                </tr>
-              </thead>
-              <tbody>{''.join(stat_rows_html)}</tbody>
-            </table>
-          </div>
-          <div class="card">
-            <h3>Recent Telemetry Readings (Latest {len(recent_readings)})</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Timestamp (UTC)</th>
-                  <th>Device</th>
-                  <th>Zone</th>
-                  <th class="num">Temperature</th>
-                  <th class="num">Humidity</th>
-                  <th>Uplink State</th>
-                </tr>
-              </thead>
-              <tbody>{''.join(reading_rows_html)}</tbody>
-            </table>
-          </div>
-        </section>
-        """)
-
-    # ---- Section 3: Security Posture ----
-    if sections.get("security_posture"):
-        mosq_up = bool((p_map.get("mosquitto_8883") or {}).get("up"))
-        p1883_open = bool((p_map.get("mosquitto_1883") or {}).get("up"))
-        nginx_up = bool((p_map.get("nginx_8443") or {}).get("up"))
-        vm_svcs = vm.get("services") or {}
-        ufw_ok = vm_svcs.get("ufw") == "active"
-        f2b_ok = vm_svcs.get("fail2ban") == "active"
-
-        sec_cards = [
-            ("MQTT mTLS :8883", "ACTIVE" if mosq_up else "DOWN", "ok" if mosq_up else "danger", "TLS 1.2+ mutual auth, per-device topic ACL, 192.168.56.1"),
-            ("Plaintext :1883", "OPEN (!)" if p1883_open else "CLOSED", "danger" if p1883_open else "ok", "Legacy Lab 1 plaintext port disabled in secure.conf"),
-            ("Nginx mTLS :8443", "ACTIVE" if nginx_up else "DOWN", "ok" if nginx_up else "danger", "CN-to-X-M2M-Origin binding & client cert CRL verification"),
-            ("UFW Firewall", str(vm_svcs.get("ufw", "unknown")).upper(), "ok" if ufw_ok else "warn", "Host-only 22/tcp & 8443/tcp from 192.168.56.1; :7579 denied"),
-            ("fail2ban IPS", str(vm_svcs.get("fail2ban", "unknown")).upper(), "ok" if f2b_ok else "warn", "SSH brute-force protection (30m ban, live-verified on A7)"),
-            ("90-Day PKI CRL", "ENFORCED", "ok", "EC P-256 Root CA + 9 leaf certs; sensor02 revoked -> sensor02b"),
-            ("Multi-Layer RBAC", "ENFORCED", "ok", "VM secadmin/operator/auditor · Grafana Viewer/Admin · Node-RED auth"),
-            ("oneM2M ACP Deny", "RSC 4103", "ok", "Explicit /admin-acp & /telemetry-acp; 30-day data retention"),
+        closed = "mosquitto_1883" in probe and not up("mosquitto_1883")
+        live = [
+            ("MQTT over mutual TLS", "Sensors and bridge present a certificate on port 8883", _state("Listening" if up("mosquitto_8883") else "Down", up("mosquitto_8883"))),
+            ("Plaintext MQTT", "Port 1883 from the Lab 1 baseline", _state("Closed" if closed else "Open", closed)),
+            ("oneM2M over mutual TLS", "nginx binds the certificate name to the oneM2M origin on port 8443", _state("Listening" if up("nginx_8443") else "Down", up("nginx_8443"))),
+            ("Firewall", "UFW allows ports 22 and 8443 from the host only", _state(svc("ufw").capitalize(), svc("ufw") == "active")),
+            ("Brute-force blocking", "fail2ban bans repeated SSH failures for 30 minutes", _state(svc("fail2ban").capitalize(), svc("fail2ban") == "active")),
+            ("Log shipping", "Host security events reach the monitoring stack", _state(svc("greenhouse-logshipper").capitalize(), svc("greenhouse-logshipper") == "active")),
         ]
-
-        sec_html = "".join(
-            f"<div class='sec-pill'>"
-            f"<div class='sec-pill-top'><strong>{html.escape(name)}</strong>{_badge(st, tone)}</div>"
-            f"<div class='sec-pill-desc'>{html.escape(desc)}</div>"
-            f"</div>"
-            for name, st, tone, desc in sec_cards
+        recorded = [
+            ("Certificate revocation", "90-day CRL, sensor02 revoked and replaced by sensor02b", "Lab 3, Lab 7"),
+            ("Least-privilege topics", "Each device may publish only to its own topic", "Lab 3"),
+            ("oneM2M access control", "Requests outside the policy return 403 with code 4103", "Lab 5"),
+            ("Named roles", "secadmin, operator and auditor on the VM and in Grafana", "Lab 4, Lab 7"),
+            ("Signed updates", "Tampered, replayed and older updates are refused", "Lab 3"),
+        ]
+        faults = sum('class="bad"' in r[2] for r in live)
+        endpoints = [
+            (esc(str(p.get("label"))), esc(f"{p.get('host')}:{p.get('port')}"), "Closed" if p.get("expect_closed") else "Open",
+             _state("Open" if p.get("up") else "Closed", bool(p.get("up")) != bool(p.get("expect_closed"))), _fmt_num(p.get("latency_ms"), " ms") if p.get("up") else "")
+            for p in probes
+        ]
+        section(
+            "security-posture", "Security", "Every live check passes." if not faults else f"{faults} live check{'s' if faults > 1 else ''} need attention.",
+            _table(("Checked at export", "What it does", "State"), live, ("k",), widths=("27%", "56%", "17%"))
+            + f'<div class="block"><h3>Verified earlier in the labs</h3>{_table(("Control", "What it does", "Recorded in"), recorded, ("k",), widths=("27%", "56%", "17%"))}</div>'
+            + f'<div class="block"><h3>Endpoints</h3>{_table(("Endpoint", "Address", "Expected", "Observed", "Latency"), endpoints, ("k", "m", "", "", "n"))}</div>',
         )
 
-        probe_rows = []
-        for p in probes:
-            up = bool(p.get("up"))
-            expect_closed = bool(p.get("expect_closed"))
-            if expect_closed:
-                expected = "CLOSED"
-                observed = "OPEN (!)" if up else "CLOSED"
-                tone = "danger" if up else "ok"
-            else:
-                expected = "UP"
-                observed = "UP" if up else "DOWN"
-                tone = "ok" if up else "danger"
-            lat = f"{p.get('latency_ms')} ms" if p.get("latency_ms") is not None else "--"
-            probe_rows.append(
-                f"<tr>"
-                f"<td><strong>{html.escape(str(p.get('label', '')))}</strong></td>"
-                f"<td class='mono'>{html.escape(str(p.get('host', '')))}:{html.escape(str(p.get('port', '')))}</td>"
-                f"<td>{expected}</td>"
-                f"<td>{_badge(observed, tone)}</td>"
-                f"<td class='num mono'>{html.escape(lat)}</td>"
-                f"</tr>"
-            )
+    if sections["infra_docker"]:
+        online = bool(vm.get("online"))
+        def meter(label: str, value: str) -> str:
+            return f'<div class="col"><h3>{label}</h3><p class="figure">{value}</p>'
+        cols = (
+            meter("VM memory", f"{vm.get('ram_pct', 0):.0f}%") + f"<p>{vm.get('ram_used_mb', 0):,} of {vm.get('ram_total_mb', 0):,} MB usable</p></div>"
+            + meter("VM disk", f"{vm.get('disk_pct', 0):.0f}%") + f"<p>{vm.get('disk_used_gb', 0)} of {vm.get('disk_total_gb', 0)} GB</p></div>"
+            + meter("VM processor", f"{vm.get('cpu_pct', 0):.0f}%") + f"<p>Load {esc(str(vm.get('load_avg') or 'n/a'))}</p></div>"
+            + meter("Host memory", f"{host.get('ram_pct', 0):.0f}%") + f"<p>{host.get('ram_used_gb', 0)} of {host.get('ram_total_gb', 0)} GB</p></div>"
+        )
+        svc_rows = [(esc(n), "Ubuntu VM", _state(str(s).capitalize(), s == "active")) for n, s in services.items()]
+        svc_rows += [
+            ("mosquitto", "Windows host", _state(str(host.get("mosquitto_service", "unknown")).capitalize(), host.get("mosquitto_service") == "running")),
+            ("logshipper", "Windows host", _state("Running" if host.get("logshipper_running") else "Stopped", bool(host.get("logshipper_running")))),
+        ]
+        boxes = [(esc(str(d.get("name"))), esc(str(d.get("image"))), _state(str(d.get("status")), str(d.get("status", "")).lower().startswith("up"))) for d in vm.get("docker") or []]
+        section(
+            "infra-docker", "Infrastructure", f"The VM has been up for {esc(str(vm.get('uptime')))}." if online else "The VM is offline.",
+            f'<div class="cols">{cols}</div>'
+            f'<div class="block"><h3>Services</h3>{_table(("Service", "Runs on", "State"), svc_rows, ("k",), widths=("40%", "35%", "25%"))}</div>'
+            f'<div class="block"><h3>Containers</h3>{_table(("Container", "Image", "State"), boxes, ("k", "m"), widths=("40%", "35%", "25%"))}</div>'
+            '<p class="note">VM allocation is fixed at 3072 MB RAM / 4 vCPU.</p>',
+        )
 
-        blocks.append(f"""
-        <section class="section" id="sec-security-posture">
-          <div class="sec-head">
-            <h2>3. Security Posture &amp; Control Verification</h2>
-            <span class="sec-kicker">Defense-in-Depth Controls</span>
-          </div>
-          <div class="sec-grid">{sec_html}</div>
-          <div class="card">
-            <h3>Live Network Endpoint Probes</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Endpoint</th>
-                  <th>Address</th>
-                  <th>Expected</th>
-                  <th>Observed</th>
-                  <th class="num">Latency</th>
-                </tr>
-              </thead>
-              <tbody>{''.join(probe_rows) or '<tr><td colspan="5" class="muted center">No probes available</td></tr>'}</tbody>
-            </table>
-          </div>
-        </section>
-        """)
+    if sections["logs"]:
+        body = "".join(_log_block(context, s, limit) for s in streams) or '<p class="note">No log streams selected.</p>'
+        section("logs", "Logs", "Latest events by source.", body + '<p class="note">Credentials are redacted. Routine broker acknowledgements and deliveries are left out.</p>')
 
-    # ---- Section 4: Infrastructure & Docker ----
-    if sections.get("infra_docker"):
-        vm_online = bool(vm.get("online"))
-        vm_ram_pct = float(vm.get("ram_pct") or 0.0)
-        vm_cpu_pct = float(vm.get("cpu_pct") or 0.0)
-        vm_disk_pct = float(vm.get("disk_pct") or 0.0)
-        host_cpu = float(host.get("cpu_pct") or 0.0)
-        host_ram = float(host.get("ram_pct") or 0.0)
+    if sections["lab_compliance"]:
+        lab_rows = [(esc(scope), esc(domain), esc(text), _state({"PASS": "Pass"}.get(status, "Deferred"), status == "PASS")) for scope, domain, text, status in LAB_COMPLIANCE_ROWS]
+        section("lab-compliance", "Lab compliance", "Labs 1 to 7 are complete. The physical sensor is next.", _table(("Lab", "Focus", "Evidence", "Status"), lab_rows, ("k",), widths=("11%", "24%", "53%", "12%")))
 
-        expected_svcs = ("nginx", "mobius", "mysql", "fail2ban", "ufw", "docker", "greenhouse-logshipper")
-        vm_svcs = vm.get("services") or {}
-        svc_rows = []
-        for sname in expected_svcs:
-            st = str(vm_svcs.get(sname, "unknown"))
-            svc_rows.append(
-                f"<tr><td class='mono'>{html.escape(sname)}</td>"
-                f"<td>{_badge(st, 'ok' if st == 'active' else ('warn' if st == 'unknown' else 'danger'))}</td></tr>"
-            )
-
-        docker_list = list(vm.get("docker") or [])
-        dk_rows = []
-        for c in docker_list:
-            if isinstance(c, dict):
-                cname = str(c.get("name", "container"))
-                cimg = str(c.get("image", ""))
-                cst = str(c.get("status", "unknown"))
-            else:
-                parts = str(c).split("|")
-                cname = parts[0] if parts else "container"
-                cst = parts[1] if len(parts) > 1 else "unknown"
-                cimg = parts[2] if len(parts) > 2 else ""
-            dk_rows.append(
-                f"<tr><td class='mono'>{html.escape(cname)}</td>"
-                f"<td class='mono muted'>{html.escape(cimg)}</td>"
-                f"<td>{_badge(cst, 'ok' if cst.lower().startswith('up') else 'warn')}</td></tr>"
-            )
-        if not dk_rows:
-            dk_rows.append("<tr><td colspan='3' class='muted center'>No Docker containers reported (VM offline or Docker inactive).</td></tr>")
-
-        blocks.append(f"""
-        <section class="section" id="sec-infra-docker">
-          <div class="sec-head">
-            <h2>4. Host, Ubuntu VM &amp; Docker Monitoring Infrastructure</h2>
-            <span class="sec-kicker">Fixed VM Spec: 3072 MB RAM / 4 vCPU (Hyper-V)</span>
-          </div>
-          <div class="two-col">
-            <div class="card">
-              <h3>Windows 11 Host (192.168.56.1)</h3>
-              <div class="metric-row"><span>CPU Utilization ({host.get('cpu_cores', '--')} cores)</span><strong>{host_cpu:.1f}%</strong></div>
-              {_progress_bar(host_cpu, 'warn' if host_cpu >= 85 else 'ok')}
-              <div class="metric-row"><span>Memory ({host.get('ram_used_gb', 0)} / {host.get('ram_total_gb', 0)} GB)</span><strong>{host_ram:.0f}%</strong></div>
-              {_progress_bar(host_ram, 'warn' if host_ram >= 88 else 'ok')}
-              <div class="kv-list">
-                <div><span>Mosquitto Service</span>{_badge(str(host.get('mosquitto_service', 'unknown')), 'ok' if host.get('mosquitto_service') == 'running' else 'danger')}</div>
-                <div><span>Windows Logshipper</span>{_badge('running' if host.get('logshipper_running') else 'stopped', 'ok' if host.get('logshipper_running') else 'warn')}</div>
-              </div>
-            </div>
-            <div class="card">
-              <h3>Ubuntu 24.04.5 LTS VM (192.168.56.10)</h3>
-              <div class="metric-row"><span>vCPU (4 cores · load {html.escape(str(vm.get('load_avg', '--')))})</span><strong>{vm_cpu_pct:.1f}%</strong></div>
-              {_progress_bar(vm_cpu_pct, 'warn' if vm_cpu_pct >= 85 else 'ok')}
-              <div class="metric-row"><span>RAM ({vm.get('ram_used_mb', 0)} / {vm.get('ram_total_mb', 3072)} MB · Fixed 3072 MB)</span><strong>{vm_ram_pct:.1f}%</strong></div>
-              {_progress_bar(vm_ram_pct, 'warn' if vm_ram_pct >= 85 else 'ok')}
-              <div class="metric-row"><span>Disk ({vm.get('disk_used_gb', 0)} / {vm.get('disk_total_gb', 0)} GB)</span><strong>{vm_disk_pct:.1f}%</strong></div>
-              {_progress_bar(vm_disk_pct, 'warn' if vm_disk_pct >= 85 else 'ok')}
-              <div class="kv-list">
-                <div><span>VM State &amp; Uptime</span>{_badge(f"UP {vm.get('uptime', '')}".strip() if vm_online else 'OFFLINE', 'ok' if vm_online else 'danger')}</div>
-              </div>
-            </div>
-          </div>
-          <div class="two-col">
-            <div class="card">
-              <h3>Ubuntu VM Systemd Services (7)</h3>
-              <table>
-                <thead><tr><th>Service</th><th>Status</th></tr></thead>
-                <tbody>{''.join(svc_rows)}</tbody>
-              </table>
-            </div>
-            <div class="card">
-              <h3>Docker Monitoring Stack ({len(docker_list)} Containers)</h3>
-              <table>
-                <thead><tr><th>Container</th><th>Image</th><th>Status</th></tr></thead>
-                <tbody>{''.join(dk_rows)}</tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-        """)
-
-    # ---- Section 5: Log Excerpts ----
-    if sections.get("logs"):
-        log_cards: list[str] = []
-        for sname in log_streams:
-            raw_entries = _slice_tail(_extract_stream_entries(context, sname), max_log_rows)
-            formatted_lines: list[str] = []
-            for item in raw_entries:
-                text = sanitize_text(item.get("raw") if isinstance(item, dict) else item).strip()
-                if not text:
-                    continue
-                lvl = _infer_log_level(text)
-                cls = "ll-err" if lvl == "error" else ("ll-warn" if lvl == "warn" else ("ll-ok" if lvl == "ok" else "ll-info"))
-                formatted_lines.append(f'<div class="ll {cls}">{html.escape(text)}</div>')
-            body_html = "".join(formatted_lines) if formatted_lines else '<div class="ll ll-muted">(No log lines buffered for this stream)</div>'
-            log_cards.append(
-                f'<div class="card log-card">'
-                f'<div class="log-head"><h3>{html.escape(sname)}</h3><span class="muted mono">{len(formatted_lines)} lines (cap {max_log_rows})</span></div>'
-                f'<div class="log-box">{body_html}</div>'
-                f'</div>'
-            )
-        blocks.append(f"""
-        <section class="section" id="sec-logs">
-          <div class="sec-head">
-            <h2>5. Selected Security &amp; Telemetry Log Excerpts</h2>
-            <span class="sec-kicker">Sanitized · Up to {max_log_rows} lines/stream</span>
-          </div>
-          {''.join(log_cards) or '<div class="card muted">No log streams selected.</div>'}
-        </section>
-        """)
-
-    # ---- Section 6: Labs 1-7 Compliance Matrix ----
-    if sections.get("lab_compliance"):
-        lab_rows_html = []
-        for lab_id, focus, summary, status in LAB_COMPLIANCE_ROWS:
-            tone = "ok" if status == "PASS" else "warn"
-            lab_rows_html.append(
-                f"<tr>"
-                f"<td><strong>{html.escape(lab_id)}</strong></td>"
-                f"<td>{html.escape(focus)}</td>"
-                f"<td>{html.escape(summary)}</td>"
-                f"<td>{_badge(status, tone)}</td>"
-                f"</tr>"
-            )
-        blocks.append(f"""
-        <section class="section" id="sec-lab-compliance">
-          <div class="sec-head">
-            <h2>6. Labs 1–7 &amp; Rubric Compliance Matrix</h2>
-            <span class="sec-kicker">M1–M12 Verified · SR-01..SR-12 Verified · SR-13 Deferred-HW</span>
-          </div>
-          <div class="card">
-            <table>
-              <thead>
-                <tr>
-                  <th style="width:11%">Scope</th>
-                  <th style="width:24%">Security Domain</th>
-                  <th>Verified Implementation &amp; Evidence</th>
-                  <th style="width:13%">Status</th>
-                </tr>
-              </thead>
-              <tbody>{''.join(lab_rows_html)}</tbody>
-            </table>
-          </div>
-        </section>
-        """)
-
-    body_content = "\n".join(blocks) if blocks else '<div class="card muted">No report sections selected.</div>'
-
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{html.escape(title)}</title>
-  <style>
-    @page {{
-      size: {paper};
-      margin: 13mm 13mm 15mm 13mm;
-      background-color: {'#0b111b' if theme == 'dark' else '#ffffff'};
-    }}
-    :root {{
-      {css_vars}
-      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", Arial, sans-serif;
-      --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
-    }}
-    * {{ box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-    html, body {{
-      margin: 0;
-      padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 11.5px;
-      line-height: 1.48;
-    }}
-    .page {{
-      max-width: 1020px;
-      margin: 0 auto;
-      padding: 20px 22px 28px;
-    }}
-    @media print {{
-      .page {{ max-width: none; padding: 0; }}
-    }}
-    .hero {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top: 4px solid var(--accent);
-      border-radius: 12px;
-      padding: 18px 20px;
-      margin-bottom: 18px;
-      break-inside: avoid;
-    }}
-    .hero-top {{
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 14px;
-      margin-bottom: 10px;
-    }}
-    .eyebrow {{
-      font-size: 9.5px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--accent);
-      font-weight: 700;
-      margin-bottom: 4px;
-    }}
-    h1 {{
-      margin: 0;
-      font-size: 20px;
-      line-height: 1.2;
-      font-weight: 700;
-      color: var(--text);
-    }}
-    .hero-meta {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 18px;
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      font-size: 10.5px;
-      color: var(--muted);
-    }}
-    .hero-meta strong {{ color: var(--text); }}
-    .section {{ margin-bottom: 18px; }}
-    .sec-head {{
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 5px;
-      margin-bottom: 10px;
-      break-after: avoid;
-    }}
-    h2 {{ margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }}
-    h3 {{ margin: 0 0 8px 0; font-size: 11.5px; font-weight: 700; color: var(--text); }}
-    .sec-kicker {{ font-size: 10px; color: var(--subtle); font-weight: 500; }}
-    .kpi-grid {{
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }}
-    .kpi {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 12px;
-      break-inside: avoid;
-    }}
-    .kpi-top {{
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 6px;
-    }}
-    .kpi-label {{ font-size: 10px; font-weight: 600; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.04em; }}
-    .kpi-val {{ font-size: 14.5px; font-weight: 700; color: var(--text); margin-bottom: 3px; }}
-    .kpi-sub {{ font-size: 9.8px; color: var(--muted); }}
-    .chart-grid {{
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 10px;
-    }}
-    .chart-card {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px;
-      break-inside: avoid;
-    }}
-    .chart-svg {{ display: block; height: auto; }}
-    .card {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 13px;
-      margin-bottom: 10px;
-      break-inside: avoid;
-    }}
-    .two-col {{
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }}
-    .sec-grid {{
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-bottom: 10px;
-    }}
-    .sec-pill {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 11px;
-      break-inside: avoid;
-    }}
-    .sec-pill-top {{
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-    }}
-    .sec-pill-desc {{ font-size: 10px; color: var(--muted); }}
-    table {{
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 10.5px;
-    }}
-    th, td {{
-      text-align: left;
-      padding: 6px 7px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }}
-    th {{
-      font-size: 9.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--subtle);
-      background: var(--surface-alt);
-      font-weight: 700;
-    }}
-    tr:last-child td {{ border-bottom: none; }}
-    .num {{ text-align: right; font-variant-numeric: tabular-nums; }}
-    .mono {{ font-family: var(--mono); font-size: 10px; }}
-    .muted {{ color: var(--muted); }}
-    .center {{ text-align: center; }}
-    .badge {{
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 9.2px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      white-space: nowrap;
-    }}
-    .badge-ok {{ background: var(--ok-bg); color: var(--ok-fg); }}
-    .badge-warn {{ background: var(--warn-bg); color: var(--warn-fg); }}
-    .badge-danger {{ background: var(--danger-bg); color: var(--danger-fg); }}
-    .badge-neutral {{ background: var(--neutral-bg); color: var(--neutral-fg); }}
-    .metric-row {{
-      display: flex;
-      justify-content: space-between;
-      font-size: 10.5px;
-      margin: 6px 0 3px;
-      color: var(--muted);
-    }}
-    .metric-row strong {{ color: var(--text); }}
-    .bar {{
-      height: 7px;
-      background: var(--surface-alt);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 6px;
-    }}
-    .bar-fill {{ height: 100%; border-radius: 999px; }}
-    .bar-ok {{ background: var(--accent); }}
-    .bar-warn {{ background: #f59e0b; }}
-    .kv-list {{
-      margin-top: 8px;
-      padding-top: 7px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }}
-    .kv-list > div {{
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 10.5px;
-      color: var(--muted);
-    }}
-    .log-card {{ break-inside: auto; }}
-    .log-head {{
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-    }}
-    .log-head h3 {{ margin: 0; font-family: var(--mono); }}
-    .log-box {{
-      background: var(--log-bg);
-      color: #e2e8f0;
-      border-radius: 7px;
-      padding: 8px 10px;
-      font-family: var(--mono);
-      font-size: 9.2px;
-      line-height: 1.42;
-      overflow-wrap: anywhere;
-    }}
-    .ll {{ padding: 1px 0; }}
-    .ll-err {{ color: #fca5a5; }}
-    .ll-warn {{ color: #fcd34d; }}
-    .ll-ok {{ color: #6ee7b7; }}
-    .ll-info {{ color: #cbd5e1; }}
-    .ll-muted {{ color: #94a3b8; font-style: italic; }}
-    .footer {{
-      margin-top: 16px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      font-size: 9.5px;
-      color: var(--subtle);
-    }}
-  </style>
-</head>
-<body>
-  <div class="page">
-    <header class="hero">
-      <div class="hero-top">
-        <div>
-          <div class="eyebrow">Smart Greenhouse IoT · Security &amp; Telemetry Report</div>
-          <h1>{html.escape(title)}</h1>
-        </div>
-        {_badge(pipeline_title, pipeline_tone)}
-      </div>
-      <div class="hero-meta">
-        <span><strong>Author:</strong> {html.escape(author)}</span>
-        <span><strong>Generated:</strong> {html.escape(gen_utc)} ({html.escape(gen_local)})</span>
-        <span><strong>Mode:</strong> {html.escape('ESP32 Hardware' if mode == 'esp32' else 'Virtual Simulators')}</span>
-        <span><strong>Revision:</strong> {html.escape(str(git.get('branch', 'main')))}@{html.escape(str(git.get('head', 'unknown')))}</span>
-        <span><strong>Format:</strong> {html.escape(paper)} · {html.escape(theme.title())}</span>
-      </div>
-    </header>
-    {body_content}
-    <footer class="footer">
-      <span>Smart Greenhouse Control Panel · Sanitized Operational Report (0 secrets included)</span>
-      <span>VM Fixed Allocation: 3072 MB RAM / 4 vCPU · {html.escape(gen_utc)}</span>
-    </footer>
-  </div>
-</body>
-</html>
-"""
+    css = (BASE_DIR / "report.css").read_text(encoding="utf-8").replace("__PAPER__", paper).replace("__FOOT__", re.sub(r'[\\"<>\n]', "", title))
+    return (
+        f'<!doctype html><html lang="en" class="{paper.lower()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{esc(title)}</title><style>{_font_faces()}{css}</style></head><body>{''.join(parts)}</body></html>"
+    )
 
 
 def render_html_to_pdf(html_content: str, timeout_s: float = 45.0) -> bytes:
@@ -1742,7 +1148,7 @@ def render_html_to_pdf(html_content: str, timeout_s: float = 45.0) -> bytes:
             "--disable-gpu",
             f"--user-data-dir={CHROME_PROFILE_DIR.resolve()}",
             f"--print-to-pdf={pdf_path}",
-            "--print-to-pdf-no-header",
+            "--no-pdf-header-footer",
             html_path.as_uri(),
         ]
         with _PDF_RENDER_LOCK:

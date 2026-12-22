@@ -85,9 +85,8 @@
       max_rows: 500,
     },
     pdf: {
-      theme: "light",
       paper: "A4",
-      max_log_rows: 50,
+      max_log_rows: 10,
     },
   };
 
@@ -993,11 +992,10 @@
       format,
       title,
       author,
-      theme: EXPORT_CFG.pdf.theme,
       paper: EXPORT_CFG.pdf.paper,
       sections,
       log_streams: logStreams,
-      max_log_rows: Number(EXPORT_CFG.pdf.max_log_rows) || 50,
+      max_log_rows: Number(EXPORT_CFG.pdf.max_log_rows) || 10,
     };
   }
 

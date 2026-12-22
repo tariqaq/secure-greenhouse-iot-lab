@@ -309,7 +309,6 @@ class ReportExportTests(unittest.TestCase):
                 "format": "html",
                 "title": "Audit <script>alert(1)</script> Briefing",
                 "author": "Security Team",
-                "theme": "dark",
                 "paper": "Letter",
                 "sections": {k: True for k in exporters.REPORT_SECTIONS},
                 "log_streams": ["mosquitto", "nginx_onem2m", "ubuntu_auth", "bridge"],
@@ -339,7 +338,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertEqual(doc.count("<svg "), 2)
         self.assertIn("<polyline ", doc)
         self.assertIn("3072 MB RAM / 4 vCPU", doc)
-        self.assertIn("DEFERRED-HW", doc)
+        self.assertIn("Deferred", doc)
         self.assertIn("monitoring-grafana-1", doc)
 
     def test_html_report_section_toggles_and_empty_telemetry_svg(self):
@@ -350,7 +349,6 @@ class ReportExportTests(unittest.TestCase):
             empty_ctx,
             {
                 "format": "html",
-                "theme": "light",
                 "paper": "A4",
                 "sections": {
                     "executive_summary": False,
@@ -381,7 +379,6 @@ class ReportExportTests(unittest.TestCase):
                 "format": "pdf",
                 "title": "Smart Greenhouse Live PDF Verification",
                 "author": "Automated Test Suite",
-                "theme": "light",
                 "paper": "A4",
                 "sections": {k: True for k in exporters.REPORT_SECTIONS},
                 "log_streams": ["mosquitto", "nginx_onem2m", "bridge"],
@@ -478,7 +475,6 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
             st, hdrs, raw = self._request("POST", "/api/export/report", {
                 "format": "html",
                 "title": "HTTP HTML Report",
-                "theme": "light",
                 "paper": "A4",
             })
             self.assertEqual(st, 200)
@@ -489,7 +485,6 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
                 st_pdf, hdrs_pdf, raw_pdf = self._request("POST", "/api/export/report", {
                     "format": "pdf",
                     "title": "HTTP PDF Report",
-                    "theme": "dark",
                     "paper": "A4",
                 })
                 self.assertEqual(st_pdf, 200)
