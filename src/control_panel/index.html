@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
   <script type="importmap">
     {
@@ -103,6 +104,10 @@
             <button class="s-pill" type="button" data-cam="sensor01">Zone A · sensor01</button>
             <button class="s-pill" type="button" data-cam="sensor02b">Zone B · sensor02b</button>
             <button class="s-pill" type="button" data-cam="inside">Inside</button>
+          </div>
+          <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
+            <button type="button" role="radio" data-view="world" aria-checked="true">World</button>
+            <button type="button" role="radio" data-view="animus" aria-checked="false">Animus</button>
           </div>
         </div>
         <div id="three-canvas-wrap">

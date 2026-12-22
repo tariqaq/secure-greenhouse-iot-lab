@@ -81,6 +81,7 @@ STATIC_FILES = {
     "/index.html": (BASE_DIR / "index.html", "text/html; charset=utf-8"),
     "/styles.css": (BASE_DIR / "styles.css", "text/css; charset=utf-8"),
     "/scene3d.js": (BASE_DIR / "scene3d.js", "application/javascript; charset=utf-8"),
+    "/animus.js": (BASE_DIR / "animus.js", "application/javascript; charset=utf-8"),
     "/app.js": (BASE_DIR / "app.js", "application/javascript; charset=utf-8"),
 }
 

@@ -1288,6 +1288,22 @@
       });
     });
 
+    // 3D view: real world or wireframe construct
+    const viewSwitch = document.querySelector(".view-switch");
+    const setView = (view, opts) => {
+      viewSwitch.dataset.view = view;
+      viewSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.view === view)));
+      window.Greenhouse3D?.setView?.(view, opts);
+      try { localStorage.setItem("gh_scene_view", view); } catch {}
+    };
+    viewSwitch?.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-view]");
+      if (btn) setView(btn.dataset.view);
+    });
+    try {
+      if (viewSwitch && localStorage.getItem("gh_scene_view") === "animus") setView("animus", { instant: true });
+    } catch {}
+
     // Hero Start/Stop All
     document.getElementById("btn-start-all")?.addEventListener("click", () => sendControl("all", "start"));
     document.getElementById("btn-stop-all")?.addEventListener("click", () => sendControl("all", "stop"));

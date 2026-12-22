@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { AnimusLayer, ROLE, patchMaterial } from '/animus.js';
 
 const COLORS = {
   bg: 0x0c0c0c,
@@ -307,6 +308,8 @@ class GreenhouseScene {
     this._idleResumeTimer = null;
     this._projVec = new THREE.Vector3();
     this._tmpColor = new THREE.Color();
+    this.animus = null;
+    this._pendingView = null;
   }
 
   init(containerEl) {
@@ -340,6 +343,7 @@ class GreenhouseScene {
       this._buildTrajectoryCurves();
       this._buildPacketGeos();
       this._buildFireflies();
+      this._buildAnimus();
       this._buildControls();
       ensureOverlayStyles();
       this._initCallouts();
@@ -355,6 +359,7 @@ class GreenhouseScene {
 
       this.ready = true;
       this._applyStateVisuals();
+      if (this._pendingView) this.setView(this._pendingView, { instant: true });
 
       if (this._pendingPreset) {
         this.setCamera(this._pendingPreset);
@@ -429,6 +434,7 @@ class GreenhouseScene {
       new THREE.SphereGeometry(92, 32, 20),
       new THREE.MeshBasicMaterial({ map: this.textures.sky, side: THREE.BackSide, fog: false })
     );
+    sky.userData.role = ROLE.sky;
     this.scene.add(sky);
 
     const width = Math.max(this.container.clientWidth || 0, 320);
@@ -494,6 +500,7 @@ class GreenhouseScene {
       new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.94, metalness: 0.02 })
     );
     meadow.receiveShadow = true;
+    meadow.userData.role = ROLE.ground;
     this.scene.add(meadow);
 
     // Instanced grass tufts scattered across the twilight meadow (1 draw call)
@@ -681,6 +688,7 @@ class GreenhouseScene {
 
   _buildGlasshouse() {
     const group = new THREE.Group();
+    group.userData.role = ROLE.structure;
 
     const W = 5.2;
     const D = 3.8;
@@ -867,6 +875,7 @@ class GreenhouseScene {
     rRoof.rotation.y = roofAngle;
     group.add(rRoof);
 
+    for (const m of group.children) if (m.material === glassMat) m.userData.role = ROLE.glass;
     this.scene.add(group);
   }
 
@@ -953,6 +962,7 @@ class GreenhouseScene {
       bed.position.set(bx, 0.34, 0);
       bed.castShadow = true;
       bed.receiveShadow = true;
+      bed.userData.role = ROLE.structure;
       this.scene.add(bed);
 
       // Corner steel brackets
@@ -968,6 +978,7 @@ class GreenhouseScene {
       const soil = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.08, 2.92), soilMat);
       soil.position.set(bx, 0.58, 0);
       soil.receiveShadow = true;
+      soil.userData.role = ROLE.structure;
       this.scene.add(soil);
 
       // Black drip-irrigation tubing running down each planter bed
@@ -1128,6 +1139,7 @@ class GreenhouseScene {
   _buildPoleGateway() {
     const g = new THREE.Group();
     g.position.set(3.25, 0, -1.55);
+    g.userData.role = ROLE.device;
 
     // Cedar timber utility post beside the greenhouse gable
     const post = new THREE.Mesh(
@@ -1219,6 +1231,7 @@ class GreenhouseScene {
     // Architectural Ubuntu VM / Mobius CSE (:8443) Uplink Relay Mast behind the glasshouse
     const g = new THREE.Group();
     g.position.set(0.15, 0, -3.45);
+    g.userData.role = ROLE.device;
 
     const plinth = new THREE.Mesh(
       new THREE.BoxGeometry(0.56, 0.14, 0.56),
@@ -1395,6 +1408,43 @@ class GreenhouseScene {
     });
     this.fireflies = new THREE.Points(geo, mat);
     this.scene.add(this.fireflies);
+  }
+
+  _roleFor(mesh) {
+    for (let o = mesh; o; o = o.parent) {
+      if (o.userData.role != null) return o.userData.role;
+    }
+    return ROLE.scenery;
+  }
+
+  _buildAnimus() {
+    const tag = (o, role) => { if (o) o.userData.role = role; };
+    for (const p of this.plants) tag(p.group, ROLE.plant);
+    for (const id of ['sensor01', 'sensor02b']) tag(this.sensorNodes[id]?.root, ROLE.device);
+    // Heavier lanes for the construct view, sharing each conduit's live material
+    this._heavyLanes = Object.entries(this.conduits).map(([lane, c]) => {
+      tag(c.mesh, ROLE.signal);
+      const heavy = new THREE.Mesh(new THREE.TubeGeometry(this.curves[lane], 48, 0.03, 8, false), c.mat);
+      heavy.visible = false;
+      tag(heavy, ROLE.signal);
+      this.scene.add(heavy);
+      return heavy;
+    });
+    // Lit indicators keep their live colour in both views
+    this.scene.traverse((o) => {
+      if (o.isMesh && o.material.isMeshBasicMaterial && this._roleFor(o) === ROLE.device) o.userData.role = ROLE.signal;
+    });
+    this.animus = new AnimusLayer(this);
+    this.animus.build((m) => this._roleFor(m));
+    this._fireflyOpacity = this.fireflies.material.opacity;
+  }
+
+  setView(view, opts = {}) {
+    if (!this.ready || !this.animus) {
+      this._pendingView = view;
+      return;
+    }
+    this.animus.set(view === 'animus', opts);
   }
 
   _buildControls() {
@@ -1664,7 +1714,9 @@ class GreenhouseScene {
       }
     }
 
-    // Project 3D anchors to screen coordinates & resolve overlaps cleanly
+    // Project 3D anchors to screen coordinates & resolve overlaps cleanly.
+    // The construct view moves callouts off the lanes so packets stay in the clear.
+    const off = this.animus?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30] } : null;
     const entries = [
       { id: 'sensor01', world: this.sensorNodes.sensor01?.labelWorld, show: true },
       { id: 'sensor02b', world: this.sensorNodes.sensor02b?.labelWorld, show: true },
@@ -1692,8 +1744,9 @@ class GreenhouseScene {
       ui.root.style.display = 'flex';
       const w = ui.root.offsetWidth || 152;
       const h = ui.root.offsetHeight || 40;
-      const rawX = (this._projVec.x * 0.5 + 0.5) * W;
-      const rawY = (-this._projVec.y * 0.5 + 0.5) * H;
+      const far = off ? THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
+      const rawX = (this._projVec.x * 0.5 + 0.5) * W + (off ? off[item.id][0] * far : 0);
+      const rawY = (-this._projVec.y * 0.5 + 0.5) * H + (off ? off[item.id][1] * far : 0);
       const minX = w * 0.5 + 8;
       const maxX = Math.max(minX, W - w * 0.5 - 8);
       const minY = h + 10;
@@ -2141,6 +2194,7 @@ class GreenhouseScene {
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const haloMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.52 });
     materials.push(coreMat, haloMat);
+    materials.forEach((m) => patchMaterial(m, ROLE.signal));
 
     const head = new THREE.Group();
     head.add(new THREE.Mesh(this._packetGeos.core, coreMat));
@@ -2154,7 +2208,7 @@ class GreenhouseScene {
         transparent: true,
         opacity: 0.72 - (k + 1) * 0.18,
       });
-      materials.push(tMat);
+      materials.push(patchMaterial(tMat, ROLE.signal));
       const bead = new THREE.Mesh(this._packetGeos.trails[k], tMat);
       this.scene.add(bead);
       trails.push({ mesh: bead, lag: (k + 1) * 0.034 });
@@ -2183,7 +2237,7 @@ class GreenhouseScene {
     if (!pos || !this._packetGeos) return;
     const ring = new THREE.Mesh(
       this._packetGeos.ring,
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      patchMaterial(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), ROLE.signal)
     );
     ring.rotation.x = Math.PI / 2;
     ring.position.copy(pos);
@@ -2295,6 +2349,11 @@ class GreenhouseScene {
     }
 
     const smooth = 1 - Math.exp(-6.5 * dt);
+
+    this.animus?.update(dt);
+    const construct = this.animus ? this.animus.amount : 0;
+    if (this.fireflies) this.fireflies.material.opacity = this._fireflyOpacity * (1 - construct);
+    for (const m of this._heavyLanes) m.visible = construct > 0.5;
 
     // Sway plants & garden trees in the twilight breeze
     for (const p of this.plants) {
@@ -2434,6 +2493,8 @@ class GreenhouseScene {
       } else {
         const pt = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t, 0, 1));
         if (pt && Number.isFinite(pt.x)) pkt.mesh.position.copy(pt);
+        const reach = THREE.MathUtils.smoothstep(this.camera.position.distanceTo(pkt.mesh.position), 2, 7);
+        pkt.mesh.scale.setScalar(1 + construct * (reach * 1.2 - 0.5));
         if (pkt.trails) {
           for (const tr of pkt.trails) {
             const tp = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t - tr.lag, 0, 1));
@@ -2494,6 +2555,9 @@ window.Greenhouse3D = {
   },
   setCamera(preset) {
     instance.setCamera(preset);
+  },
+  setView(view, opts) {
+    instance.setView(view, opts);
   },
   resize() {
     instance.resize();
