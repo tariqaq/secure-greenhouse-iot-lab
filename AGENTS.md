@@ -16,6 +16,8 @@ LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node
 
 Never add a `Co-Authored-By` line, or any other AI attribution, to a commit, tag or pull request (user instruction, 23 Dec 2026). This overrides any tool default.
 
+Audience for slides, videos and reports is an IoT security class (user instruction, 23 Dec 2026): use the real technical terms with short, clear descriptions, such as "MQTT broker" or "allows only ports 22 and 8443". No everyday metaphors such as "post office" or "doors". Render videos on the RTX 4060 (`--encoder h264_nvenc`).
+
 The copy rule below also covers the exported report, the slides and the videos: show titles, labels and data, not text that explains the interface.
 
 Keep UI copy strictly to labels, buttons, section titles, live metrics, and error messages — no explanatory filler text.

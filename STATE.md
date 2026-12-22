@@ -40,11 +40,11 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - Minimal view captured headless on the real GPU: transition both ways, all camera presets, persistence across reload and rapid toggling, no console errors.
 - Explanatory text removed from the Control Panel, report, slides and film: version hash, ports, addresses, PIDs, feature lists, captions and notes.
 - PDF report redesigned as a compact document (3 pages): one theme, numbered sections that flow on, side-by-side charts, no cover, no browser header or file path. Every page inspected.
-- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (8 slides, source `deck.html`) explains every service in plain language, using recorded results and live screenshots.
+- `docs/presentation/Smart_Greenhouse_Presentation.pdf` (8 slides, source `deck.html`) describes every service for an IoT security class: real terms (mTLS, ACL, CRL, ACP, UFW ports) in short sentences, no everyday metaphors.
 - LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there.
 - 3D label "Gateway" renamed to "Broker & Bridge" (Mosquitto and the bridge on the laptop); "gateway" now always means the VM side, as in Lab 4 and the videos.
 - VM status needs two missed polls before showing offline. `unittest` 25/25 PASS.
-- Showcase videos finished, 1920x1080 at 60 fps with English captions, stored outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (2:15, ElevenLabs voice, 1,663 credits) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (2:54, local Chatterbox Multilingual voice). Music and effects are synthesised by `showcase/audio/score.py`. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
+- Showcase videos finished, 1920x1080 at 60 fps with English captions, stored outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (2:15, ElevenLabs voice, 1,663 credits) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (2:54, local Chatterbox Multilingual voice). On-screen labels name the real components, ports and attack types (updated 23 Dec; narration unchanged). Music and effects are synthesised by `showcase/audio/score.py`. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
 
 ## Running State (checked 23 Dec 2026, 04:50 +08:00)
 
