@@ -39,5 +39,5 @@ Updated: 22 December 2026 (Asia/Kuala_Lumpur).
 - Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation COMPLETE & VERIFIED. VM fixed at 3072 MB RAM / 4 cores; SR-13 physical ESP32 deferred.
+Current checkpoint (2026-12-22 23:33 +08:00): Clean shutdown verified before laptop restart (VM `iot_ubuntu_server` `poweroff`, fixed 3072 MB RAM / 4 cores; Windows Mosquitto + host daemons stopped). Labs 1–7, Lab 5A, Wave 3 A1–A7 TTDs (all 5 alert rules <60 s + 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation (`fa27dce`) COMPLETE & VERIFIED; SR-13 physical ESP32 deferred.
 <!-- /live-checkpoint -->

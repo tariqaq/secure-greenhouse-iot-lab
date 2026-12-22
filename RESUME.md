@@ -63,5 +63,5 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo + backup screen recording, and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Current checkpoint (2026-12-22 19:20 +08:00): Clean verified runbook synced with Wave 3 Lab 7 TTDs (all 5 alert rules <60 s, 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation. VM allocation remains 3072 MB RAM / 4 cores; SR-13 ESP32 deferred.
+Current checkpoint (2026-12-22 23:33 +08:00): Clean shutdown verified before laptop restart (VM `iot_ubuntu_server` `poweroff`, fixed 3072 MB RAM / 4 cores; Windows Mosquitto + host daemons stopped). Synced with Wave 3 Lab 7 TTDs (all 5 alert rules <60 s, 10 screenshots), new-laptop deployment (`941a43a`), and 22 Dec compliance remediation (`fa27dce`); SR-13 ESP32 deferred.
 <!-- /live-checkpoint -->
