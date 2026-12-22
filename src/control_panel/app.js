@@ -418,55 +418,42 @@
     let pipelineStatus = "streaming";
     let tone = "ok";
     let headline = "Telemetry streaming.";
-    let sub = "All systems nominal — mTLS 8883 → Bridge → Mobius 8443 active.";
+    let sub = `8883 → 8443 · 2/2 sensors · bridge on`;
 
     if (!brokerUp) {
       pipelineStatus = "broker_down";
       tone = "down";
       headline = "Broker offline.";
-      sub = mosqSvc === "stopped"
-        ? "Mosquitto Windows service is stopped — mTLS :8883 ingestion halted."
-        : "Mosquitto mTLS :8883 unreachable — MQTT ingestion halted.";
+      sub = mosqSvc === "stopped" ? "Mosquitto service stopped" : "Mosquitto :8883 unreachable";
     } else if (!vmOnline || !nginxUp) {
       pipelineStatus = "degraded";
       tone = "down";
       headline = "Platform degraded.";
-      sub = !vmOnline
-        ? "Ubuntu Server VM (192.168.56.10) unreachable — Mobius CSE & monitoring offline."
-        : "Nginx mTLS :8443 / Mobius CSE unreachable — upstream ingestion degraded.";
+      sub = !vmOnline ? "192.168.56.10 unreachable" : "Nginx :8443 unreachable";
     } else if (activeSensors === 0) {
       pipelineStatus = "sensors_offline";
       tone = "down";
       headline = "Sensors offline.";
-      if (isEsp32) {
-        sub = bridgeRunning
-          ? "No active sensor telemetry — start sensor02b in Sensors tab or connect ESP32 Zone A (bridge idle)."
-          : "No active sensor telemetry — start sensors & bridge in Sensors tab (awaiting ESP32 Zone A).";
-      } else {
-        sub = bridgeRunning
-          ? "No active sensor telemetry — start sensors in Sensors tab (bridge idle)."
-          : "No active sensor telemetry — start sensors in Sensors tab.";
-      }
+      sub = `0/2 sensors · bridge ${bridgeRunning ? "idle" : "stopped"}`;
     } else if (activeSensors === 2 && !bridgeRunning) {
       pipelineStatus = "bridge_paused";
       tone = "lag";
       headline = "Bridge paused.";
-      sub = "MQTT local only — Mobius forwarding halted (bridge stopped).";
+      sub = "2/2 sensors · bridge paused";
     } else if (activeSensors === 1) {
       pipelineStatus = "partial";
       tone = "lag";
       headline = "Partial telemetry.";
-      const zoneNote = sensor01Running
-        ? `${isEsp32 ? "Zone A (ESP32)" : "Zone A (sensor01)"} active · Zone B (sensor02b) offline`
-        : `Zone B (sensor02b) active · ${isEsp32 ? "Zone A (ESP32) awaiting telemetry" : "Zone A (sensor01) offline"}`;
-      sub = bridgeRunning
-        ? `${zoneNote} — mTLS 8883 → Mobius 8443 active.`
-        : `${zoneNote} — bridge paused (Mobius forwarding halted).`;
+      const liveZone = sensor01Running ? (isEsp32 ? "ESP32" : "sensor01") : "sensor02b";
+      const offZone = sensor01Running ? "sensor02b" : (isEsp32 ? "ESP32" : "sensor01");
+      sub = `${liveZone} live · ${offZone} offline · bridge ${bridgeRunning ? "on" : "paused"}`;
     } else {
       pipelineStatus = "streaming";
       tone = "ok";
       headline = "Telemetry streaming.";
-      sub = "All systems nominal — mTLS 8883 → Bridge → Mobius 8443 active.";
+      sub = isEsp32
+        ? "8883 → 8443 · ESP32 + sensor02b · bridge on"
+        : "8883 → 8443 · 2/2 sensors · bridge on";
     }
 
     return {
@@ -586,8 +573,8 @@
       // 6-col unboxed probe strip
       const mosqP = st.pMap.mosquitto_8883;
       const ngP = st.pMap.nginx_8443;
-      setProbe("r-mosq", st.brokerUp ? `${mosqP.latency_ms}ms` : "DOWN", st.brokerUp ? "mTLS active" : "offline", st.brokerUp ? "ok" : "down");
-      setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "Mobius CSE" : "offline", ngP?.up ? "ok" : "down");
+      setProbe("r-mosq", st.brokerUp ? `${mosqP.latency_ms}ms` : "DOWN", st.brokerUp ? "mTLS" : "offline", st.brokerUp ? "ok" : "down");
+      setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "Mobius" : "offline", ngP?.up ? "ok" : "down");
       setProbe("r-vmcpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%", vm.online ? `load ${(vm.load_avg || "0").split(" ")[0]}` : "offline", vm.online ? "ok" : "down");
       const vmRamPct = vm.ram_pct ?? (vm.ram_total_mb ? Math.round((vm.ram_used_mb || 0) * 100 / vm.ram_total_mb) : 0);
       setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "3072 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
@@ -610,9 +597,8 @@
       const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "paused";
       if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
       if (tSensS) {
-        const modeTxt = st.isEsp32 ? "ESP32 mode" : "Virtual mode";
-        const extra = !st.bridgeRunning && st.activeSensors > 0 ? " · forwarding halted" : "";
-        tSensS.textContent = `${modeTxt} · ${br.forwarded} fwd / ${br.rejected} rej${extra}`;
+        const modeTxt = st.isEsp32 ? "ESP32" : "Virtual";
+        tSensS.textContent = `${modeTxt} · ${br.forwarded} fwd · ${br.rejected} rej`;
       }
       const sensTone = (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
       setDot("tile-sensors-dot", sensTone);
@@ -622,8 +608,8 @@
       const svcUp = svcEntries.filter(([, v]) => v === "active").length;
       const tVmV = document.getElementById("tile-vm-val");
       const tVmS = document.getElementById("tile-vm-sub");
-      if (tVmV) tVmV.textContent = vm.online ? `${svcUp} / ${svcTotal} services active` : "VM offline";
-      if (tVmS) tVmS.textContent = vm.online ? `192.168.56.10 · up ${vm.uptime} · ${dkUp}/3 containers` : "192.168.56.10 unreachable";
+      if (tVmV) tVmV.textContent = vm.online ? `${svcUp} / ${svcTotal} active` : "VM offline";
+      if (tVmS) tVmS.textContent = vm.online ? `192.168.56.10 · up ${vm.uptime} · ${dkUp}/3 docker` : "192.168.56.10 unreachable";
       setDot("tile-vm-dot", !vm.online ? "down" : (svcUp === svcTotal && dkUp >= 3 ? "ok" : "lag"));
 
       const p1883Open = Boolean(st.pMap.mosquitto_1883?.up);
@@ -632,13 +618,13 @@
       const tSecV = document.getElementById("tile-sec-val");
       const tSecS = document.getElementById("tile-sec-sub");
       if (tSecV) {
-        if (p1883Open) tSecV.textContent = "Plaintext 1883 OPEN (!)";
-        else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "mTLS endpoint degraded";
-        else if (!grafUp || !nrUp) tSecV.textContent = "mTLS active · Tunnel down";
-        else tSecV.textContent = "mTLS + UFW + Fail2ban";
+        if (p1883Open) tSecV.textContent = "1883 OPEN (!)";
+        else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "mTLS degraded";
+        else if (!grafUp || !nrUp) tSecV.textContent = "Tunnel down";
+        else tSecV.textContent = "mTLS · UFW · Fail2ban";
       }
       if (tSecS) {
-        tSecS.textContent = `Plaintext 1883 ${p1883Open ? "OPEN (!)" : "closed"} · Grafana ${grafUp ? "up" : "down"} · Node-RED ${nrUp ? "up" : "down"}`;
+        tSecS.textContent = `1883 ${p1883Open ? "OPEN" : "closed"} · Grafana ${grafUp ? "up" : "down"} · Node-RED ${nrUp ? "up" : "down"}`;
       }
       const secTone = (p1883Open || !st.brokerUp || !st.nginxUp) ? "down" : ((!grafUp || !nrUp) ? "lag" : "ok");
       setDot("tile-sec-dot", secTone);
@@ -646,19 +632,16 @@
       const totalLogs = Object.values(d.log_streams || {}).reduce((a, b) => a + (b?.length || 0), 0);
       const tLogsV = document.getElementById("tile-logs-val");
       const tLogsS = document.getElementById("tile-logs-sub");
-      if (tLogsV) tLogsV.textContent = `${totalLogs} buffered lines`;
+      if (tLogsV) tLogsV.textContent = `${totalLogs} lines`;
       if (tLogsS) {
-        const histCnt = d.telemetry_history_count;
-        tLogsS.textContent = typeof histCnt === "number"
-          ? `${histCnt} telemetry readings · 7 live log streams`
-          : "Mosquitto, Nginx, Docker, Ubuntu auth";
+        const histCnt = d.telemetry_history_count ?? 0;
+        tLogsS.textContent = `${histCnt} readings · 7 streams`;
       }
       setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
 
       // Sensors View (.sw switches + understated monospace live/offline/paused status)
       const swEsp = document.getElementById("sw-esp32");
       if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
-      document.getElementById("esp32-banner")?.classList.toggle("hidden", !st.isEsp32);
 
       const sRows = [
         { key: "sensor01", short: "s01", hwLocked: st.isEsp32, active: st.sensor01Running },
@@ -671,7 +654,6 @@
         const dot = document.getElementById(`dot-${item.short}`);
         const badge = document.getElementById(`badge-${item.short}`);
         const pid = document.getElementById(`pid-${item.short}`);
-        const subEl = document.getElementById(`sub-${item.short}`);
         const sw = document.getElementById(`sw-${item.short}`);
         const val = document.getElementById(`val-${item.short}`);
 
@@ -686,11 +668,6 @@
             badge.className = `row-state ${brTone}`;
           }
           if (pid) pid.textContent = procRunning ? `PID ${procs[item.key].pid}` : "";
-          if (subEl) {
-            subEl.textContent = st.bridgeRunning
-              ? "mTLS 8883 → HTTPS mTLS 8443 forwarder active"
-              : "Bridge paused — Mobius HTTPS forwarding halted";
-          }
           if (val) val.textContent = `${br.forwarded} fwd · ${br.rejected} rej`;
         } else {
           let tone = item.active ? "ok" : "down";
@@ -736,7 +713,7 @@
             <div class="sys-row-l"><span class="dot ${stVal === "active" ? "ok" : "down"}"></span><span class="sys-row-k">${esc(name)}</span></div>
             <div class="sys-row-r ${stVal === "active" ? "ok" : "down"}">${esc(stVal)}</div>
           </div>
-        `).join("") || '<div class="sys-row"><div class="sys-row-s">VM services unavailable</div></div>';
+        `).join("") || '<div class="sys-row"><div class="sys-row-s">VM offline</div></div>';
       }
 
       const sysDk = document.getElementById("sys-vm-docker");
@@ -753,12 +730,12 @@
             </div>
             <div class="sys-row-r ${isHealthy ? "ok" : "down"}">${esc(status)}</div>
           </div>`;
-        }).join("") || '<div class="sys-row"><div class="sys-row-s">No containers reported</div></div>';
+        }).join("") || '<div class="sys-row"><div class="sys-row-s">No containers</div></div>';
       }
 
       setTxt("sys-host-mosq", `mosquitto: ${host.mosquitto_service || "unknown"}`);
       setTxt("sys-host-cpu", `${Math.round(host.cpu_pct || 0)}%`);
-      setTxt("sys-host-cores", `${host.cpu_cores || "--"} logical cores`);
+      setTxt("sys-host-cores", `${host.cpu_cores || "--"} cores`);
       setTxt("sys-host-ram", `${Math.round(host.ram_pct || 0)}%`);
       setTxt("sys-host-ram-sub", `${host.ram_used_gb || 0} / ${host.ram_total_gb || 0} GB`);
 
@@ -829,7 +806,7 @@
       const subText = document.getElementById("sub-text");
       if (hl) hl.textContent = "Panel offline.";
       if (subDot) subDot.className = "dot down";
-      if (subText) subText.textContent = "Cannot reach local Control Panel backend at /api/state.";
+      if (subText) subText.textContent = "/api/state unreachable";
     }
   }
 
@@ -840,7 +817,7 @@
     const boxes = document.querySelectorAll('#csv-datasets input[type="checkbox"]');
     const checked = Array.from(boxes).filter(b => b.checked).length;
     const countEl = document.getElementById("csv-ds-count");
-    if (countEl) countEl.textContent = `${checked} / ${boxes.length} selected`;
+    if (countEl) countEl.textContent = `${checked} / ${boxes.length}`;
     const btn = document.getElementById("btn-download-csv");
     if (btn) {
       const lbl = btn.querySelector(".btn-label");
@@ -859,7 +836,7 @@
     const histCnt = d.telemetry_history_count ?? 0;
     const meta = document.getElementById("export-modal-meta");
     if (meta) {
-      meta.textContent = `Live snapshot · ${histCnt} telemetry readings · ${totalLogs} buffered log lines`;
+      meta.textContent = `${histCnt} readings · ${totalLogs} log lines`;
     }
 
     const dsCounts = {
@@ -960,7 +937,7 @@
   async function runCsvExport() {
     const datasets = Array.from(document.querySelectorAll('#csv-datasets input[type="checkbox"]:checked')).map(el => el.value);
     if (!datasets.length) {
-      setExpStatus("export-csv-status", "err", "Select at least one dataset to export.");
+      setExpStatus("export-csv-status", "err", "Select at least one dataset.");
       return;
     }
 
@@ -978,7 +955,7 @@
     const btn = document.getElementById("btn-download-csv");
     const idleText = packaging === "zip_csvs" ? "Download ZIP" : "Download CSV";
     setBtnLoading(btn, true, "Exporting…", idleText);
-    setExpStatus("export-csv-status", "", "Generating export…");
+    setExpStatus("export-csv-status", "", "");
 
     try {
       const res = await fetch("/api/export/csv", {
@@ -996,7 +973,7 @@
       const fallback = `greenhouse-export-${new Date().toISOString().replace(/[:.]/g, "-")}.${ext}`;
       const filename = parseFilename(res.headers.get("Content-Disposition"), fallback);
       triggerBlobDownload(blob, filename);
-      setExpStatus("export-csv-status", "ok", `Downloaded ${filename} (${formatBytes(blob.size)})`);
+      setExpStatus("export-csv-status", "ok", `${filename} (${formatBytes(blob.size)})`);
     } catch (err) {
       setExpStatus("export-csv-status", "err", `Network error: ${err?.message || "request failed"}`);
     } finally {
@@ -1028,7 +1005,7 @@
     const payload = buildReportPayload(format);
     const anySection = Object.values(payload.sections).some(Boolean);
     if (!anySection) {
-      setExpStatus("export-pdf-status", "err", "Select at least one report section.");
+      setExpStatus("export-pdf-status", "err", "Select at least one section.");
       return;
     }
 
@@ -1036,11 +1013,11 @@
     const btn = document.getElementById(isPdf ? "btn-download-pdf" : "btn-preview-report");
     const otherBtn = document.getElementById(isPdf ? "btn-preview-report" : "btn-download-pdf");
     const idleText = isPdf ? "Download PDF" : "Preview Report";
-    const busyText = isPdf ? "Rendering PDF…" : "Building Preview…";
+    const busyText = isPdf ? "Rendering…" : "Loading…";
 
     setBtnLoading(btn, true, busyText, idleText);
     if (otherBtn) otherBtn.disabled = true;
-    setExpStatus("export-pdf-status", "", isPdf ? "Rendering PDF report…" : "Generating HTML preview…");
+    setExpStatus("export-pdf-status", "", "");
 
     try {
       const res = await fetch("/api/export/report", {
@@ -1059,18 +1036,18 @@
         const fallback = `greenhouse-report-${new Date().toISOString().replace(/[:.]/g, "-")}.pdf`;
         const filename = parseFilename(res.headers.get("Content-Disposition"), fallback);
         triggerBlobDownload(blob, filename);
-        setExpStatus("export-pdf-status", "ok", `Downloaded ${filename} (${formatBytes(blob.size)})`);
+        setExpStatus("export-pdf-status", "ok", `${filename} (${formatBytes(blob.size)})`);
       } else {
         const htmlText = await res.text();
         const blob = new Blob([htmlText], { type: "text/html; charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const win = window.open(url, "_blank", "noopener");
         if (win) {
-          setExpStatus("export-pdf-status", "ok", "Preview opened in new tab.");
+          setExpStatus("export-pdf-status", "", "");
         } else {
           setExpStatus(
             "export-pdf-status",
-            "ok",
+            "err",
             `Popup blocked — <a href="${url}" target="_blank" rel="noopener">Open Preview &#8599;</a>`,
             true
           );

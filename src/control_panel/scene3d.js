@@ -314,7 +314,7 @@ class GreenhouseScene {
     this.container = containerEl;
 
     if (!this._hasWebGL()) {
-      this._renderFallback('3D Digital Twin unavailable — WebGL is disabled in this browser.');
+      this._renderFallback('WebGL unavailable.');
       return;
     }
 
@@ -365,7 +365,7 @@ class GreenhouseScene {
       console.info('[Greenhouse3D] initialized');
     } catch (err) {
       console.error('[Greenhouse3D] init error:', err);
-      this._renderFallback('3D Digital Twin failed to initialize WebGL context.');
+      this._renderFallback('WebGL initialization failed.');
     }
   }
 
@@ -381,8 +381,8 @@ class GreenhouseScene {
   _renderFallback(message) {
     if (!this.container) return;
     const box = document.createElement('div');
-    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;color:#9a9a95;background:#0c0c0c;font-family:Inter,system-ui,sans-serif;';
-    box.innerHTML = `<div style="font-size:14px;font-weight:600;color:#8fbf8a;">Smart Greenhouse 3D Twin</div><div style="font-size:12.5px;max-width:340px;line-height:1.5;color:#5e5e5a;">${message}</div>`;
+    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#b8b8b2;background:#0c0c0c;font-family:Inter,system-ui,sans-serif;';
+    box.innerHTML = `<div style="font-size:13px;font-weight:600;color:#f5f5f3;">3D Greenhouse</div><div style="font-size:12px;color:#b8b8b2;">${message}</div>`;
     this.container.prepend(box);
   }
 
@@ -1530,21 +1530,21 @@ class GreenhouseScene {
         if (!this.state.brokerUp) {
           this._setCalloutStyle(ui, {
             title,
-            val: 'broker :8883 down',
+            val: 'broker down',
             dotColor: '#ff453a',
             muted: false,
           });
         } else if (info.temp != null && info.temp > 60) {
           this._setCalloutStyle(ui, {
             title,
-            val: readingText ? `${readingText} · alert` : 'high temp alert',
+            val: readingText ? `${readingText} · alert` : 'temp alert',
             dotColor: '#ff453a',
             muted: false,
           });
         } else {
           this._setCalloutStyle(ui, {
             title,
-            val: readingText || 'live · awaiting',
+            val: readingText || 'awaiting',
             dotColor: '#8fbf8a',
             muted: false,
           });
@@ -1552,7 +1552,7 @@ class GreenhouseScene {
       } else if (isEspNode) {
         this._setCalloutStyle(ui, {
           title,
-          val: 'esp32 · awaiting',
+          val: 'awaiting',
           dotColor: '#ff8a3d',
           muted: true,
         });
@@ -1573,42 +1573,42 @@ class GreenhouseScene {
       if (!this.state.brokerUp) {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: 'broker offline',
+          val: 'broker down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: anySensor ? 'bridge paused' : 'bridge paused · sensors off',
+          val: 'bridge paused',
           dotColor: '#ff8a3d',
           muted: false,
         });
       } else if (!this.state.vmOnline) {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: 'vm offline',
+          val: 'vm down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: 'nginx :8443 down',
+          val: 'nginx down',
           dotColor: '#ff453a',
           muted: false,
         });
       } else if (!anySensor) {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: 'standby · sensors off',
+          val: 'standby',
           dotColor: '#92928c',
           muted: true,
         });
       } else {
         this._setCalloutStyle(gwUi, {
           title: 'Gateway · :8883',
-          val: typeof fwd === 'number' ? `→ Mobius · ${fwd} fwd` : '→ Mobius :8443',
+          val: typeof fwd === 'number' ? `${fwd} fwd` : 'online',
           dotColor: '#8fbf8a',
           muted: false,
         });
@@ -1622,7 +1622,7 @@ class GreenhouseScene {
       if (!this.state.vmOnline) {
         this._setCalloutStyle(platUi, {
           title: 'Mobius · :8443',
-          val: 'vm offline',
+          val: 'vm down',
           dotColor: '#ff453a',
           muted: false,
         });
@@ -1636,7 +1636,7 @@ class GreenhouseScene {
       } else if (!this.state.brokerUp) {
         this._setCalloutStyle(platUi, {
           title: 'Mobius · :8443',
-          val: 'no mqtt feed',
+          val: 'broker down',
           dotColor: '#ff453a',
           muted: true,
         });
@@ -1657,7 +1657,7 @@ class GreenhouseScene {
       } else {
         this._setCalloutStyle(platUi, {
           title: 'Mobius · :8443',
-          val: typeof fwd === 'number' ? `mTLS · ${fwd} fwd` : 'mTLS active',
+          val: typeof fwd === 'number' ? `${fwd} fwd` : 'online',
           dotColor: '#8fbf8a',
           muted: false,
         });

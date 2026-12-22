@@ -42,7 +42,7 @@
         <button class="quick-pill" id="btn-open-export" type="button" aria-haspopup="dialog">Export</button>
         <div class="pop-wrap">
           <button class="quick-pill" id="cust-pill" type="button" aria-expanded="false" aria-controls="cust-pop">Customize</button>
-          <div class="popover hidden" id="cust-pop" role="dialog" aria-label="Customize dashboard">
+          <div class="popover hidden" id="cust-pop" role="dialog" aria-label="Customize">
             <div class="pop-head">
               <span class="pop-title">Customize</span>
               <button class="pop-reset" id="btn-cust-reset" type="button">Reset</button>
@@ -61,7 +61,7 @@
       <div class="hero">
         <div class="hero-l">
           <h1 class="headline" id="headline">Connecting…</h1>
-          <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">mTLS 8883 → HTTPS mTLS 8443 · 192.168.56.10</span></p>
+          <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">192.168.56.10</span></p>
           <div class="hero-actions">
             <button class="pill-btn primary" id="btn-start-all" type="button">Start all</button>
             <button class="pill-btn" id="btn-stop-all" type="button">Stop all</button>
@@ -95,7 +95,7 @@
         </div>
       </div>
 
-      <!-- 3D Greenhouse Stage (bordered top & bottom by hairline) -->
+      <!-- 3D Greenhouse Stage -->
       <div class="chart-stage" data-widget="scene3d">
         <div class="chart-bar">
           <div class="cam-pills" role="group" aria-label="Camera presets">
@@ -104,7 +104,6 @@
             <button class="s-pill" type="button" data-cam="sensor02b">Zone B · sensor02b</button>
             <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
-          <span class="chart-hint" id="chart-hint">Drag to orbit · scroll to zoom</span>
         </div>
         <div id="three-canvas-wrap">
           <div id="three-labels" class="three-labels"></div>
@@ -116,12 +115,12 @@
         <div class="probe" id="r-mosq">
           <span class="p-k">Mosquitto 8883</span>
           <span class="p-v" data-role="val">--</span>
-          <span class="p-s" data-role="sub">probing</span>
+          <span class="p-s" data-role="sub">--</span>
         </div>
         <div class="probe" id="r-nginx">
           <span class="p-k">Nginx 8443</span>
           <span class="p-v" data-role="val">--</span>
-          <span class="p-s" data-role="sub">probing</span>
+          <span class="p-s" data-role="sub">--</span>
         </div>
         <div class="probe" id="r-vmcpu">
           <span class="p-k">VM CPU</span>
@@ -136,7 +135,7 @@
         <div class="probe" id="r-hram">
           <span class="p-k">Host RAM</span>
           <span class="p-v" data-role="val">--%</span>
-          <span class="p-s" data-role="sub">Windows 11</span>
+          <span class="p-s" data-role="sub">--</span>
         </div>
         <div class="probe" id="r-docker">
           <span class="p-k">Docker</span>
@@ -153,7 +152,7 @@
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-sensors-val">0/2 sensors · Bridge stopped</div>
-          <div class="tile-s" id="tile-sensors-sub">Virtual mode · 0 fwd / 0 rej</div>
+          <div class="tile-s" id="tile-sensors-sub">Virtual · 0 fwd · 0 rej</div>
         </button>
 
         <button class="tile" type="button" data-go="system">
@@ -161,8 +160,8 @@
             <span class="tile-k"><span class="dot" id="tile-vm-dot"></span>Ubuntu Server VM</span>
             <span class="tile-arrow">&#8594;</span>
           </div>
-          <div class="tile-v" id="tile-vm-val">Probing…</div>
-          <div class="tile-s" id="tile-vm-sub">192.168.56.10 · 7 services</div>
+          <div class="tile-v" id="tile-vm-val">--</div>
+          <div class="tile-s" id="tile-vm-sub">192.168.56.10</div>
         </button>
 
         <button class="tile" type="button" data-go="system">
@@ -170,8 +169,8 @@
             <span class="tile-k"><span class="dot" id="tile-sec-dot"></span>Security &amp; Tunnels</span>
             <span class="tile-arrow">&#8594;</span>
           </div>
-          <div class="tile-v" id="tile-sec-val">mTLS + UFW + Fail2ban</div>
-          <div class="tile-s" id="tile-sec-sub">Plaintext 1883 closed · Grafana &amp; Node-RED</div>
+          <div class="tile-v" id="tile-sec-val">--</div>
+          <div class="tile-s" id="tile-sec-sub">--</div>
         </button>
 
         <button class="tile" type="button" data-go="logs">
@@ -179,8 +178,8 @@
             <span class="tile-k"><span class="dot ok" id="tile-logs-dot"></span>Recent Activity</span>
             <span class="tile-arrow">&#8594;</span>
           </div>
-          <div class="tile-v" id="tile-logs-val">Live log streams</div>
-          <div class="tile-s" id="tile-logs-sub">Mosquitto, Nginx, Docker, Ubuntu auth</div>
+          <div class="tile-v" id="tile-logs-val">0 lines</div>
+          <div class="tile-s" id="tile-logs-sub">0 readings · 7 streams</div>
         </button>
       </div>
     </section>
@@ -190,22 +189,17 @@
       <div class="page-wrap">
         <div class="page-hero">
           <h2 class="page-title">Sensors &amp; Bridge</h2>
-          <p class="page-sub">Toggle virtual simulators, ESP32 hardware handoff, and the MQTT → Mobius mTLS bridge.</p>
         </div>
 
         <div class="group">
           <div class="row">
             <div class="row-l">
               <div class="row-k">ESP32 Hardware Mode</div>
-              <div class="row-s">Stops virtual sensor01 so physical ESP32-DHT22 can connect cleanly on 192.168.56.1:8883.</div>
             </div>
             <label class="sw">
               <input type="checkbox" id="sw-esp32" />
               <span class="sw-track"></span>
             </label>
-          </div>
-          <div class="banner warn hidden" id="esp32-banner">
-            ESP32 Hardware Mode active — virtual <code>sensor01</code> is stopped to prevent client-ID collision with <code>sensor01.crt</code>.
           </div>
         </div>
 
@@ -218,7 +212,7 @@
                 <span class="row-state" id="badge-s01">offline</span>
                 <span class="row-pid" id="pid-s01"></span>
               </div>
-              <div class="row-s" id="sub-s01">Zone A simulator · mTLS 8883</div>
+              <div class="row-s">Zone A · :8883</div>
             </div>
             <div class="row-r">
               <span class="row-val" id="val-s01">--.-°C · --.-%</span>
@@ -237,7 +231,7 @@
                 <span class="row-state" id="badge-s02b">offline</span>
                 <span class="row-pid" id="pid-s02b"></span>
               </div>
-              <div class="row-s" id="sub-s02b">Zone B simulator (replaces revoked sensor02)</div>
+              <div class="row-s">Zone B · :8883</div>
             </div>
             <div class="row-r">
               <span class="row-val" id="val-s02b">--.-°C · --.-%</span>
@@ -256,7 +250,7 @@
                 <span class="row-state" id="badge-bridge">paused</span>
                 <span class="row-pid" id="pid-bridge"></span>
               </div>
-              <div class="row-s" id="sub-bridge">mTLS 8883 → HTTPS mTLS 8443 forwarder</div>
+              <div class="row-s">:8883 → :8443</div>
             </div>
             <div class="row-r">
               <span class="row-val" id="val-bridge">0 fwd · 0 rej</span>
@@ -274,11 +268,11 @@
     <section class="view" id="view-logs">
       <div class="ev-head">
         <div class="ev-head-l">
-          <h2 class="ev-title">Live logs</h2>
+          <h2 class="ev-title">Logs</h2>
           <div class="ev-seg" id="log-seg" role="tablist" aria-label="Log streams"></div>
         </div>
         <div class="ev-head-r">
-          <input class="ev-search" id="log-q" type="search" placeholder="Filter lines…" autocomplete="off" />
+          <input class="ev-search" id="log-q" type="search" placeholder="Filter…" autocomplete="off" />
           <button class="s-pill" id="btn-log-pause" type="button">Pause</button>
           <button class="s-pill" id="btn-log-clear" type="button">Clear</button>
         </div>
@@ -286,7 +280,7 @@
 
       <div class="log-shell">
         <div class="log-box" id="log"></div>
-        <div class="log-empty hidden" id="log-empty">No matching log lines yet.</div>
+        <div class="log-empty hidden" id="log-empty">No log lines</div>
         <button class="jump hidden" id="jump" type="button">Jump to latest &#8595;</button>
       </div>
     </section>
@@ -296,7 +290,6 @@
       <div class="page-wrap page-wrap-md">
         <div class="page-hero">
           <h2 class="page-title">System &amp; Endpoints</h2>
-          <p class="page-sub">Ubuntu Server 24.04 VM (3072 MB / 4 vCPU), Docker monitoring stack, and Windows 11 host probes.</p>
         </div>
 
         <div class="group">
@@ -367,14 +360,13 @@
             data-src="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1&amp;kiosk"
             data-src-clean="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1&amp;kiosk"
             data-src-menu="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1"
-            title="Greenhouse security monitoring — Grafana"
+            title="Grafana"
             allow="fullscreen"
           ></iframe>
           <div class="embed-fallback" id="embed-grafana-offline">
             <div class="fallback-card">
-              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:3000 unreachable</span></div>
-              <h3 class="fallback-title">Grafana tunnel offline</h3>
-              <p class="fallback-sub">Verify the Ubuntu Server VM (<code>192.168.56.10</code>), Docker <code>grafana</code> container, and SSH local port-forward tunnel are running.</p>
+              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:3000</span></div>
+              <h3 class="fallback-title">Grafana unreachable</h3>
               <div class="fallback-actions">
                 <button class="pill-btn primary" id="btn-grafana-retry" type="button">Retry</button>
                 <a class="pill-btn" href="http://127.0.0.1:3000/d/greenhouse/greenhouse-security-monitoring?orgId=1" target="_blank" rel="noopener">Open &#8599;</a>
@@ -398,14 +390,13 @@
             class="embed-frame hidden"
             id="iframe-nodered"
             data-src="http://127.0.0.1:1880/"
-            title="Node-RED Flow Editor"
+            title="Node-RED"
             allow="fullscreen"
           ></iframe>
           <div class="embed-fallback" id="embed-nodered-offline">
             <div class="fallback-card">
-              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:1880 unreachable</span></div>
-              <h3 class="fallback-title">Node-RED tunnel offline</h3>
-              <p class="fallback-sub">Verify the Ubuntu Server VM (<code>192.168.56.10</code>), Docker <code>nodered</code> container, and SSH local port-forward tunnel are running.</p>
+              <div class="fallback-k"><span class="dot down"></span><span>127.0.0.1:1880</span></div>
+              <h3 class="fallback-title">Node-RED unreachable</h3>
               <div class="fallback-actions">
                 <button class="pill-btn primary" id="btn-nodered-retry" type="button">Retry</button>
                 <a class="pill-btn" href="http://127.0.0.1:1880/" target="_blank" rel="noopener">Open &#8599;</a>
@@ -421,7 +412,7 @@
       <div class="page-wrap page-wrap-lg">
         <div class="ev-head">
           <div class="ev-head-l">
-            <h2 class="ev-title">Documentation</h2>
+            <h2 class="ev-title">Docs</h2>
             <div class="ev-seg" id="doc-seg" role="tablist" aria-label="Documents">
               <button class="seg-btn active" type="button" data-doc="docs/PROPOSAL_SMART_GREENHOUSE.md">Proposal</button>
               <button class="seg-btn" type="button" data-doc="docs/LAB_AUDIT_REPORT.md">Audit</button>
@@ -437,7 +428,7 @@
         </div>
 
         <div class="group doc-group">
-          <div class="doc-body" id="doc-body">Loading documentation…</div>
+          <div class="doc-body" id="doc-body">Loading…</div>
         </div>
       </div>
     </section>
@@ -449,9 +440,9 @@
       <div class="modal-head">
         <div>
           <h2 class="modal-title" id="export-modal-title">Export</h2>
-          <p class="modal-meta" id="export-modal-meta">Live telemetry history, logs, and PDF reports</p>
+          <p class="modal-meta" id="export-modal-meta">0 readings · 0 log lines</p>
         </div>
-        <button class="modal-close" id="btn-export-close" type="button" aria-label="Close export dialog">&times;</button>
+        <button class="modal-close" id="btn-export-close" type="button" aria-label="Close">&times;</button>
       </div>
 
       <div class="modal-tabs" role="tablist" aria-label="Export modes">
@@ -464,7 +455,7 @@
         <div class="exp-sec-head">
           <div class="exp-sec-l">
             <span class="exp-sec-title">Datasets</span>
-            <span class="exp-count" id="csv-ds-count">8 / 8 selected</span>
+            <span class="exp-count" id="csv-ds-count">8 / 8</span>
           </div>
           <div class="exp-sec-actions">
             <button class="link-btn" id="btn-csv-all" type="button">Select All</button>
@@ -475,66 +466,42 @@
         <div class="exp-check-grid" id="csv-datasets">
           <label class="exp-check">
             <input type="checkbox" value="telemetry" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Telemetry <span class="exp-badge" data-ds-count="telemetry"></span></span>
-              <span class="exp-check-s">Zone A/B temp &amp; humidity history</span>
-            </span>
+            <span class="exp-check-k">Telemetry <span class="exp-badge" data-ds-count="telemetry"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="mosquitto" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Mosquitto <span class="exp-badge" data-ds-count="mosquitto"></span></span>
-              <span class="exp-check-s">mTLS :8883 broker connection logs</span>
-            </span>
+            <span class="exp-check-k">Mosquitto <span class="exp-badge" data-ds-count="mosquitto"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="nginx_onem2m" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Nginx / oneM2M <span class="exp-badge" data-ds-count="nginx_onem2m"></span></span>
-              <span class="exp-check-s">HTTPS :8443 reverse proxy JSON logs</span>
-            </span>
+            <span class="exp-check-k">Nginx / oneM2M <span class="exp-badge" data-ds-count="nginx_onem2m"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="ubuntu_auth" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Ubuntu Auth <span class="exp-badge" data-ds-count="ubuntu_auth"></span></span>
-              <span class="exp-check-s">SSH &amp; authentication audit trail</span>
-            </span>
+            <span class="exp-check-k">Ubuntu Auth <span class="exp-badge" data-ds-count="ubuntu_auth"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="docker_monitoring" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Docker Monitoring <span class="exp-badge" data-ds-count="docker_monitoring"></span></span>
-              <span class="exp-check-s">Node-RED / monitoring container logs</span>
-            </span>
+            <span class="exp-check-k">Docker Monitoring <span class="exp-badge" data-ds-count="docker_monitoring"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="bridge" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Bridge <span class="exp-badge" data-ds-count="bridge"></span></span>
-              <span class="exp-check-s">MQTT → Mobius forwarding events</span>
-            </span>
+            <span class="exp-check-k">Bridge <span class="exp-badge" data-ds-count="bridge"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="sensors_proc" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Sensor Processes <span class="exp-badge" data-ds-count="sensors_proc"></span></span>
-              <span class="exp-check-s">sensor01 &amp; sensor02b runtime logs</span>
-            </span>
+            <span class="exp-check-k">Sensor Processes <span class="exp-badge" data-ds-count="sensors_proc"></span></span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="system_snapshot" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">System Snapshot</span>
-              <span class="exp-check-s">Host, VM, services, Docker &amp; probes</span>
-            </span>
+            <span class="exp-check-k">System Snapshot</span>
           </label>
         </div>
 
         <div class="exp-options-grid">
           <div class="exp-field">
-            <label class="exp-label">Timestamp Format</label>
-            <div class="exp-seg" role="group" aria-label="Timestamp format">
+            <label class="exp-label">Timestamp</label>
+            <div class="exp-seg" role="group" aria-label="Timestamp">
               <button class="seg-opt active" type="button" data-csv-opt="timestamp_format" data-val="iso_utc">ISO UTC</button>
               <button class="seg-opt" type="button" data-csv-opt="timestamp_format" data-val="iso_local">ISO Local</button>
               <button class="seg-opt" type="button" data-csv-opt="timestamp_format" data-val="unix">Unix</button>
@@ -543,14 +510,14 @@
 
           <div class="exp-field">
             <label class="exp-label">Packaging</label>
-            <div class="exp-seg" role="group" aria-label="CSV packaging">
+            <div class="exp-seg" role="group" aria-label="Packaging">
               <button class="seg-opt active" type="button" data-csv-opt="packaging" data-val="single_csv">Single CSV</button>
-              <button class="seg-opt" type="button" data-csv-opt="packaging" data-val="zip_csvs">ZIP (per dataset)</button>
+              <button class="seg-opt" type="button" data-csv-opt="packaging" data-val="zip_csvs">ZIP</button>
             </div>
           </div>
 
           <div class="exp-field">
-            <label class="exp-label">Max Rows per Dataset</label>
+            <label class="exp-label">Max Rows</label>
             <div class="exp-seg" role="group" aria-label="Max rows">
               <button class="seg-opt" type="button" data-csv-opt="max_rows" data-val="100">100</button>
               <button class="seg-opt active" type="button" data-csv-opt="max_rows" data-val="500">500</button>
@@ -559,10 +526,7 @@
           </div>
 
           <div class="exp-field exp-field-toggle">
-            <div>
-              <label class="exp-label" for="csv-include-meta">Include <code>#</code> Metadata Header</label>
-              <div class="exp-help">Prepends export timestamp, mode, and git commit</div>
-            </div>
+            <label class="exp-label" for="csv-include-meta">Metadata header (<code>#</code>)</label>
             <label class="sw">
               <input type="checkbox" id="csv-include-meta" checked />
               <span class="sw-track"></span>
@@ -583,33 +547,31 @@
 
       <!-- TAB 2: PDF REPORT -->
       <div class="modal-body hidden" id="export-pane-pdf">
-        <div class="banner warn hidden" id="pdf-cap-warn">
-          Headless PDF engine unavailable on this host — use <strong>Preview Report</strong> and print to PDF from your browser.
-        </div>
+        <div class="banner warn hidden" id="pdf-cap-warn">PDF engine unavailable.</div>
 
         <div class="exp-inputs-grid">
           <div class="exp-field">
-            <label class="exp-label" for="pdf-title">Report Title</label>
+            <label class="exp-label" for="pdf-title">Title</label>
             <input class="exp-input" id="pdf-title" type="text" value="Smart Greenhouse Security &amp; Telemetry Report" maxlength="120" />
           </div>
           <div class="exp-field">
-            <label class="exp-label" for="pdf-author">Author / Operator</label>
+            <label class="exp-label" for="pdf-author">Author</label>
             <input class="exp-input" id="pdf-author" type="text" value="IIB20804 IoT Security Lab" maxlength="80" />
           </div>
         </div>
 
         <div class="exp-options-grid">
           <div class="exp-field">
-            <label class="exp-label">Report Theme</label>
-            <div class="exp-seg" role="group" aria-label="Report theme">
-              <button class="seg-opt active" type="button" data-pdf-opt="theme" data-val="light">Light (Print)</button>
-              <button class="seg-opt" type="button" data-pdf-opt="theme" data-val="dark">Dark (Executive)</button>
+            <label class="exp-label">Theme</label>
+            <div class="exp-seg" role="group" aria-label="Theme">
+              <button class="seg-opt active" type="button" data-pdf-opt="theme" data-val="light">Light</button>
+              <button class="seg-opt" type="button" data-pdf-opt="theme" data-val="dark">Dark</button>
             </div>
           </div>
 
           <div class="exp-field">
-            <label class="exp-label">Paper Size</label>
-            <div class="exp-seg" role="group" aria-label="Paper size">
+            <label class="exp-label">Paper</label>
+            <div class="exp-seg" role="group" aria-label="Paper">
               <button class="seg-opt active" type="button" data-pdf-opt="paper" data-val="A4">A4</button>
               <button class="seg-opt" type="button" data-pdf-opt="paper" data-val="Letter">Letter</button>
             </div>
@@ -617,59 +579,41 @@
         </div>
 
         <div class="exp-sec-head">
-          <span class="exp-sec-title">Report Sections</span>
+          <span class="exp-sec-title">Sections</span>
         </div>
         <div class="exp-check-grid" id="pdf-sections">
           <label class="exp-check">
             <input type="checkbox" value="executive_summary" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Executive Summary</span>
-              <span class="exp-check-s">KPI cards &amp; live pipeline health</span>
-            </span>
+            <span class="exp-check-k">Executive Summary</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="telemetry_charts" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Telemetry &amp; SVG Charts</span>
-              <span class="exp-check-s">Temp/RH trends &amp; min/avg/max</span>
-            </span>
+            <span class="exp-check-k">Telemetry Charts</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="security_posture" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Security Posture</span>
-              <span class="exp-check-s">mTLS, UFW, Fail2ban, CRL, RBAC</span>
-            </span>
+            <span class="exp-check-k">Security Posture</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="infra_docker" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Infrastructure &amp; Docker</span>
-              <span class="exp-check-s">Host, VM (3072MB/4vCPU), containers</span>
-            </span>
+            <span class="exp-check-k">Infrastructure &amp; Docker</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="logs" id="pdf-sec-logs" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Log Excerpts</span>
-              <span class="exp-check-s">Selected live security &amp; pipeline logs</span>
-            </span>
+            <span class="exp-check-k">Log Excerpts</span>
           </label>
           <label class="exp-check">
             <input type="checkbox" value="lab_compliance" checked />
-            <span class="exp-check-body">
-              <span class="exp-check-k">Labs 1–7 Compliance</span>
-              <span class="exp-check-s">Verification &amp; control matrix</span>
-            </span>
+            <span class="exp-check-k">Labs 1–7 Compliance</span>
           </label>
         </div>
 
         <div class="exp-subpanel" id="pdf-logs-opts">
           <div class="exp-sec-head">
-            <span class="exp-sec-title">Log Streams in Report</span>
+            <span class="exp-sec-title">Log Streams</span>
             <div class="exp-inline-rows">
-              <span class="exp-label-inline">Max lines:</span>
-              <div class="exp-seg exp-seg-sm" role="group" aria-label="Max log lines">
+              <span class="exp-label-inline">Max lines</span>
+              <div class="exp-seg exp-seg-sm" role="group" aria-label="Max lines">
                 <button class="seg-opt" type="button" data-pdf-opt="max_log_rows" data-val="25">25</button>
                 <button class="seg-opt active" type="button" data-pdf-opt="max_log_rows" data-val="50">50</button>
                 <button class="seg-opt" type="button" data-pdf-opt="max_log_rows" data-val="100">100</button>
