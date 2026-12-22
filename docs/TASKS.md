@@ -13,7 +13,7 @@ Updated: 22 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 5 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
-- [x] `netbug`-styled Control Panel (`http://127.0.0.1:8788`) + realistic twilight Three.js 3D Greenhouse Twin, verified SSH `known_hosts` polling, non-intrusive TCP listen check (`941a43a`), Windows 11 `Get-CimInstance` logshipper probe (`d0d7af8`), Grafana `:3000` + Node-RED `:1880` tunnels.
+- [x] `netbug` Carbon Minimal Control Panel v2 (`http://127.0.0.1:8788`, `1758b31`): Three.js 3D Greenhouse Twin with pipeline-accurate state sync, CSV/ZIP & headless-Chrome PDF/HTML export modal, seamless embedded Grafana (`kiosk` + default home `greenhouse.json`) & Node-RED tabs, auto-scrolling Logs, verified SSH `known_hosts` polling, non-intrusive TCP listen check (`941a43a`), Windows 11 `Get-CimInstance` logshipper probe (`d0d7af8`), and strict UI copy cleanup.
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
