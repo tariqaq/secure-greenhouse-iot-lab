@@ -131,7 +131,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Paused at 05:18 on 24 December 2026, planned to continue at 06:12. The unfinished code is saved on the branch `live-immersive-wip` (`3fe6ad0`, not tested).
-- Open: (1) the data of Zone A and Zone B must start at the DHT22 and DHT11 in the cardboard model; the floating sensor posts must go. (2) The "Broker & Bridge" label must not cover the sign. (3) Round 4: quality levels for integrated and dedicated GPUs, with measurements; no results recorded yet. (4) Full browser check of round 3.
+- Open: (1) the data of Zone A and Zone B must start at the DHT22 and DHT11 in the cardboard model; the floating sensor posts must go. (2) The "Broker & Bridge" label must not cover the sign. (3) Round 4: quality levels for integrated and dedicated GPUs, measured on the RTX 4060 only (the laptop runs in NVIDIA-only mode); no results recorded yet. (4) Full browser check of round 3.
 - 32 of 32 browser checks pass in the World view and in the Minimal view (headless Chrome, 1600x830). Not tested: a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
 
 ### VM settings (user instruction, 23 Dec 2026)
