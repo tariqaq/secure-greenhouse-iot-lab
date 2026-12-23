@@ -17,6 +17,14 @@ const MAX_CHIPS = 8;
 const LANES = ['sensor01', 'sensor02b'];
 const DENY_LABEL_MS = 1600;
 const ALERT_MS = 6000;
+const MAX_PIXELS = 3.7e6;
+const SLOW_FRAME_MS = 12;
+const FRAME_TWEEN = 0.4; // seconds
+// What the overview must show from every side of the orbit: glasshouse, sky mast and its label, broker antenna
+const OVERVIEW_POINTS = [
+  ...[-2.68, 2.68].flatMap((x) => [-1.98, 1.98].flatMap((z) => [[x, 0, z], [x, 2.3, z]])),
+  [0, 3.4, -1.9], [0, 3.4, 1.9], [0.15, 3.72, -3.45], [3.21, 2.95, -1.4],
+];
 
 const COLORS = {
   bg: 0x0c0c0c,
@@ -70,7 +78,7 @@ function ensureOverlayStyles() {
   background: rgba(15, 15, 15, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
-  font: 500 12px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 500 12px/1.3 var(--sans);
   color: #f5f5f3;
   text-align: left;
   white-space: nowrap;
@@ -103,7 +111,7 @@ function ensureOverlayStyles() {
   color: #b8b8b2;
 }
 #three-labels .callout-val {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
@@ -135,7 +143,7 @@ function ensureOverlayStyles() {
   left: 0;
   top: 0;
   display: none;
-  font: 600 11px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 600 11px/1.3 var(--mono);
   color: #f5f5f3;
   text-shadow: 0 0 3px #0c0c0c, 0 1px 2px #0c0c0c;
   white-space: nowrap;
@@ -582,8 +590,6 @@ class GreenhouseScene {
     this.fx = null;
     this.eventLabels = {};
     this.chips = [];
-    this._overlays = [];
-    this._overlaysAt = 0;
     this._alertUntil = 0;
     this._clockSkew = Infinity;
     this._staleSince = 0;
@@ -620,6 +626,19 @@ class GreenhouseScene {
     this._tmpColor = new THREE.Color();
     this.minimal = null;
     this._pendingView = null;
+    this._worldDrawn = false;
+    this._warming = false;
+    this._warmObject = null;
+    this._queuedWorld = false;
+    this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this.frame = null; // free area of the canvas in CSS pixels, plus the camera zoom
+    this._frameTween = null;
+    this._sizeKey = '';
+    this._ratio = 1;
+    this._slowFor = 0;
+    this._gpuMs = null;
+    this._gpuQuery = null;
+    this._minInterval = Infinity;
   }
 
   init(containerEl) {
@@ -657,6 +676,8 @@ class GreenhouseScene {
       this._buildFireflies();
       this._buildMinimal();
       this._buildControls();
+      this._buildPointerRules();
+      this._gpuTimer = this.renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
       ensureOverlayStyles();
       this._initCallouts();
 
@@ -688,6 +709,10 @@ class GreenhouseScene {
       }
 
       this._startLoop();
+      // Loaded in the World: have the shaders that only the switch to Minimal uses ready too
+      if (!this.minimal.on) {
+        for (const object of [...this.minimal.fields, this.minimal.edges[0]]) this.renderer.compileAsync(object, this.camera, this.scene);
+      }
       console.info('[Greenhouse3D] initialized');
     } catch (err) {
       console.error('[Greenhouse3D] init error:', err);
@@ -707,7 +732,7 @@ class GreenhouseScene {
   _renderFallback(message) {
     if (!this.container) return;
     const box = document.createElement('div');
-    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#b8b8b2;background:#0c0c0c;font-family:Inter,system-ui,sans-serif;';
+    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#b8b8b2;background:#0c0c0c;font-family:var(--sans);';
     box.innerHTML = `<div style="font-size:13px;font-weight:600;color:#f5f5f3;">3D Greenhouse</div><div style="font-size:12px;color:#b8b8b2;">${message}</div>`;
     this.container.prepend(box);
   }
@@ -952,10 +977,20 @@ class GreenhouseScene {
     ];
 
     const addTree = (x, z, scale = 1.0, seed = 1) => {
+      // Own materials, so this tree can fade when the orbit brings it in front
+      const own = new Map();
+      const mine = (mat) => {
+        if (!own.has(mat)) {
+          const clone = mat.clone();
+          clone.userData.fade = { value: 1 };
+          own.set(mat, clone);
+        }
+        return own.get(mat);
+      };
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       const trunkH = 1.6 * scale;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.12 * scale, trunkH, 7), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.12 * scale, trunkH, 7), mine(trunkMat));
       trunk.position.y = trunkH / 2;
       trunk.castShadow = true;
       g.add(trunk);
@@ -970,7 +1005,7 @@ class GreenhouseScene {
       puffs.forEach(([px, py, pz, r], idx) => {
         const puff = new THREE.Mesh(
           new THREE.IcosahedronGeometry(r, 1),
-          foliageMats[(idx + seed) % foliageMats.length]
+          mine(foliageMats[(idx + seed) % foliageMats.length])
         );
         puff.position.set(px, py, pz);
         puff.scale.set(1.0, 0.86, 1.0);
@@ -979,7 +1014,7 @@ class GreenhouseScene {
       });
 
       this.scene.add(g);
-      this.trees.push({ group: g, phase: seed * 1.3, amp: 0.015 });
+      this.trees.push({ group: g, phase: seed * 1.3, amp: 0.015, mats: [...own.values()] });
     };
 
     addTree(-5.2, -3.4, 1.35, 1);
@@ -1892,8 +1927,70 @@ class GreenhouseScene {
       this._pendingView = view;
       return;
     }
+    if (this._warming) {
+      this._queuedWorld = view !== 'minimal'; // switches when the World shaders are ready
+      return;
+    }
     this.minimal.set(view === 'minimal', opts);
     if ((this._activePreset || 'overview') === 'overview') this.setCamera('overview');
+    // Loaded straight into Minimal: nothing of the World has been compiled or uploaded yet
+    if (this.minimal.settledOn && !this._worldDrawn) this._warmWorld();
+  }
+
+  /** Compiles and uploads the World and the transition in small steps, so the first switch does not freeze. */
+  async _warmWorld() {
+    this._warming = true;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    try {
+      await frame(); // let the Minimal view appear first
+      await frame();
+      const objects = new Map();
+      this.scene.traverse((o) => { if (o.material) objects.set([o.material.uuid, o.castShadow, o.isInstancedMesh].join(), o); });
+      for (const texture of Object.values(this.textures)) {
+        await frame();
+        this.renderer.initTexture(texture);
+      }
+      const compiled = [];
+      let start = 0;
+      for (const object of objects.values()) {
+        if (performance.now() - start > 8) {
+          await frame();
+          start = performance.now();
+        }
+        compiled.push(this.renderer.compileAsync(object, this.camera, this.scene));
+      }
+      await Promise.all(compiled);
+      // The shadow pass and the driver finish their shaders only when something is drawn
+      for (const object of objects.values()) {
+        this._warmObject = object;
+        while (this._warmObject) await frame();
+      }
+    } catch (err) {
+      console.warn('[Greenhouse3D] warm-up failed:', err);
+    }
+    this._warming = false;
+    this._worldDrawn = true;
+    if (this._queuedWorld) this.setView('world');
+  }
+
+  /** Draws one object into a single pixel; the frame rendered right after covers it. */
+  _drawWarmObject() {
+    const object = this._warmObject;
+    this._warmObject = null;
+    const restore = [];
+    const set = (target, key, value) => {
+      restore.push([target, key, target[key]]);
+      target[key] = value;
+    };
+    this.scene.traverse((o) => { if (o.material && o.material !== object.material) set(o.material, 'visible', false); });
+    for (let o = object; o; o = o.parent) set(o, 'visible', true);
+    set(object, 'frustumCulled', false);
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.setScissorTest(true);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
+    for (let i = restore.length - 1; i >= 0; i--) restore[i][0][restore[i][1]] = restore[i][2];
   }
 
   _buildControls() {
@@ -2208,8 +2305,8 @@ class GreenhouseScene {
 
     const W = this._lastW;
     const H = this._lastH;
+    const free = this.frame;
     const placed = [];
-    this._readOverlays();
 
     for (const item of entries) {
       const ui = this.calloutEls[item.id];
@@ -2230,18 +2327,10 @@ class GreenhouseScene {
       const far = off ? THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
       const rawX = (this._projVec.x * 0.5 + 0.5) * W + (off ? off[item.id][0] * far : 0);
       const rawY = (-this._projVec.y * 0.5 + 0.5) * H + (off ? off[item.id][1] * far : 0);
-      const minX = w * 0.5 + 8;
-      const maxX = Math.max(minX, W - w * 0.5 - 8);
-      let minY = h + 10;
-      let maxY = H - 14;
-      // Keep clear of the counters and the feed that the page draws over the scene
-      const cx = THREE.MathUtils.clamp(rawX, minX, maxX);
-      for (const o of this._overlays) {
-        if (Math.abs(cx - o.x) >= (w + o.w) / 2) continue;
-        if (o.y - o.h / 2 < H / 2) minY = Math.max(minY, o.y + h + 6);
-        else maxY = Math.min(maxY, o.y - o.h - 6);
-      }
-      maxY = Math.max(minY, maxY);
+      const minX = free.x + w * 0.5 + 8;
+      const maxX = Math.max(minX, free.x + free.w - w * 0.5 - 8);
+      const minY = free.y + h + 10;
+      const maxY = Math.max(minY, free.y + free.h - 14);
 
       placed.push({
         ui,
@@ -2297,26 +2386,8 @@ class GreenhouseScene {
       }
     }
 
-    for (const o of this._overlays) placed.push(o);
     this._placeEventLabels(placed);
     this._placeChips(placed);
-  }
-
-  /** Areas the page draws over the scene; event labels keep out of them. */
-  _readOverlays() {
-    const now = performance.now();
-    if (now - this._overlaysAt < 500) return;
-    this._overlaysAt = now;
-    const base = this.container.getBoundingClientRect();
-    this._overlays.length = 0;
-    for (const el of this.container.parentElement.querySelectorAll('.ev-counts, .ev-feed')) {
-      const r = el.getBoundingClientRect();
-      if (r.width && r.height) {
-        const x = r.left - base.left + r.width / 2;
-        const y = r.bottom - base.top;
-        this._overlays.push({ x, y, w: r.width, h: r.height });
-      }
-    }
   }
 
   _toScreen(world) {
@@ -2330,8 +2401,7 @@ class GreenhouseScene {
   /** Event labels take the first spot around their stage that leaves the device callouts clear. */
   _placeEventLabels(placed) {
     const now = performance.now();
-    const W = this._lastW;
-    const H = this._lastH;
+    const free = this.frame;
     for (const id in this.eventLabels) {
       const ui = this.eventLabels[id];
       const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' ? this.fx.bridgePoint : this.platformAnchor;
@@ -2363,10 +2433,12 @@ class GreenhouseScene {
       for (let i = 0; i < 33; i++) {
         // Eight spots around the stage, then a 5 x 5 grid over the whole view for crowded screens
         const dx = i === 1 || i === 5 ? -side : i === 2 || i === 6 ? side : 0;
-        const rawX = i < 8 ? x + dx : w / 2 + 8 + ((i - 8) % 5) * (W - w - 16) / 4;
-        const rawY = i < 8 ? y + [h + 16, h / 2, h / 2, -62, 2 * h + 34, h + 40, h + 40, -62 - h - 8][i] : h + 8 + Math.floor((i - 8) / 5) * (H - h - 16) / 4;
-        const cx = THREE.MathUtils.clamp(rawX, w / 2 + 8, Math.max(w / 2 + 8, W - w / 2 - 8));
-        const cy = THREE.MathUtils.clamp(rawY, h + 8, Math.max(h + 8, H - 8));
+        const minX = free.x + w / 2 + 8;
+        const minY = free.y + h + 8;
+        const rawX = i < 8 ? x + dx : minX + ((i - 8) % 5) * (free.w - w - 16) / 4;
+        const rawY = i < 8 ? y + [h + 16, h / 2, h / 2, -62, 2 * h + 34, h + 40, h + 40, -62 - h - 8][i] : minY + Math.floor((i - 8) / 5) * (free.h - h - 16) / 4;
+        const cx = THREE.MathUtils.clamp(rawX, minX, Math.max(minX, free.x + free.w - w / 2 - 8));
+        const cy = THREE.MathUtils.clamp(rawY, minY, Math.max(minY, free.y + free.h - 8));
         let cover = 0;
         for (const p of placed) {
           const ox = (w + p.w) / 2 + 6 - Math.abs(cx - p.x);
@@ -2395,7 +2467,8 @@ class GreenhouseScene {
       if (!p.shown || !p.active || p.count < 2 || !this._toScreen(p.pos)) continue;
       const x = this._projVec.x + 9;
       const y = this._projVec.y - 18;
-      if (x < 0 || y < 0 || x > this._lastW - 34 || y > this._lastH - 14) continue;
+      const free = this.frame;
+      if (x < free.x || y < free.y || x > free.x + free.w - 34 || y > free.y + free.h - 14) continue;
       let blocked = false;
       for (let i = 0; i < used && !blocked; i++) blocked = Math.abs(x - this.chips[i].x) < 34 && Math.abs(y - this.chips[i].y) < 14;
       for (const l of placed) blocked ||= x + 30 > l.x - l.w / 2 && x < l.x + l.w / 2 && y + 14 > l.y - l.h && y < l.y;
@@ -2817,13 +2890,110 @@ class GreenhouseScene {
       pos: new THREE.Vector3(spec.pos[0], spec.pos[1], spec.pos[2]),
       target: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
     };
-    // With the scenery gone, the overview can sit closer to the devices
-    if (alias === 'overview' && this.minimal?.on) this._camLerp.pos.lerp(this._camLerp.target, 0.32);
-
     if (this.controls) {
       this.controls.autoRotate = false;
     }
     this._scheduleIdleOrbit();
+    this._reframe();
+  }
+
+  setInsets(insets = {}) {
+    for (const side of ['top', 'right', 'bottom', 'left']) this.insets[side] = Math.max(0, Number(insets[side]) || 0);
+    this._reframe();
+  }
+
+  /** The part of the canvas that the interface leaves free, and the zoom that fits the active preset in it. */
+  _frameGoal() {
+    const W = this._lastW;
+    const H = this._lastH;
+    const { top, right, bottom, left } = this.insets;
+    let x = left;
+    let y = top;
+    let w = W - left - right;
+    let h = H - top - bottom;
+    if (w < 320 || h < 200) {
+      x = y = 0;
+      w = W;
+      h = H;
+    }
+    // Half extents of the free area at distance 1, before zoom
+    const tv = Math.tan(THREE.MathUtils.degToRad(this.minimal?.baseFov ?? this.camera.fov) / 2);
+    const tx = tv * w / H;
+    const ty = tv * h / H;
+    let zoom = Math.min(h / H, tx / 0.36);
+    if ((this._activePreset || 'overview') === 'overview') {
+      const { pos, target } = CAMERA_PRESETS.overview;
+      const offset = new THREE.Vector3(...pos).sub(new THREE.Vector3(...target));
+      const dist = offset.length();
+      const sin = offset.y / dist;
+      const cos = Math.sqrt(1 - sin * sin);
+      const fill = this.minimal?.on ? 1 : 0.95; // Minimal has no walls, so it may sit closer
+      zoom = Infinity;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        for (const [px, py, pz] of OVERVIEW_POINTS) {
+          const qx = px - target[0];
+          const qy = py - target[1];
+          const qz = pz - target[2];
+          const along = qx * Math.sin(a) + qz * Math.cos(a);
+          const depth = dist - along * cos - qy * sin;
+          const across = Math.abs(qx * Math.cos(a) - qz * Math.sin(a));
+          const up = Math.abs(qy * cos - along * sin);
+          zoom = Math.min(zoom, depth * tx * fill / across, depth * ty * fill / up);
+        }
+      }
+    }
+    return { x, y, w, h, zoom: THREE.MathUtils.clamp(zoom, 0.3, 1.6) };
+  }
+
+  _reframe(instant = false) {
+    if (!this.camera || !this._lastW) return;
+    const goal = this._frameGoal();
+    if (instant || !this.frame || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this._frameTween = null;
+      this._applyFrame(goal);
+    } else {
+      this._frameTween = { from: { ...this.frame }, goal, t: 0 };
+    }
+  }
+
+  _stepFrame(dt) {
+    const tween = this._frameTween;
+    if (!tween) return;
+    tween.t = Math.min(1, tween.t + dt / FRAME_TWEEN);
+    const k = THREE.MathUtils.smoothstep(tween.t, 0, 1);
+    const frame = {};
+    for (const key in tween.goal) frame[key] = THREE.MathUtils.lerp(tween.from[key], tween.goal[key], k);
+    if (tween.t === 1) this._frameTween = null;
+    this._applyFrame(frame);
+  }
+
+  /** Moves the centre of the projection to the centre of the free area; picking, labels and orbit follow it. */
+  _applyFrame(frame) {
+    this.frame = frame;
+    const W = this._lastW;
+    const H = this._lastH;
+    this.camera.zoom = frame.zoom;
+    this.camera.setViewOffset(W, H, W / 2 - (frame.x + frame.w / 2), H / 2 - (frame.y + frame.h / 2), W, H);
+  }
+
+  /** The canvas lies behind the whole page: the wheel and a vertical swipe belong to the page. */
+  _buildPointerRules() {
+    const canvas = this.renderer.domElement;
+    canvas.style.touchAction = 'pan-y'; // OrbitControls sets none
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    this.container.addEventListener('wheel', (e) => {
+      // A plain wheel never reaches OrbitControls, so the browser scrolls
+      if (!e.ctrlKey) {
+        e.stopPropagation();
+        return;
+      }
+      e.preventDefault(); // Ctrl or trackpad pinch: zoom the scene, not the browser
+      if (e.target !== canvas) {
+        e.stopPropagation();
+        canvas.dispatchEvent(new WheelEvent('wheel', e));
+      }
+    }, { capture: true, passive: false });
   }
 
   resize() {
@@ -2835,11 +3005,62 @@ class GreenhouseScene {
     this._lastW = w;
     this._lastH = h;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    // A lowered ratio stays until the size changes
+    const sizeKey = `${w}x${h}@${window.devicePixelRatio}`;
+    if (sizeKey !== this._sizeKey) {
+      this._sizeKey = sizeKey;
+      this._ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (w * h)));
+      this._slowFor = 0;
+      this._reframe(true);
+    }
+    this.renderer.setPixelRatio(this._ratio);
     this.renderer.setSize(w, h, false);
     this._shadowAge = Infinity;
     this._checkResumeLoop();
+  }
+
+  /** Seen from outside the glasshouse, trees on the camera's side would fill the front of the picture. */
+  _fadeFrontTrees() {
+    const { target } = this.controls;
+    const x = this.camera.position.x - target.x;
+    const z = this.camera.position.z - target.z;
+    const dist = Math.hypot(x, z);
+    for (const tree of this.trees) {
+      const { position } = tree.group;
+      const along = dist > 4 ? ((position.x - target.x) * x + (position.z - target.z) * z) / dist : 0;
+      const opacity = 1 - THREE.MathUtils.smoothstep(along, 0.5, 2.8);
+      tree.group.visible = opacity > 0.02;
+      for (const mat of tree.mats) mat.userData.fade.value = opacity;
+    }
+  }
+
+  /** Renders one frame and lowers the pixel ratio when frames stay slow. */
+  _render(dt) {
+    const gl = this.renderer.getContext();
+    const timer = this._gpuTimer;
+    if (this._gpuQuery && gl.getQueryParameter(this._gpuQuery, gl.QUERY_RESULT_AVAILABLE)) {
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) this._gpuMs = gl.getQueryParameter(this._gpuQuery, gl.QUERY_RESULT) / 1e6;
+      gl.deleteQuery(this._gpuQuery);
+      this._gpuQuery = null;
+    }
+    const measure = timer && !this._gpuQuery;
+    if (measure) {
+      this._gpuQuery = gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, this._gpuQuery);
+    }
+    this.renderer.render(this.scene, this.camera);
+    if (measure) gl.endQuery(timer.TIME_ELAPSED_EXT);
+
+    // Without a GPU timer, a slow frame is one that misses the display's own rate
+    const ms = dt * 1000;
+    if (ms > 2) this._minInterval = Math.min(this._minInterval, ms);
+    const slow = this._gpuMs != null ? this._gpuMs > SLOW_FRAME_MS : ms > Math.max(SLOW_FRAME_MS, this._minInterval * 1.4);
+    this._slowFor = slow ? this._slowFor + dt : 0;
+    if (this._slowFor >= 2 && this._ratio > 1) {
+      this._ratio = Math.max(1, this._ratio - 0.25);
+      this._slowFor = 0;
+      this.renderer.setPixelRatio(this._ratio);
+    }
   }
 
   _startLoop() {
@@ -3062,7 +3283,13 @@ class GreenhouseScene {
       this.renderer.shadowMap.needsUpdate = true;
       this._shadowAge = 0;
     }
-    this.renderer.render(this.scene, this.camera);
+    this._stepFrame(dt);
+    if (garden) {
+      this._fadeFrontTrees();
+      this._worldDrawn = true;
+    }
+    if (this._warmObject) this._drawWarmObject();
+    this._render(dt);
     this._updateCallouts();
   }
 }
@@ -3087,6 +3314,9 @@ window.Greenhouse3D = {
   },
   resize() {
     instance.resize();
+  },
+  setInsets(insets) {
+    instance.setInsets(insets);
   },
 };
 

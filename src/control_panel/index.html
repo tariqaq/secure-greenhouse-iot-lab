@@ -6,7 +6,7 @@
   <title>greenhouse — IIB20804</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
   <script type="importmap">
@@ -20,7 +20,8 @@
   <script type="module" src="/scene3d.js"></script>
   <script defer src="/app.js"></script>
 </head>
-<body>
+<body data-tab="live" data-scene="world">
+  <script>try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; } catch {}</script>
   <div class="app" id="app-shell">
     <!-- 3-Column netbug Navigation -->
     <header class="nav">
@@ -58,68 +59,72 @@
 
     <!-- VIEW 1: LIVE -->
     <section class="view active" id="view-live">
-      <div class="hero">
-        <div class="hero-l">
-          <h1 class="headline" id="headline">Connecting…</h1>
-          <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">192.168.56.10</span></p>
-          <div class="hero-actions">
-            <button class="pill-btn primary" id="btn-start-all" type="button">Start all</button>
-            <button class="pill-btn" id="btn-stop-all" type="button">Stop all</button>
-            <a class="pill-btn ghost" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">GitHub &#8599;</a>
-          </div>
-        </div>
-
-        <div class="hero-r">
-          <div class="big-metric is-offline" id="hero-s01">
-            <div class="bm-head">
-              <span class="bm-label">Zone A</span>
-              <span class="bm-sub" id="hero-s01-sub">offline</span>
-            </div>
-            <div class="metric-pair">
-              <span class="bm-val" id="hero-s01-temp">--.-°C</span>
-              <span class="metric-sep" aria-hidden="true"></span>
-              <span class="bm-val" id="hero-s01-hum">--.-% <span class="bm-unit">RH</span></span>
-            </div>
-          </div>
-          <div class="big-metric is-offline" id="hero-s02b">
-            <div class="bm-head">
-              <span class="bm-label">Zone B</span>
-              <span class="bm-sub" id="hero-s02b-sub">offline</span>
-            </div>
-            <div class="metric-pair">
-              <span class="bm-val" id="hero-s02b-temp">--.-°C</span>
-              <span class="metric-sep" aria-hidden="true"></span>
-              <span class="bm-val" id="hero-s02b-hum">--.-% <span class="bm-unit">RH</span></span>
-            </div>
-          </div>
-        </div>
+      <div id="three-canvas-wrap" data-widget="scene3d">
+        <div id="three-labels" class="three-labels"></div>
       </div>
 
-      <!-- 3D Greenhouse Stage -->
-      <div class="chart-stage" data-widget="scene3d">
+      <div class="live-first">
+        <div class="hero">
+          <div class="hero-l">
+            <h1 class="headline" id="headline">Connecting…</h1>
+            <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">192.168.56.10</span></p>
+            <div class="hero-actions">
+              <button class="pill-btn primary" id="btn-start-all" type="button">Start all</button>
+              <button class="pill-btn" id="btn-stop-all" type="button">Stop all</button>
+              <a class="pill-btn ghost" href="https://github.com/tariqaq/secure-greenhouse-iot-lab" target="_blank" rel="noopener">GitHub &#8599;</a>
+            </div>
+          </div>
+
+          <div class="hero-r">
+            <div class="big-metric is-offline" id="hero-s01">
+              <div class="bm-head">
+                <span class="bm-label">Zone A</span>
+                <span class="bm-sub" id="hero-s01-sub">offline</span>
+              </div>
+              <div class="metric-pair">
+                <span class="bm-val" id="hero-s01-temp">--.-°C</span>
+                <span class="metric-sep" aria-hidden="true"></span>
+                <span class="bm-val" id="hero-s01-hum">--.-% <span class="bm-unit">RH</span></span>
+              </div>
+            </div>
+            <div class="big-metric is-offline" id="hero-s02b">
+              <div class="bm-head">
+                <span class="bm-label">Zone B</span>
+                <span class="bm-sub" id="hero-s02b-sub">offline</span>
+              </div>
+              <div class="metric-pair">
+                <span class="bm-val" id="hero-s02b-temp">--.-°C</span>
+                <span class="metric-sep" aria-hidden="true"></span>
+                <span class="bm-val" id="hero-s02b-hum">--.-% <span class="bm-unit">RH</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="chart-bar">
-          <div class="cam-pills" role="group" aria-label="Camera presets">
+          <div class="cam-pills rail" role="group" aria-label="Camera presets" data-widget="scene3d">
             <button class="s-pill active" type="button" data-cam="overview">Overview</button>
             <button class="s-pill" type="button" data-cam="sensor01">Zone A</button>
             <button class="s-pill" type="button" data-cam="sensor02b">Zone B</button>
             <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
-          <div class="ev-counts" data-widget="liveevents">
-            <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
-            <span class="ev-sep" aria-hidden="true">·</span>
-            <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
-            <span class="ev-off" id="ev-off"></span>
-          </div>
-          <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
-            <button type="button" role="radio" data-view="world" aria-checked="true">World</button>
-            <button type="button" role="radio" data-view="minimal" aria-checked="false">Minimal</button>
-          </div>
-        </div>
-        <div class="stage-box">
-          <div id="three-canvas-wrap">
-            <div id="three-labels" class="three-labels"></div>
+          <div class="rail rail-r" data-widget="scene3d">
+            <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
+              <button type="button" role="radio" data-view="world" aria-checked="true">World</button>
+              <button type="button" role="radio" data-view="minimal" aria-checked="false">Minimal</button>
+            </div>
+            <div class="ev-counts" data-widget="liveevents">
+              <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
+              <span class="ev-sep" aria-hidden="true">·</span>
+              <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
+              <span class="ev-off" id="ev-off"></span>
+            </div>
           </div>
         </div>
+      </div>
+
+      <div class="lower">
+        <div class="chart-stage">
         <div class="stage-dock">
           <div class="dock-panel ev-panel" data-widget="liveevents">
             <div class="dock-head">
@@ -136,79 +141,80 @@
             <div class="check-list" id="check-list" role="group" aria-label="Defense checks"></div>
           </div>
         </div>
-      </div>
+        </div>
 
-      <!-- Unboxed 6-col Probe Strip -->
-      <div class="probes" data-widget="probes">
-        <div class="probe" id="r-mosq">
-          <span class="p-k">Mosquitto 8883</span>
-          <span class="p-v" data-role="val">--</span>
-          <span class="p-s" data-role="sub">--</span>
-        </div>
-        <div class="probe" id="r-nginx">
-          <span class="p-k">Nginx 8443</span>
-          <span class="p-v" data-role="val">--</span>
-          <span class="p-s" data-role="sub">--</span>
-        </div>
-        <div class="probe" id="r-vmcpu">
-          <span class="p-k">VM CPU</span>
-          <span class="p-v" data-role="val">--%</span>
-          <span class="p-s" data-role="sub">4 vCPU</span>
-        </div>
-        <div class="probe" id="r-vmram">
-          <span class="p-k">VM RAM</span>
-          <span class="p-v" data-role="val">--%</span>
-          <span class="p-s" data-role="sub">3072 MB</span>
-        </div>
-        <div class="probe" id="r-hram">
-          <span class="p-k">Host RAM</span>
-          <span class="p-v" data-role="val">--%</span>
-          <span class="p-s" data-role="sub">--</span>
-        </div>
-        <div class="probe" id="r-docker">
-          <span class="p-k">Docker</span>
-          <span class="p-v" data-role="val">0/3</span>
-          <span class="p-s" data-role="sub"></span>
-        </div>
-      </div>
-
-      <!-- 2x2 Clickable Summary Tiles -->
-      <div class="tiles" data-widget="tiles">
-        <button class="tile" type="button" data-go="sensors">
-          <div class="tile-top">
-            <span class="tile-k"><span class="dot" id="tile-sensors-dot"></span>Sensors &amp; Bridge</span>
-            <span class="tile-arrow">&#8594;</span>
+        <!-- Unboxed 6-col Probe Strip -->
+        <div class="probes" data-widget="probes">
+          <div class="probe" id="r-mosq">
+            <span class="p-k">Mosquitto 8883</span>
+            <span class="p-v" data-role="val">--</span>
+            <span class="p-s" data-role="sub">--</span>
           </div>
-          <div class="tile-v" id="tile-sensors-val">0/2 sensors · Bridge stopped</div>
-          <div class="tile-s" id="tile-sensors-sub">0 forwarded · 0 denied</div>
-        </button>
-
-        <button class="tile" type="button" data-go="system">
-          <div class="tile-top">
-            <span class="tile-k"><span class="dot" id="tile-vm-dot"></span>VM</span>
-            <span class="tile-arrow">&#8594;</span>
+          <div class="probe" id="r-nginx">
+            <span class="p-k">Nginx 8443</span>
+            <span class="p-v" data-role="val">--</span>
+            <span class="p-s" data-role="sub">--</span>
           </div>
-          <div class="tile-v" id="tile-vm-val">--</div>
-          <div class="tile-s" id="tile-vm-sub"></div>
-        </button>
-
-        <button class="tile" type="button" data-go="system">
-          <div class="tile-top">
-            <span class="tile-k"><span class="dot" id="tile-sec-dot"></span>Security</span>
-            <span class="tile-arrow">&#8594;</span>
+          <div class="probe" id="r-vmcpu">
+            <span class="p-k">VM CPU</span>
+            <span class="p-v" data-role="val">--%</span>
+            <span class="p-s" data-role="sub">4 vCPU</span>
           </div>
-          <div class="tile-v" id="tile-sec-val">--</div>
-          <div class="tile-s" id="tile-sec-sub">--</div>
-        </button>
-
-        <button class="tile" type="button" data-go="logs">
-          <div class="tile-top">
-            <span class="tile-k"><span class="dot ok" id="tile-logs-dot"></span>Recent Activity</span>
-            <span class="tile-arrow">&#8594;</span>
+          <div class="probe" id="r-vmram">
+            <span class="p-k">VM RAM</span>
+            <span class="p-v" data-role="val">--%</span>
+            <span class="p-s" data-role="sub">3072 MB</span>
           </div>
-          <div class="tile-v" id="tile-logs-val">0 lines</div>
-          <div class="tile-s" id="tile-logs-sub">0 readings</div>
-        </button>
+          <div class="probe" id="r-hram">
+            <span class="p-k">Host RAM</span>
+            <span class="p-v" data-role="val">--%</span>
+            <span class="p-s" data-role="sub">--</span>
+          </div>
+          <div class="probe" id="r-docker">
+            <span class="p-k">Docker</span>
+            <span class="p-v" data-role="val">0/3</span>
+            <span class="p-s" data-role="sub"></span>
+          </div>
+        </div>
+
+        <!-- 2x2 Clickable Summary Tiles -->
+        <div class="tiles" data-widget="tiles">
+          <button class="tile" type="button" data-go="sensors">
+            <div class="tile-top">
+              <span class="tile-k"><span class="dot" id="tile-sensors-dot"></span>Sensors &amp; Bridge</span>
+              <span class="tile-arrow">&#8594;</span>
+            </div>
+            <div class="tile-v" id="tile-sensors-val">0/2 sensors · Bridge stopped</div>
+            <div class="tile-s" id="tile-sensors-sub">0 forwarded · 0 denied</div>
+          </button>
+
+          <button class="tile" type="button" data-go="system">
+            <div class="tile-top">
+              <span class="tile-k"><span class="dot" id="tile-vm-dot"></span>VM</span>
+              <span class="tile-arrow">&#8594;</span>
+            </div>
+            <div class="tile-v" id="tile-vm-val">--</div>
+            <div class="tile-s" id="tile-vm-sub"></div>
+          </button>
+
+          <button class="tile" type="button" data-go="system">
+            <div class="tile-top">
+              <span class="tile-k"><span class="dot" id="tile-sec-dot"></span>Security</span>
+              <span class="tile-arrow">&#8594;</span>
+            </div>
+            <div class="tile-v" id="tile-sec-val">--</div>
+            <div class="tile-s" id="tile-sec-sub">--</div>
+          </button>
+
+          <button class="tile" type="button" data-go="logs">
+            <div class="tile-top">
+              <span class="tile-k"><span class="dot ok" id="tile-logs-dot"></span>Recent Activity</span>
+              <span class="tile-arrow">&#8594;</span>
+            </div>
+            <div class="tile-v" id="tile-logs-val">0 lines</div>
+            <div class="tile-s" id="tile-logs-sub">0 readings</div>
+          </button>
+        </div>
       </div>
     </section>
 

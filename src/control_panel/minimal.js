@@ -40,6 +40,8 @@ vec3 anTri(vec3 p, float size){
 }
 `;
 
+const NO_FADE = { value: 1 };
+
 const VERT_HEAD = /* glsl */ `
 varying vec3 vAnW;
 uniform float uAnRole;
@@ -68,7 +70,7 @@ gl_Position = projectionMatrix * mvPosition;
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vAnW;
-uniform float uAnRole;
+uniform float uAnRole, uAnFade;
 ` + FIELD + /* glsl */ `
 const vec3 AN_VOID = vec3(0.949, 0.953, 0.957);
 float anLine(vec2 p, float w){
@@ -110,6 +112,8 @@ vec4 anConstruct(vec4 src){
 
 // Once the Minimal view has settled, its flat colours replace the lit result, so skip the lighting.
 const FRAG_EARLY = /* glsl */ `
+// A fading tree drops a share of its pixels: no blending, so no extra shader program
+if (uAnFade < 1.0 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.0058)))) >= uAnFade) discard;
 if (uAnS > 0.5 && uAnS < 1.5 && (uAnRole < 4.5 || uAnRole > 5.5)) {
   if ((uAnRole > 0.5 && uAnRole < 3.5) || uAnRole > 6.5) discard;
   gl_FragColor = anConstruct(vec4(0.0, 0.0, 0.0, 1.0));
@@ -152,7 +156,7 @@ export function patchMaterial(mat, role) {
   if (!mat || mat.userData.anRole != null) return mat;
   mat.userData.anRole = role;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { uAnRole: { value: role } });
+    Object.assign(shader.uniforms, shared, { uAnRole: { value: role }, uAnFade: mat.userData.fade || NO_FADE });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_HEAD)
       .replace('#include <project_vertex>', VERT_PROJECT);

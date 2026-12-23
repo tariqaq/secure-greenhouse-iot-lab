@@ -227,6 +227,7 @@
 
   function switchTab(tab) {
     CURRENT_TAB = tab;
+    document.body.dataset.tab = tab;
     const shell = document.getElementById("app-shell");
     shell?.classList.toggle("wide-view", tab === "grafana" || tab === "nodered");
 
@@ -241,6 +242,7 @@
 
     if (tab === "live") {
       requestAnimationFrame(() => window.Greenhouse3D?.resize?.());
+      scheduleLayout();
     }
     if (tab === "logs") {
       LOG_AUTO_FOLLOW = true;
@@ -259,6 +261,64 @@
       loadDoc("docs/PROPOSAL_SMART_GREENHOUSE.md");
     }
     window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  /* ========================================================================
+     Live Page Layout: the 3D view fills the window behind the interface
+     ======================================================================== */
+  const WIDE = window.matchMedia("(min-width: 1100px)");
+  let LAYOUT_TIMER = 0;
+
+  // The part of the window the interface covers at scroll position 0
+  function updateInsets() {
+    if (CURRENT_TAB !== "live" || !PREFS.widgets.scene3d) return;
+    const box = sel => document.querySelector(sel).getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const y = window.scrollY;
+    let top = box(".nav").bottom;
+    let left = 0;
+    let right = 0;
+    if (WIDE.matches) {
+      // The labels keep inside this area: unless heading and readings are far apart, it starts below both
+      const l = box(".hero-l");
+      const r = box(".hero-r");
+      if (r.left - l.right < 1100) top = Math.max(top, l.bottom + y, r.bottom + y);
+      left = box(".cam-pills").right;
+      right = width - box(".rail-r").left;
+    } else {
+      top = box(".chart-bar").bottom + y;
+    }
+    const bottom = Math.max(0, window.innerHeight - box("#view-live .lower").top - y);
+    window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
+  }
+
+  // Header blur once content is under it; a rail fades where the lower content reaches it
+  function syncScroll() {
+    if (CURRENT_TAB !== "live") return;
+    document.body.classList.toggle("is-scrolled", window.scrollY > 8);
+    // Device labels fade out as the lower content rises over the scene, so none shines through a panel
+    const shown = Math.max(0, 1 - window.scrollY / (window.innerHeight * 0.35));
+    const labels = document.getElementById("three-labels");
+    labels.style.opacity = shown;
+    labels.style.visibility = shown ? "" : "hidden";
+    const low = document.querySelector("#view-live .lower").getBoundingClientRect();
+    document.querySelectorAll("#view-live .rail").forEach(rail => {
+      const r = rail.getBoundingClientRect();
+      rail.classList.toggle("out", WIDE.matches && low.top < r.bottom + 12 && r.right > low.left && r.left < low.right);
+    });
+  }
+
+  function scheduleLayout() {
+    clearTimeout(LAYOUT_TIMER);
+    LAYOUT_TIMER = setTimeout(() => { updateInsets(); syncScroll(); }, 150);
+  }
+
+  function watchLayout() {
+    const sizes = new ResizeObserver(scheduleLayout);
+    document.querySelectorAll(".nav, .hero, .chart-bar, .live-first, .rail-r").forEach(el => sizes.observe(el));
+    window.addEventListener("resize", scheduleLayout);
+    window.addEventListener("scroll", syncScroll, { passive: true });
+    document.fonts.ready.then(scheduleLayout);
   }
 
   /* ========================================================================
@@ -297,6 +357,8 @@
         el.classList.toggle("hidden", !PREFS.widgets[w.id]);
       });
     }
+    document.body.classList.toggle("no-scene", !PREFS.widgets.scene3d);
+    scheduleLayout();
     renderLogSeg();
     renderLogs();
     if (CURRENT_TAB === "live") {
@@ -782,6 +844,7 @@
         if (wrap) {
           window.Greenhouse3D.init(wrap);
           SCENE_INIT = true;
+          scheduleLayout();
         }
       }
       window.Greenhouse3D?.update?.({
@@ -1440,7 +1503,7 @@
      ======================================================================== */
   document.addEventListener("DOMContentLoaded", () => {
     // Tabs, wordmark & clickable tiles
-    document.querySelectorAll("[data-tab]").forEach(el => {
+    document.querySelectorAll("[data-tab]:not(body)").forEach(el => {
       el.addEventListener("click", e => { e.preventDefault(); switchTab(el.dataset.tab); });
     });
     document.querySelectorAll("[data-go]").forEach(el => {
@@ -1557,7 +1620,13 @@
 
     // 3D view: real world or wireframe construct
     const viewSwitch = document.querySelector(".view-switch");
+    let fadeTimer = 0;
     const setView = (view, opts) => {
+      // Colours cross-fade only after a click, not at start or on a tab change
+      clearTimeout(fadeTimer);
+      document.body.classList.toggle("scene-fade", !opts?.instant);
+      fadeTimer = setTimeout(() => document.body.classList.remove("scene-fade"), 1600);
+      document.body.dataset.scene = view;
       viewSwitch.dataset.view = view;
       viewSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.view === view)));
       window.Greenhouse3D?.setView?.(view, opts);
@@ -1662,6 +1731,7 @@
     });
 
     applyPrefs();
+    watchLayout();
     watchVisibility();
     loadChecks();
     poll();
