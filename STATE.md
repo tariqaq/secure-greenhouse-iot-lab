@@ -27,7 +27,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **30/30 PASS**; VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **81/81 PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## 23 Dec 2026 Live-State Sync (observed)
@@ -71,19 +71,18 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Update:** the clone was one commit behind. It pulled and restarted only what changed in 7 s.
 - **LAN switch:** changing it on a running lab and pressing Start moves the panel and tunnel between `127.0.0.1` and `0.0.0.0`. Other devices get `403` for controls (unit test).
 - **Real denials:** 9 of 9 kinds shown once, right layer and reason, in under 1 s. 1,000 bad messages in 10 s gave exactly 1,000 denials and a `brute-force` alert in 0.97 s.
-- **Independent review:** 8 findings, all fixed. 79 Python tests and `node tests/monitoring.test.cjs` pass.
+- **Independent review:** 8 findings, all fixed. 81 Python tests and `node tests/monitoring.test.cjs` pass.
 - **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
 - **Stop in the launcher (24 Dec, 00:49):** the first real click turned off the VM, Mosquitto and tunnel, but the panel, sensors and log shipper kept running and the window said "Done". They had been started from an administrator terminal, and Windows does not let a normal program see or end those. `Greenhouse.exe` now always runs as administrator, and Stop reports an error if any program is left. Stop from an administrator terminal then ended everything: 0 processes and 0 ports left.
-- **Not tested:** the administrator version of the launcher window, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
+- **Start in the administrator launcher (24 Dec, 00:57):** clicked by the user; everything came up and readings reached Mobius.
+- **Not tested:** Stop, Update and Check clicked in the administrator launcher, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
 
-## Running State (checked 23 Dec 2026, 23:08 +08:00)
+## Running State (checked 24 Dec 2026, 00:58 +08:00)
 
-- The lab was shut down on 24 Dec at 00:52. Before that it was up, started with `launcher/greenhouse.ps1` for this laptop only (no `--lan`).
-- The points below are from the check at 05:55 on the same day.
-
-- All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
-- Broker config, ACL, CRL, Compose file, Node-RED flow and backup script on the live system match the repository. The Mosquitto service now restarts after a failure.
-- Python `unittest` 30/30 PASS, `node tests/monitoring.test.cjs` PASS, `node --check` PASS on `app.js`, `scene3d.js` and `minimal.js`.
+- The user started the lab with `Greenhouse.exe`, running as administrator, with LAN on. Mosquitto, the VM, tunnel, log shipper, Control Panel, both sensors and the bridge run. 30 readings forwarded, 0 rejected, all five event sources online.
+- The panel runs with `--lan` and the tunnel binds `0.0.0.0`. Other devices are view-only.
+- The Mosquitto service restarts after a failure.
+- Tests: 81 Python tests and `node tests/monitoring.test.cjs` pass.
 
 ### VM settings (user instruction, 23 Dec 2026)
 

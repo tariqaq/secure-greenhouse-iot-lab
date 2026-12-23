@@ -1,7 +1,7 @@
 # Resume Runbook — Current Verified Checkpoint
 
 **STATUS: Labs 1–7, Lab 5A, Wave 3 & 22 Dec 2026 Compliance Audit COMPLETE & VERIFIED.**  
-Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
+Updated: 24 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
 
 ---
 
@@ -30,7 +30,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 ### Start everything (after a clean shutdown)
 
-Open `Greenhouse.exe` and click **Start**, or run `powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start` (`-Action stop` shuts down, `-Lan` allows other devices).
+Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. Or run in an administrator terminal `powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start` (`-Action stop` shuts down, `-Lan` allows other devices).
 
 By hand, from the repo root, in this order. Keep the last three running in their own terminals or background tasks.
 
@@ -76,7 +76,7 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 30/30 PASS incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
+- **Offline unit tests:** Python `unittest` (`tests/`, 81/81 PASS on 24 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 4 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
 - **Layered Revocation:** `sensor02` revoked in 90-day CRL + `sensor02b` active across Mosquitto (`6.35 s` recovery, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`).

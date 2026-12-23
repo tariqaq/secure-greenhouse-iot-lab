@@ -138,7 +138,7 @@ The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live t
 
 ## 6. Acceptance tests
 
-**Launcher:** starts from everything stopped until readings reach Mobius; stops until the VM is `poweroff` and no lab process or port is left; a killed tunnel comes back; closing the window keeps the lab running; no administrator prompt after the first; no TLS error in `mosquitto.log` caused by status checks; works in a folder with a space in its name; Update tested in a separate clone, including local changes, no network and replacing the running exe.
+**Launcher:** starts from everything stopped until readings reach Mobius; stops until the VM is `poweroff` and no lab process or port is left; a killed tunnel comes back; closing the window keeps the lab running; after the prompt when the launcher opens, no administrator prompt after the first; no TLS error in `mosquitto.log` caused by status checks; works in a folder with a space in its name; Update tested in a separate clone, including local changes, no network and replacing the running exe.
 
 **Events:** unit tests with real log lines for every reason in 4.3. Live run of `scripts/verify-mqtt.py` and `scripts/verify-platform.py`: each known denial appears once, at the right stage, with the right reason, within 1 s. During 10 minutes of normal running, zero denials, and the accepted count equals the messages in the broker log.
 

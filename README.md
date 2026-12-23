@@ -73,7 +73,7 @@ A cardboard greenhouse for the ESP32-S3 node. The board slides into a compartmen
 
 **On a laptop that is already set up**
 
-Open `Greenhouse.exe` and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
+Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
 
 The commands behind it are in [RESUME.md](RESUME.md).
 
