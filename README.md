@@ -51,7 +51,7 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 
 | Tab | Shows |
 |---|---|
-| Live | Readings, service health and the 3D greenhouse |
+| Live | Readings, service health, the 3D greenhouse with every accepted and denied packet, totals and an event feed |
 | Sensors | On and off switches, latest readings |
 | Logs | Mosquitto, nginx, SSH, Docker, bridge and sensor logs |
 | System | VM and laptop load, services, containers, ports |
@@ -73,16 +73,13 @@ A cardboard greenhouse for the ESP32-S3 node. The board slides into a compartmen
 
 **On a laptop that is already set up**
 
-```powershell
-VBoxManage startvm iot_ubuntu_server --type gui
-.local\Scripts\python.exe src\control_panel\server.py
-```
+Open `Greenhouse.exe` and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
 
-The log shipper and SSH tunnel commands are in [RESUME.md](RESUME.md).
+The commands behind it are in [RESUME.md](RESUME.md).
 
 **On another laptop, with the shared VM**
 
-Follow [share/SETUP.md](share/SETUP.md). Four double-click scripts install, start, stop and check everything.
+Clone this repository, open `Greenhouse.exe` and choose the VM file. It installs Mosquitto and Python, sets the network and starts everything. Steps: [share/SETUP.md](share/SETUP.md). The VM and its keys are shared privately and are not in this repository.
 
 **From nothing, with a fresh Ubuntu VM and new keys**
 
@@ -92,7 +89,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase all -DryRu
 
 This prints the plan without changing anything. See the [setup guide](docs/REPRODUCIBLE_SETUP.md).
 
-**LAN viewing:** start the panel with `--lan`. Other devices can look and export, but only the host can control. The connection is plain HTTP, so sign in to Grafana and Node-RED only on the host.
+**LAN viewing:** turn on **LAN** in the launcher before Start. Other devices can look and export, but only the host can control. The connection is plain HTTP, so sign in to Grafana and Node-RED only on the host.
 
 ## Tests
 
@@ -110,7 +107,8 @@ node tests/monitoring.test.cjs
 | `src/` | Sensor simulator, bridge, signed updater, log shipper, Control Panel |
 | `deploy/` | Mosquitto, nginx, Mobius, Node-RED and Grafana configuration |
 | `scripts/` | Certificates and CRL, setup, live verification |
-| `share/` | Setup guide and scripts for a second laptop |
+| `launcher/` | Source of `Greenhouse.exe` and the lab script behind it |
+| `share/` | Setup guide for a second laptop |
 | `tests/` | Offline tests |
 | `threatmodel/` | OWASP Threat Dragon model |
 | `docs/` | Lab answers, design, reports, presentation, enclosure |

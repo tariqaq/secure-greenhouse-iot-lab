@@ -306,7 +306,7 @@ namespace Greenhouse
             start.Enabled = stop.Enabled = check.Enabled = needButton.Enabled = idle;
             start.Primary = last == null || !last.AllUp;
             start.Invalidate();
-            update.Enabled = idle && behind > 0;
+            update.Enabled = idle && (behind > 0 || blocked != null); // a click shows the reason
             update.Text = behind > 0 ? "Update (" + behind + ")" : "Update";
             update.Invalidate();
             if (trayStart != null) trayStart.Enabled = trayStop.Enabled = idle;

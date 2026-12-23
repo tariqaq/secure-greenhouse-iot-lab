@@ -868,6 +868,11 @@ try {
             SetupNetwork
             SetupVm
             Step '6. Mosquitto, firewall and hosts'
+            # Only stopped: that needs no administrator
+            if ((HasGrant) -and -not (Listening $HostIp 8883)) {
+                try { Start-Service mosquitto } catch { }
+                for ($i = 0; $i -lt 10 -and -not (Listening $HostIp 8883); $i++) { Start-Sleep 1 }
+            }
             RunAdmin
             StartLab
         }

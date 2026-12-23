@@ -2,6 +2,8 @@
 
 This guide explains how to reproduce the **Smart Greenhouse Temperature & Humidity Monitoring System** security testbed from scratch on any fresh Windows 11 laptop with Oracle VirtualBox installed—either via direct PowerShell execution (`scripts/setup-all.ps1`) or via an AI agent using the VirtualBox MCP server.
 
+If you have the shared VM and its keys, use `Greenhouse.exe` instead: `share/SETUP.md`. This guide builds a new VM with new keys.
+
 ---
 
 ## 1. Prerequisites
