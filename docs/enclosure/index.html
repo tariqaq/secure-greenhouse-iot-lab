@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cardboard Greenhouse Build Guide</title>
+<meta name="description" content="Step-by-step 3D build guide for a cardboard greenhouse model that holds an ESP32-S3 with a DHT22 and a DHT11 sensor.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#2c6a4f,#0f2a1f);--bg2:light-dark(#1d4d39,#081a13);--panel:light-dark(#ffffff,#16241d);--ink:light-dark(#14231c,#e9f3ec);--soft:light-dark(#53655c,#a3b6ab);--line:light-dark(#d5dfd9,#2d4238);--key:light-dark(#ffd43b,#ffd43b);--on:light-dark(#14231c,#14231c);--sel:light-dark(#eaf3ee,#20342a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+.stage{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 42%,var(--bg),var(--bg2))}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.tags{position:absolute!important;inset:0;pointer-events:none;overflow:hidden}
+header{text-shadow:0 1px 3px #0009,0 0 18px #000a}
+header{position:absolute;left:max(24px,env(safe-area-inset-left,0px));top:max(20px,env(safe-area-inset-top,0px));color:#fff;pointer-events:none;z-index:2}
+h1{font:700 clamp(27px,3vw,40px)/1.05 "Barlow Semi Condensed",Barlow,sans-serif;margin:0;text-wrap:balance}
+header p{margin:6px 0 0;font-size:17px;color:#d8ebe0}
+.views{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;z-index:2}
+button{font:500 16px/1.2 Barlow,"Segoe UI",sans-serif;color:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:8px 14px}
+button:hover{background:var(--sel)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+button[aria-pressed=true]{background:var(--key);border-color:var(--key);color:var(--on);font-weight:600}
+aside{background:var(--panel);overflow-y:auto;padding:22px 20px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:20px}
+h2{font:600 18px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;margin:0 0 8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#phase{margin:2px 0 0;color:var(--soft)}
+.seg button,.two button{padding:8px 6px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--key)}
+.info{background:var(--sel);border-radius:8px;padding:14px 16px}
+.info b{font:600 20px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;display:block}
+.info span{color:var(--soft);display:block;margin:2px 0 6px;font-variant-numeric:tabular-nums}
+.info p{margin:0}
+#list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+#list button{width:100%;text-align:left;border-color:transparent;padding:8px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#list small{font-size:14px;color:var(--soft);font-weight:400;text-align:right;font-variant-numeric:tabular-nums}
+#list button[aria-pressed=true] small{color:inherit}
+.tag{background:#fff;color:#14231c;border-radius:5px;padding:3px 8px;font:500 14px/1.3 Barlow,"Segoe UI",sans-serif;white-space:nowrap;box-shadow:0 1px 4px #0005}
+.tag b{font-weight:600;background:#1d4d39;color:#fff;border-radius:4px;padding:0 5px;margin-right:4px;font-variant-numeric:tabular-nums}
+.tag.min b{margin:0}
+.tag i{font-style:normal;color:#4a5c53;font-variant-numeric:tabular-nums}
+.tag.kt{padding:2px 6px 2px 3px}.tag.kt.min{padding:2px 3px}
+#nav{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px}
+#nav button:disabled{opacity:.45;cursor:default}
+#next{background:var(--key);border-color:var(--key);color:var(--on);font-weight:600}
+.num{margin:0 0 2px;color:var(--soft);font-variant-numeric:tabular-nums}
+#title{font-size:24px;margin:0 0 8px;text-wrap:balance}
+#body p,#body ul{margin:0 0 10px}#body ul{padding-left:20px;display:grid;gap:3px}#body>:last-child{margin-bottom:0}
+.warn{background:light-dark(#fff1cf,#3b2d10);color:light-dark(#5f3d00,#ffdc93);border-radius:8px;padding:10px 12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#steps{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+#steps button{width:100%;display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:center;text-align:left;border-color:transparent;padding:6px 10px 6px 6px}
+#steps span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums}
+#steps .done span{background:var(--sel)}
+#steps [aria-current=step]{background:var(--sel);font-weight:600}#steps [aria-current=step] span{background:var(--key);border-color:var(--key);color:var(--on)}
+#list b{display:inline-block;min-width:26px;font-weight:600;font-variant-numeric:tabular-nums}
+#info svg{display:block;width:100%;height:auto;margin-top:12px}
+#info svg text{font:500 12.5px Barlow,"Segoe UI",sans-serif;fill:var(--ink);text-anchor:middle}
+.guide-only,.explore-only{display:flex;flex-direction:column;gap:20px}
+.app[data-mode=guide] .explore-only,.app[data-mode=explore] .guide-only{display:none}
+.tag.size{background:var(--key);font-weight:600;font-variant-numeric:tabular-nums}
+.fail{position:absolute;inset:0;display:grid;place-items:center;color:#fff;padding:32px;text-align:center}
+@media(max-width:860px){html,body{height:auto}.app{height:auto;grid-template-columns:minmax(0,1fr)}.stage{height:58svh;min-height:380px}.views{gap:6px;bottom:10px;left:10px;right:10px}.views button{padding:6px 11px;font-size:15px}header{left:16px;top:max(14px,env(safe-area-inset-top,0px))}header p{font-size:15px}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-mode="guide">
+  <main class="stage" id="stage">
+    <header><h1>Cardboard greenhouse</h1><p>30 cm wide, 24 cm deep, 42.6 cm tall</p></header>
+    <div class="views" id="views" role="group" aria-label="Camera view"></div>
+  </main>
+  <aside>
+    <div class="pair" id="mode" role="group" aria-label="Mode"><button data-m="guide">Step by step</button><button data-m="explore">Explore</button></div>
+    <div class="guide-only">
+      <div id="nav"><button id="prev">Back</button><button id="replay">Replay</button><button id="next">Next</button></div>
+      <article aria-live="polite"><p class="num" id="num"></p><h2 id="title"></h2><div id="body"></div></article>
+      <div class="pair" role="group" aria-label="Labels"><button id="gNames">Names</button><button id="gSizes">Sizes</button></div>
+    </div>
+    <div class="explore-only">
+      <section><h2>Walls</h2><div class="seg" id="walls" role="group" aria-label="Walls"></div></section>
+      <section><h2>Show</h2><div class="two" role="group" aria-label="Show">
+        <button id="lift">Lift roof</button><button id="names">Names</button><button id="sizes">Sizes</button><button id="door">Open door</button></div></section>
+      <section><h2><label for="out">Take the ESP out</label></h2><input id="out" type="range" min="0" max="100" value="0" aria-describedby="phase"><p id="phase"></p></section>
+      <section><h2><label for="apart">Pull apart</label></h2><input id="apart" type="range" min="0" max="100" value="0"></section>
+    </div>
+    <section class="info" id="info" aria-live="polite"></section>
+    <section class="guide-only" style="gap:0"><h2>Steps</h2><ol id="steps"></ol></section>
+    <section><h2>Parts</h2><ul id="list"></ul></section>
+  </aside>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+/* 1 unit = 1 cm. x = right, y = up, z = towards the front. The table is y = 0. */
+const W=30, D=24, T=0.3, POST=2, BAY=8, WALL=18, RISE=13.6, LIP=2;
+const FLOOR=T+BAY, TOP=FLOOR+T, EAVE=TOP+WALL, ROOF=EAVE+POST, PEAK=ROOF+14;
+const HOLE=6, RAIL=3.3, SLAB=1.5, BOARD_Y=RAIL+SLAB, BOARD_Z=3.3, OUT=12.5;
+
+const $=i=>document.getElementById(i), stage=$('stage');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
+catch(e){stage.insertAdjacentHTML('beforeend','<div class="fail">This browser could not start 3D graphics. Try Chrome, Edge or Safari with hardware acceleration on.</div>');throw e;}
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.02;
+stage.prepend(renderer.domElement);
+const tagR=new CSS2DRenderer(); tagR.domElement.className='tags'; renderer.domElement.after(tagR.domElement);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(24,1,2,1800);
+const pm=new THREE.PMREMGenerator(renderer); scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture; scene.environmentIntensity=0.7;
+const sun=new THREE.DirectionalLight(0xfff1dc,2.6); sun.position.set(34,62,40); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-50,right:50,top:60,bottom:-40,near:5,far:170}); sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.06; sun.shadow.radius=5; scene.add(sun);
+const cool=new THREE.DirectionalLight(0xe6efff,0.9); cool.position.set(-40,30,-30); scene.add(cool);
+const controls=new OrbitControls(camera,renderer.domElement);
+Object.assign(controls,{enableDamping:!still,dampingFactor:0.09,minDistance:8,maxDistance:900,maxPolarAngle:Math.PI*0.495});
+
+/* ---------- Materials ---------- */
+function tex(w,h,draw,repeat){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat[0],repeat[1]);}return t;}
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const kraftT=tex(768,768,(c,w,h)=>{c.fillStyle='#bb8c55';c.fillRect(0,0,w,h);
+  for(let x=0;x<w;x+=24){const g=c.createLinearGradient(x,0,x+24,0);g.addColorStop(0,'#0000');g.addColorStop(.5,'#5a36100d');g.addColorStop(1,'#0000');c.fillStyle=g;c.fillRect(x,0,24,h);}
+  for(let i=0;i<5200;i++){c.strokeStyle=rnd()>.5?'#ecca9626':'#6f461c22';c.lineWidth=.6+rnd();const x=rnd()*w,y=rnd()*h,a=rnd()*6.3,l=3+rnd()*11;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke();}
+},[1/16,1/16]);
+const fluteT=tex(140,60,(c,w,h)=>{c.fillStyle='#6b4a26';c.fillRect(0,0,w,h);c.fillStyle='#d3aa74';c.fillRect(0,0,w,11);c.fillRect(0,h-11,w,11);c.strokeStyle='#d3aa74';c.lineWidth=9;c.beginPath();for(let x=-4;x<=w+4;x++){const y=h/2+Math.cos(x/w*Math.PI*2)*(h/2-13);x<-3?c.moveTo(x,y):c.lineTo(x,y);}c.stroke();},[1/0.7,1/T]);
+const std=(color,o)=>new THREE.MeshStandardMaterial({color,roughness:.7,...o});
+const kraft=new THREE.MeshStandardMaterial({map:kraftT,roughness:.93}), flute=new THREE.MeshStandardMaterial({map:fluteT,roughness:.95});
+const filmT=tex(512,512,(c,w,h)=>{c.fillStyle='rgba(225,243,250,.07)';c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2);c.rotate(-.6);for(const[x,b,a]of[[-150,70,.2],[-60,22,.26],[130,110,.13]]){const g=c.createLinearGradient(x,0,x+b,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,'+a+')');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(x,-h,b,h*2);}c.restore();},[1/26,1/26]);filmT.offset.set(.5,.5);
+const film=new THREE.MeshPhysicalMaterial({map:filmT,color:0xffffff,transparent:true,roughness:.06,metalness:0,envMapIntensity:.8,side:THREE.DoubleSide,depthWrite:false});
+const black=std(0x17191b,{roughness:.55}), metal=std(0xc9cdd0,{metalness:.9,roughness:.32}), white=std(0xf3f4f1,{roughness:.5});
+
+/* ---------- Shapes ---------- */
+function mesh(geo,mat,parent,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=mat!==film;m.receiveShadow=true;parent.add(m);return m;}
+/* A cardboard box or sheet. Edges as thin as the board show the corrugation. */
+function card(w,h,d,parent,x,y,z){
+  const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+  const mats=dims.map(([u,v],f)=>{const thin=Math.min(u,v)<=T*2+.01,turn=thin&&u<v;for(let i=f*4;i<f*4+4;i++){const a=uv.getX(i)*u,b=uv.getY(i)*v;turn?uv.setXY(i,b,a):uv.setXY(i,a,b);}return thin?flute:kraft;});
+  return mesh(g,mats,parent,x,y,z);
+}
+function box(w,h,d,mat,p,x,y,z){return mesh(new THREE.BoxGeometry(w,h,d),mat,p,x,y,z);}
+function cyl(r,h,mat,p,x,y,z,r2=r,s=12){return mesh(new THREE.CylinderGeometry(r2,r,h,s),mat,p,x,y,z);}
+function poly(points,holes=[]){const s=new THREE.Shape(points.map(p=>new THREE.Vector2(...p)));holes.forEach(h=>s.holes.push(h instanceof THREE.Path?h:new THREE.Path(h.map(p=>new THREE.Vector2(...p)))));return s;}
+const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+function cut(shape,t,parent){return mesh(new THREE.ExtrudeGeometry(shape,{depth:t,bevelEnabled:false,curveSegments:24}),[kraft,flute],parent);}
+function sheetFilm(shape,parent){return mesh(new THREE.ShapeGeometry(shape),film,parent);}
+
+/* ---------- Pieces ---------- */
+/* kind = one sort of part (numbered if you cut it). piece = one copy of it, with a finished place and a place in the flat layout. */
+const kinds=[],K={},pieces=[],groups=[],G={},model=new THREE.Group();scene.add(model);
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), fmt=n=>String(Math.round(n*10)/10);
+const basis=(x,y,z)=>new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(...x),V(...y),V(...z)));
+const Q={flat:basis([1,0,0],[0,0,-1],[0,1,0]),flatZ:basis([0,0,-1],[-1,0,0],[0,1,0]),down:basis([1,0,0],[0,0,1],[0,-1,0]),front:new THREE.Quaternion(),back:basis([-1,0,0],[0,1,0],[0,0,-1]),right:basis([0,0,-1],[0,1,0],[1,0,0]),left:basis([0,0,1],[0,1,0],[-1,0,0]),
+  strip:basis([0,1,0],[0,0,-1],[-1,0,0]),alongX:basis([0,0,1],[1,0,0],[0,1,0]),alongZ:basis([1,0,0],[0,0,1],[0,-1,0])};
+function group(id,name,apart,tag){const g=new THREE.Group();g.userData={name,apart:V(...apart)};model.add(g);groups.push(g);G[id]=g;
+  if(tag){const e=document.createElement('div');e.className='tag';e.textContent=name;const o=new CSS2DObject(e);o.position.set(...tag);o.visible=false;g.add(o);g.userData.tag=o;}return g;}
+let num=0;
+function kind(id,name,w,h,o={}){const k={id,name,w,h,holes:[],note:'',size:w?fmt(w)+' × '+fmt(h)+' cm':'',...o,no:o.free?0:++num,pcs:[]};
+  if(w){k.shape=()=>{const s=poly(o.outline?o.outline.map(([x,y])=>[x-w/2,y-h/2]):rect(-w/2,-h/2,w,h));k.holes.forEach(q=>{if(q.notch)return;if(q.r){const c=new THREE.Path();c.absarc(q.cx-w/2,q.cy-h/2,q.r,0,Math.PI*2,true);s.holes.push(c);}else s.holes.push(new THREE.Path(rect(q.x-w/2,q.y-h/2,q.w,q.h).map(p=>new THREE.Vector2(...p))));});return s;};}
+  const e=document.createElement('div');e.className='tag kt';k.tag=new CSS2DObject(e);k.tag.visible=false;scene.add(k.tag);kinds.push(k);K[id]=k;return k;}
+function piece(id,g,o,q,p,x={}){const k=K[id];g.add(o);o.userData.kind=id;const P={k,o,i:k.pcs.length,hp:V(...p),hq:q.clone(),anchor:V(0,0,0),off:g.userData.off||V(0,0,0),...x};o.position.copy(P.hp);o.quaternion.copy(P.hq);k.pcs.push(P);pieces.push(P);return P;}
+function sheet(id,g,q,p,x){const k=K[id];let m;
+  if(k.film){k.geo??=new THREE.ShapeGeometry(k.shape());m=mesh(k.geo,film,g);k.edge??=new THREE.EdgesGeometry(k.geo);m.add(new THREE.LineSegments(k.edge,edgeM));}
+  else{k.geo??=new THREE.ExtrudeGeometry(k.shape(),{depth:T,bevelEnabled:false,curveSegments:24}).translate(0,0,-T/2);m=mesh(k.geo,[kraft,flute],g);
+    m.userData.cuts=k.holes.map(h=>{const s=h.r?new THREE.Shape():poly(rect(h.x-k.w/2,h.y-k.h/2,h.w,h.h));if(h.r)s.absarc(h.cx-k.w/2,h.cy-k.h/2,h.r,0,Math.PI*2);const c=cut(s,T,m);c.position.z=-T/2;c.visible=false;return c;});}
+  return piece(id,g,m,q,p,x);}
+const edgeM=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.55});
+/* A square tube folded from one flat strip: four 2 cm faces and a 1.5 cm glue flap. Its length runs along y. */
+function tube(id,g,q,p,x){const L=K[id].h,o=new THREE.Group(),inner=new THREE.Group();inner.position.set(-1,0,-1);o.add(inner);const hs=[];let at=inner,flap;
+  for(let i=0;i<5;i++){const h=new THREE.Group();if(i){h.position.x=2;hs.push(h);}at.add(h);const w=i<4?2:1.5;flap=card(w-.05,L,T,h,w/2,0,T/2);at=h;}
+  const c=(a)=>Math.min(1,Math.max(0,a));o.userData.fold=f=>{hs.forEach((h,i)=>h.rotation.y=-Math.PI/2*c(f*4-i));flap.position.z=T/2+T*c(f*4-3);};o.userData.fold(1);
+  return piece(id,g,o,q,p,{...x,tube:true});}
+
+const TUBE='Press lines at 2, 4, 6 and 8 cm, fold, then glue the 1.5 cm flap inside.';
+kind('base','Base',W,D,{note:'Everything stands on it.'});
+kind('postL','Lower posts',9.5,8,{score:[2,4,6,8],done:'2 × 2 × 8 cm',note:TUBE});
+kind('railS','Rail supports',10.3,2.7,{note:'Hold up the ledges.'});
+kind('railL','Rail ledges',10.3,1,{note:'The board and the slab slide on these.'});
+kind('railG','Rail guides',10.3,4.9,{note:'Keep the board straight while it slides.'});
+kind('stop','Back stop',6,1.9,{note:'Stops the board right under the hole.'});
+kind('skB','Compartment back',26,8,{note:'Closes the back of the compartment.'});
+kind('skS','Compartment sides',20,8,{note:'Close the left and right of the compartment.'});
+kind('slab','Slab layers',5.8,9.6,{fin:'1.5 cm thick',note:'Glued into one slab, 1.5 cm thick. It lifts the board so the sensors reach the hole.'});
+kind('door','Door',25.8,7.8,{holes:[{x:11.7,y:5.2,w:1.5,h:2.6,notch:true}],outline:[[0,0],[25.8,0],[25.8,7.8],[13.2,7.8],[13.2,5.2],[11.7,5.2],[11.7,7.8],[0,7.8]],note:'Folds down on a tape hinge. The notch is for the USB cable. Drawn from the front.'});
+kind('strip','Door strips',7.2,2.7,{fin:'2 stacks, 0.9 cm thick',note:'Two stacks of three. With the door open, they carry on the rails outwards.'});
+kind('deck','Floor',W,D,{holes:[{x:12,y:9,w:6,h:6}],note:'The hole lets both sensors feel the air above.'});
+kind('postU','Upper posts',9.5,18,{score:[2,4,6,8],done:'2 × 2 × 18 cm',note:TUBE});
+kind('beamL','Long beams',9.5,30,{score:[2,4,6,8],done:'2 × 2 × 30 cm',note:TUBE});
+kind('beamS','Short beams',9.5,20,{score:[2,4,6,8],done:'2 × 2 × 20 cm',note:TUBE});
+kind('potB','Planter bases',5.4,13.4,{note:'Sit inside the planter walls.'});
+kind('potS','Planter sides',14,4,{note:'Long walls of the planters.'});
+kind('potE','Planter ends',5.4,4,{note:'Fit between the two long walls.'});
+kind('wallF','Front wall',30.6,20,{holes:[{x:3.3,y:1.8,w:24,h:15}],note:'One big window.'});
+kind('wallB','Back wall',30.6,20,{holes:[{x:3.3,y:3,w:11,h:13.5},{x:16.3,y:3,w:11,h:13.5}],note:'Two windows.'});
+kind('wallS','Side walls',24,20,{holes:[{x:3,y:3,w:8,h:13.5},{x:13,y:3,w:8,h:13.5}],note:'Two windows each.'});
+kind('glF','Front/back plastic',25.6,16.6,{film:true,note:'One clear sheet behind the front window, one behind the back windows. Each fits on an A4 sheet.'});
+kind('glS','Side plastic',19.8,16.6,{film:true,note:'One clear sheet behind each side wall. Fits on an A4 sheet.'});
+kind('gable','Gables',31.4,15.6,{holes:[{cx:15.7,cy:7,r:2.2}],marks:[1.6],outline:[[0,0],[31.4,0],[31.4,1.64],[15.7,15.6],[0,1.64]],note:'The vent is 4.4 cm across. Its centre is 7 cm from the bottom, in the middle. Leave it open so air can move.'});
+kind('lip','Roof rims',24.8,1.6,{note:'Join the two gables along the sides. They keep the roof from sliding off.'});
+kind('roofP','Roof panels',26,21.5,{holes:[{x:3.4,y:4,w:8.4,h:13},{x:14.2,y:4,w:8.4,h:13}],note:'Two windows each. The bottom edge in the drawing is the lower edge of the roof.'});
+kind('glR','Roof plastic',20.8,14.6,{film:true,note:'One clear sheet under each roof panel. Fits on an A4 sheet.'});
+kind('sign','Name sign',0,0,{free:true,size:'13.4 × 2 cm',note:'Printed on paper.'});
+kind('flowers','Flowers',0,0,{free:true,note:'Paper flowers on brown paper or foam.'});
+
+group('base','Base',[0,0,0],[9,.4,12.4]);sheet('base',G.base,Q.flat,[0,T/2,0]);
+group('legs','Lower posts',[0,2.5,0]);for(const x of[-14,14])for(const z of[11,-11])tube('postL',G.legs,Q.front,[x,T+BAY/2,z]);
+group('skirt','Compartment walls',[0,2.5,-9]);sheet('skB',G.skirt,Q.back,[0,T+BAY/2,-11.85]);sheet('skS',G.skirt,Q.left,[-14.85,T+BAY/2,0]);sheet('skS',G.skirt,Q.right,[14.85,T+BAY/2,0]);
+group('rails','Rails',[0,0,0],[-6.2,1.2,7]);
+for(const s of[-1,1]){const q=s<0?Q.left:Q.right;sheet('railS',G.rails,q,[s*2.15,T+1.35,3.75]);sheet('railL',G.rails,Q.flatZ,[s*2.5,RAIL-T/2,3.75]);sheet('railG',G.rails,q,[s*3.15,T+2.45,3.75]);}
+sheet('stop',G.rails,Q.front,[0,RAIL+.95,-1.25]);
+group('slab','Slab',[0,2.4,0],[6.4,4.2,8]);for(let i=0;i<5;i++)sheet('slab',G.slab,Q.flat,[0,RAIL+T/2+i*T,3.95]);
+const tab=box(1.1,2.4,.06,std(0xd6453b,{roughness:.8}),K.slab.pcs[2].o,1.2,-5.95,0);
+
+/* Door: hinged along the bottom */
+group('door','Fold-down door',[0,0,2.5]);
+const hinge=new THREE.Group();hinge.position.set(0,T,D/2);hinge.userData.off=V(0,T,D/2);G.door.add(hinge);
+sheet('door',hinge,Q.front,[0,3.95,-T/2]);
+const tape=new THREE.MeshStandardMaterial({color:0xcfae78,roughness:.45});
+const doorTape=box(25.8,1.1,.03,tape,K.door.pcs[0].o,0,-3.35,T/2+.02);
+for(const s of[-1,1])for(const j of[-1,0,1])sheet('strip',hinge,Q.strip,[s*2.5+j*T,4,-1.65]);
+{const e=document.createElement('div');e.className='tag';e.textContent='Fold-down door';const o=new CSS2DObject(e);o.position.set(8.5,4.5,.2);o.visible=false;hinge.add(o);G.door.userData.tag=o;}
+
+group('deck','Floor',[0,14,0],[7.5,TOP+.3,9.5]);sheet('deck',G.deck,Q.flat,[0,FLOOR+T/2,0]);
+
+/* Planters */
+const greens=[0x3f8f3a,0x5aa845,0x2f7a3d].map(c=>std(c,{roughness:.8,side:THREE.DoubleSide})), soil=std(0x4a3222,{roughness:1}), centre=std(0xf2b51d);
+const leafG=new THREE.SphereGeometry(1,10,6), petalG=new THREE.SphereGeometry(1,8,6);
+function plant(p,x,z,h,col){const g=new THREE.Group();g.position.set(x,3.3,z);g.rotation.y=rnd()*6.3;p.add(g);const green=greens[rnd()*3|0];
+  cyl(.09,h,green,g,0,h/2,0,.07,6);
+  for(let i=0;i<5;i++){const a=i*2.4,l=mesh(leafG,green,g,Math.cos(a)*.7,h*(.18+i*.13),Math.sin(a)*.7);l.scale.set(.85,.07,.36);l.rotation.set(0,-a,.45);}
+  if(col){const f=new THREE.Group();f.position.y=h;f.rotation.set(.35,0,.15);g.add(f);for(let i=0;i<6;i++){const a=i*Math.PI/3,m=mesh(petalG,col,f,Math.cos(a)*.62,0,Math.sin(a)*.62);m.scale.set(.5,.13,.33);m.rotation.y=-a;}mesh(petalG,centre,f,0,.08,0).scale.set(.32,.2,.32);}}
+
+for(const[s,id,name,cols]of[[-1,'potA','Left planter',[0xe8518a,0xfff3f7,0xf28bb0]],[1,'potB','Right planter',[0xffc93c,0xff8a3d,0xfff6d6]]]){
+  const x=s*9,g=group(id,name,[s*6,22,0],[x,16.5,5]);sheet('potB',g,Q.flat,[x,TOP+T/2,0]);
+  sheet('potS',g,Q.left,[x-2.85,TOP+2,0]);sheet('potS',g,Q.right,[x+2.85,TOP+2,0]);sheet('potE',g,Q.front,[x,TOP+2,6.85]);sheet('potE',g,Q.back,[x,TOP+2,-6.85]);
+  const t=new THREE.Group();box(5.38,.3,13.38,soil,t,0,3.3,0);const pet=cols.map(c=>std(c,{roughness:.75}));
+  [[-1.1,-5.3,4.6],[1.2,-3.9,5.8],[-1,-2.1,6.6],[1.1,-.4,5],[-1.2,1.3,5.6],[1,2.9,6.8],[-.9,4.3,5],[1.2,5.6,4.4]].forEach(([a,b,h],i)=>plant(t,a,b,h,i===3?null:pet[i%pet.length]));
+  piece('flowers',g,t,Q.front,[x,TOP,0],{anchor:V(0,9,0)});}
+
+group('posts','Upper posts',[0,18,0],[-14,26,12]);for(const x of[-14,14])for(const z of[11,-11])tube('postU',G.posts,Q.front,[x,TOP+WALL/2,z]);
+group('beams','Top frame',[0,24,0],[-6,EAVE+1,12]);for(const z of[11,-11])tube('beamL',G.beams,Q.alongX,[0,EAVE+1,z]);for(const x of[-14,14])tube('beamS',G.beams,Q.alongZ,[x,EAVE+1,0]);
+
+/* Walls, with one clear sheet behind each */
+const WY=TOP+10,GY=TOP+9.3;
+group('walls','Walls',[0,18,0],[6,TOP+1.6,12.4]);
+sheet('wallF',G.walls,Q.front,[0,WY,12.15],{bench:V(-17,T/2,-12)});sheet('wallB',G.walls,Q.back,[0,WY,-12.15],{bench:V(17,T/2,-12)});
+sheet('wallS',G.walls,Q.left,[-15.15,WY,0],{bench:V(-14,T/2,12)});sheet('wallS',G.walls,Q.right,[15.15,WY,0],{bench:V(14,T/2,12)});
+sheet('glF',G.walls,Q.front,[0,GY,11.97],{bench:V(-17,T+.03,-12.7)});sheet('glF',G.walls,Q.back,[0,GY,-11.97],{bench:V(17,T+.03,-12.7)});
+sheet('glS',G.walls,Q.left,[-14.97,GY,0],{bench:V(-14,T+.03,11.3)});sheet('glS',G.walls,Q.right,[14.97,GY,0],{bench:V(14,T+.03,11.3)});
+
+/* Roof: a lid. Its rim reaches 2 cm down over the walls. */
+group('roof','Roof',[0,31,0],[8.4,ROOF+7,12.8]);
+sheet('gable',G.roof,Q.front,[0,ROOF-LIP+7.8,12.55]);sheet('gable',G.roof,Q.back,[0,ROOF-LIP+7.8,-12.55]);
+sheet('lip',G.roof,Q.left,[-15.55,ROOF-1.2,0]);sheet('lip',G.roof,Q.right,[15.55,ROOF-1.2,0]);
+const ang=Math.atan2(RISE,15.3),ca=Math.cos(ang),sa=Math.sin(ang);
+kind('ridge','Ridge tape',0,0,{free:true,size:'26 cm long',note:'Closes the gap where the two panels meet.'});
+for(const s of[-1,1]){const u=[-s*ca,sa,0],n=[s*sa,ca,0],q=basis([0,0,-s],u,n),at=(d,o)=>[-u[0]*d+n[0]*o,ROOF+RISE-u[1]*d+n[1]*o,0];
+  sheet('roofP',G.roof,q,at(10.75,T/2));sheet('glR',G.roof,q,at(10.75+.25,-.03));
+  piece('ridge',G.roof,box(26,1.4,.03,tape,G.roof,0,0,0),q,at(.72,T+.02),{anchor:V(0,0,0)});}
+const signT=tex(1024,150,(c,w,h)=>{c.fillStyle='#fdfdf8';c.fillRect(0,0,w,h);c.fillStyle='#1d4d39';c.font='700 92px "Barlow Semi Condensed",Barlow,"Segoe UI",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('Smart Greenhouse',w/2,h/2+5);});
+document.fonts?.load('700 92px "Barlow Semi Condensed"').then(()=>{const c=signT.image.getContext('2d');c.fillStyle='#fdfdf8';c.fillRect(0,0,1024,150);c.fillStyle='#1d4d39';c.fillText('Smart Greenhouse',512,80);signT.needsUpdate=true;dirty=true;}).catch(()=>{});
+{const m=std(0xffffff,{map:signT}),b=box(13.4,1.96,.05,[white,white,white,white,m,white],G.roof,0,0,0);piece('sign',G.roof,b,Q.front,[0,ROOF-.6,12.74]);}
+
+/* ---------- Electronics, sized from the photos (400-hole breadboard, 2.54 mm pitch) ---------- */
+const P=.254, rowZ=n=>-4.15+.467+(n-1)*P, colX=c=>{const i='abcdefghij'.indexOf(c);return i<5?-1.397+i*P:.381+(i-5)*P;};
+group('board','ESP32 and sensors',[0,5.2,0],[4.4,BOARD_Y+.9,BOARD_Z+3.4]);
+const place=(id,name,size,note,tag)=>{kind(id,name,0,0,{free:true,size,note});const g=new THREE.Group();piece(id,G.board,g,Q.front,[0,BOARD_Y,BOARD_Z],{anchor:V(...(tag||[0,.9,3.6]))});return g;};
+const bb=place('bb','Breadboard','5.5 × 8.3 cm','Your wired board, unchanged. The sensors stay plugged in.');
+{const t=tex(1100,1660,(c,w,h)=>{const s=200,X=x=>(x+2.75)*s,Z=z=>(z+4.15)*s;c.fillStyle='#f4f5f2';c.fillRect(0,0,w,h);c.fillStyle='#d9dbd7';c.fillRect(X(-.13),0,.26*s,h);
+  const hole=(x,z)=>{c.fillStyle='#3a3d3f';c.fillRect(X(x)-9,Z(z)-9,18,18);};for(let n=1;n<=30;n++){for(const k of'abcdefghij')hole(colX(k),rowZ(n));}
+  for(let i=0;i<25;i++){const z=-3.45+(i+Math.floor(i/5))*.238;for(const x of[-2.37,-2.116,2.116,2.37])hole(x,z);}
+  for(const[x,k]of[[-2.6,'#d6453b'],[-1.86,'#2f6fde'],[1.86,'#d6453b'],[2.6,'#2f6fde']]){c.fillStyle=k;c.fillRect(X(x)-4,80,8,h-160);}
+  c.fillStyle='#8a8f90';c.font='500 26px Arial';c.textAlign='center';for(const k of'abcdefghij')c.fillText(k,X(colX(k)),h-22);});
+box(5.5,.85,8.3,[white,white,std(0xffffff,{map:t,roughness:.55}),white,white,white],bb,0,.425,0);for(const z of[-2.6,2.6])box(.2,.45,.4,white,bb,-2.82,.3,z);}
+
+const esp=place('esp','ESP32-S3 board','2.8 × 5.7 cm','Both USB-C sockets face the door.',[4.4,.9,3.4]);
+{const cx=.127,z0=rowZ(9)-.15,z1=rowZ(30)+.25,len=z1-z0,cz=(z0+z1)/2,py=1.18;
+const L='3V3 3V3 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND'.split(' '),R='GND TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND GND'.split(' ');
+const t=tex(700,1430,(c,w,h)=>{c.fillStyle='#141618';c.fillRect(0,0,w,h);c.fillStyle='#e6e8e8';c.font='600 27px Arial';for(let i=0;i<22;i++){const y=(rowZ(9+i)-z0)/len*h+9;c.textAlign='left';c.fillText(L[i],66,y);c.textAlign='right';c.fillText(R[i],w-66,y);}});
+box(2.79,.16,len,[black,black,std(0xffffff,{map:t,roughness:.45}),black,black,black],esp,cx,py,cz);
+const yellow=std(0xf0c419),pin=new THREE.InstancedMesh(new THREE.CylinderGeometry(.03,.06,.2,6),metal,44),M=new THREE.Matrix4();
+[colX('b'),colX('j')].forEach((x,s)=>{box(.25,.25,5.59,yellow,esp,x,.975,rowZ(19.5));for(let i=0;i<22;i++)pin.setMatrixAt(s*22+i,M.makeTranslation(x,1.35,rowZ(9+i)));});esp.add(pin);
+box(1.8,.08,2.55,black,esp,cx,1.3,z0+.7);
+const sh=tex(320,350,(c,w,h)=>{c.fillStyle='#c3c6c7';c.fillRect(0,0,w,h);c.fillStyle='#6d7274';c.textAlign='center';c.font='600 44px Arial';c.fillText('S3-N16R8',w/2,150);c.font='500 30px Arial';c.fillText('WiFi+BT MODEL',w/2,205);});
+box(1.58,.24,1.75,[metal,metal,std(0xffffff,{map:sh,metalness:.55,roughness:.4}),metal,metal,metal],esp,cx,1.46,z0+1.07);
+for(const x of[-.62,.62]){box(.9,.32,.73,metal,esp,cx+x,1.42,z1-.31);box(.72,.17,.02,black,esp,cx+x,1.42,z1+.057);}
+box(.5,.16,.5,white,esp,cx-.42,1.34,2.35);box(.5,.1,.5,black,esp,cx+.42,1.31,2.3);box(.65,.16,.35,black,esp,cx-.45,1.34,1.25);box(.33,.15,.18,std(0xe0a11f),esp,cx-.45,1.34,.85);
+for(const z of[1,1.5]){box(.42,.15,.35,metal,esp,cx+.45,1.33,z);cyl(.1,.12,black,esp,cx+.45,1.46,z);}}
+
+const d22=place('dht22','DHT22 sensor','1.5 × 2.5 cm','White. Its top sits about 0.7 cm above the floor.',[-.6,4.8,-3.3]), d11=place('dht11','DHT11 sensor','1.2 × 1.6 cm','Blue. Its top sits just inside the hole.',[1.2,3.6,-3.3]);
+{const slot=(bg,rows,cols)=>tex(150,200,(c,w,h)=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle='#1c2022';for(let r=0;r<rows;r++)for(let k=0;k<cols;k++)c.fillRect(w*(.17+k*.66/cols),h*(.12+r*.8/rows),w*.44/cols,h*.36/rows);});
+const w22=std(0xf6f7f5,{roughness:.45}),b11=std(0x2a9ac4,{roughness:.45}),z=-3.3;
+box(.77,2.08,1.51,[w22,std(0xffffff,{map:slot('#f6f7f5',6,3)}),w22,w22,w22,w22],d22,-.64,3.04,z);
+{const s=poly([[-.55,0],[.55,0],[.32,.42],[-.32,.42]]);const h=new THREE.Path();h.absarc(0,.2,.12,0,6.3,true);s.holes.push(h);const m=mesh(new THREE.ExtrudeGeometry(s,{depth:.2,bevelEnabled:false}),w22,d22,-.25,4.08,z);m.rotation.y=-Math.PI/2;}
+box(.16,2.75,1.5,black,d22,-.15,2.45,z);
+const g=new THREE.Group();g.rotation.z=-.06;g.position.x=.05;d11.add(g);box(.55,1.55,1.2,[std(0xffffff,{map:slot('#2a9ac4',4,3)}),b11,b11,b11,b11,b11],g,.62,2.46,z);box(.16,2,1.35,black,g,.24,2.1,z);
+for(const s of[-.3,.45])for(const n of[2,3,4])box(.06,.5,.06,metal,s<0?d22:d11,s,1.05,rowZ(n));}
+
+/* Jumper wires, kept under the floor: nothing here goes above 3.3 cm */
+const wires=place('wires','Jumper wires','Keep them below 3.3 cm','Bend the loops down to the sides so they fit under the floor.',[-7.4,2.6,-.6]);
+{const H=2.25,plug=(x,z)=>box(.25,1.4,.25,black,wires,x,H-.7,z),a=colX('a'),j=colX('j')+.02;
+const run=(col,p)=>{const q=p.map(v=>new THREE.Vector3(...v));plug(q[0].x,q[0].z);plug(q.at(-1).x,q.at(-1).z);const A=q[0].clone().setY(H+.45),B=q.at(-1).clone().setY(H+.45);
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([q[0],A,...q.slice(1,-1),B,q.at(-1)],false,'centripetal'),90,.068,8),std(col,{roughness:.45}),wires);};
+run(0x7c8084,[[a,H,rowZ(1)],[-2.5,3.05,-3.9],[-5,1.5,-3.2],[-5.3,1.2,-1.8],[-2.8,2.95,-1.6],[a,H,rowZ(9)]]);
+run(0x1f7f83,[[a,H,rowZ(2)],[-2.7,3.1,-3.2],[-5.8,1.1,-1.9],[-5.9,.8,-.3],[-3,2.9,-.7],[a,H,rowZ(12)]]);
+run(0xd93a3a,[[a,H,rowZ(3)],[-2.7,2.95,-2.7],[-6.4,.9,-.6],[-6.3,.5,2.2],[-3.4,2.3,3.5],[a,H,rowZ(30)]]);
+run(0xf0792b,[[colX('b'),H,rowZ(3)],[-.6,3.12,-1.9],[1.6,3.05,-1.5],[4.8,1.8,-1.3],[5.2,1.3,-2.8],[3,2.9,-3.5],[j,H,rowZ(2)]]);
+run(0x5b3a26,[[a,H,rowZ(10)],[.2,3.1,-.9],[2.6,2.85,-.6],[5.3,1.2,-.9],[5.6,.9,-3],[3.2,2.75,-4],[j,H,rowZ(1)]]);
+run(0xf5cf1b,[[a,H,rowZ(13)],[.3,2.98,-.1],[2.8,2.7,.3],[5.8,.9,-.1],[6.1,.6,-2],[3.2,2.8,-2.9],[j,H,rowZ(3)]]);}
+
+const usb=place('usb','USB cable','Leaves through the door notch','Powers the board. Unplug it before you take the board out.',[-6,-3.4,20.5]);
+{const x=.127-.62,y=1.42,cable=std(0x2b3035,{roughness:.6});box(.8,.24,.5,metal,usb,x,y,4.15);box(1.1,.62,2,cable,usb,x,y,5.35);
+mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[x,y,6.2],[x,y,8.6],[x,y-.5,11.2],[x-.1,-1.4,14.6],[x-.3,-3.6,17.4],[x-1.4,-4.55,19.6],[x-5,-4.6,21.2],[x-12,-4.6,21.6],[x-20,-4.6,20.2]].map(p=>new THREE.Vector3(...p)),false,'centripetal'),120,.2,10),cable,usb);}
+
+
+/* ---------- Flat layout: every part on the table ---------- */
+const LAY=[
+ [['base'],['deck'],['wallS',2],['glS',2]],
+ [['wallF'],['wallB'],['gable',2],[['skS',1],['railG',2]]],
+ [['roofP',2],['glF',2],['glR',2]],
+ [['beamL',2],['beamS',2],['postU',4],['postL',2],[['skB',1],['door',1],['lip',1]]],
+ [['slab',5],['potB',2],[['potS',2],['potE',4]],[['railL',1],['railS',1]],[['strip',3],['stop',1]],['flowers',2],['BOARD']]];
+const rowAt=[];
+{const gap=3.4,dim=id=>id==='BOARD'?[15,9]:id==='flowers'?[6,13.4]:[K[id].w,K[id].h];
+ const cell=(c)=>{const list=Array.isArray(c[0])?c:[c];let h=0,w=0;const out=[];for(const[id,cols=1]of list){const[a,b]=dim(id),n=id==='BOARD'?1:K[id].pcs.length,r=Math.ceil(n/cols);for(let i=0;i<n;i++)out.push([id,i,(i%cols)*(a+gap)+a/2,h+Math.floor(i/cols)*(b+gap)+b/2]);w=Math.max(w,cols*(a+gap)-gap);h+=r*(b+gap);}return{w,h:h-gap,out};};
+ const rows=LAY.map(r=>r.map(cell)),H=rows.map(r=>Math.max(...r.map(c=>c.h)));let z=-(H.reduce((a,b)=>a+b+gap,0)-gap)/2;
+ rows.forEach((r,j)=>{let x=-(r.reduce((a,c)=>a+c.w+gap,0)-gap)/2;rowAt.push(z+H[j]/2);for(const c of r){for(const[id,i,cx,cz]of c.out){const X=x+cx,Z=z+cz;
+   if(id==='BOARD')for(const b of['bb','esp','dht22','dht11','wires']){const p=K[b].pcs[0];p.lp=V(X,0,Z);p.lq=Q.front;}
+   else{const p=K[id].pcs[i];p.lq=id==='flowers'?Q.front:Q.flat;p.lp=p.tube?V(X-3.75,1,Z):V(X,id==='flowers'?-3.1:K[id].film?.05:T/2,Z);}}
+   x+=c.w+gap;}z+=H[j]+gap;});}
+
+/* ---------- Cutting mats, 1 cm squares ---------- */
+function makeMat(mw,mh,k,z0){const g=new THREE.Group();scene.add(g);const t=tex(mw*k,mh*k,(c,w,h)=>{c.fillStyle='#1f6f55';c.fillRect(0,0,w,h);const e=2;for(let i=e;i<=mw-e;i++){c.fillStyle=(i-e)%5?'#ffffff1c':'#ffffff55';c.fillRect(i*k-k/24,e*k,k/12,h-2*e*k);}for(let i=e;i<=mh-e;i++){c.fillStyle=(i-e)%5?'#ffffff1c':'#ffffff55';c.fillRect(e*k,i*k-k/24,w-2*e*k,k/12);}
+  c.fillStyle='#ffffffb0';c.font='600 '+k*.72+'px Barlow,Arial';c.textAlign='center';for(let i=0;i<=mw-2*e;i+=5)c.fillText(i,(i+e)*k,h-1.1*k);});
+ const s=new THREE.Shape(),r=1.4,x=mw/2,y=mh/2;s.moveTo(-x+r,-y);s.lineTo(x-r,-y);s.absarc(x-r,-y+r,r,-Math.PI/2,0);s.lineTo(x,y-r);s.absarc(x-r,y-r,r,0,Math.PI/2);s.lineTo(-x+r,y);s.absarc(-x+r,y-r,r,Math.PI/2,Math.PI);s.lineTo(-x,-y+r);s.absarc(-x+r,-y+r,r,Math.PI,Math.PI*1.5);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/mw,1/mh);t.offset.set(.5,.5);
+ const m=mesh(new THREE.ExtrudeGeometry(s,{depth:.3,bevelEnabled:false}),[std(0xffffff,{map:t,roughness:.85}),std(0x14503d)],g,0,-.31,z0);m.rotation.x=-Math.PI/2;m.castShadow=false;return g;}
+const matS=makeMat(64,52,24,3), matL=makeMat(184,150,12,0);
+{const f=mesh(new THREE.PlaneGeometry(700,700),new THREE.ShadowMaterial({opacity:.28}),scene,0,-.32,0);f.rotation.x=-Math.PI/2;f.castShadow=false;}
+
+/* ---------- Dimension lines ---------- */
+const lineM=new THREE.LineBasicMaterial({color:0xffd43b});
+function dims(list){const g=new THREE.Group();g.visible=false;scene.add(g);for(const[a,b,text,tick]of list){const A=V(...a),B=V(...b),t=V(...tick);g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([A,B,A.clone().add(t),A.clone().sub(t),B.clone().add(t),B.clone().sub(t)]),lineM));
+  const e=document.createElement('div');e.className='tag size';e.textContent=text;const o=new CSS2DObject(e);o.position.copy(A).lerp(B,.5);g.add(o);}return g;}
+const showDims=(g,on)=>{g.visible=on;g.traverse(o=>{if(o.isCSS2DObject)o.visible=on;});};
+const sizes=dims([[[-15,.1,15.5],[15,.1,15.5],'30 cm',[0,0,.7]],[[18.5,.1,-12],[18.5,.1,12],'24 cm',[.7,0,0]],[[-18.5,0,12.8],[-18.5,PEAK,12.8],'42.6 cm',[.7,0,0]],
+ [[17,T,12.8],[17,FLOOR,12.8],'8 cm',[.5,0,0]],[[17,TOP,12.8],[17,ROOF,12.8],'20 cm',[.5,0,0]],[[17,ROOF,12.8],[17,PEAK,12.8],'14 cm',[.5,0,0]],[[-3,TOP+.1,3.5],[3,TOP+.1,3.5],'Hole 6 × 6 cm',[0,0,.4]]]);
+const measure=dims([[[4.2,0,0],[4.2,4.5,0],'4.5 cm',[.4,0,0]],[[-2.75,.05,8.4],[2.75,.05,8.4],'5.5 cm',[0,0,.4]],[[8.6,.05,-.85],[8.6,.05,7.45],'8.3 cm',[.4,0,0]],[[-8,0,1.5],[-8,3.3,1.5],'Wires: 3.3 cm at most',[.4,0,0]]]);
+
+/* ---------- Steps ---------- */
+/* add = [parts, from where, start time, gap between copies]. temp = parts that do not stay for the next step. */
+const BOARD=['bb','esp','dht22','dht11','wires'], WALLS=['wallF','wallB','wallS'], GLASS=['glF','glS'], LID=['gable','lip','roofP','glR','ridge','sign'], TUBES=['postL','postU','beamL','beamS'], POTS=['potB','potS','potE','flowers'];
+const cut0=kinds.filter(k=>k.no), nCard=cut0.filter(k=>!k.film).reduce((a,k)=>a+k.pcs.length,0), nFilm=cut0.filter(k=>k.film).reduce((a,k)=>a+k.pcs.length,0);
+const out4=(d,y=0)=>i=>[[0,y,d],[0,y,-d],[0,y,0]][i]||[0,y,0], side=d=>i=>[i?d:-d,0,0], MID=[[52,46,98],[0,6,2]], HIGH=[[58,56,122],[0,17,0]];
+const STEPS=[
+ {t:'Lay out the parts',lay:true,v:[[0,372,150],[0,0,-5]],b:'<p>'+nCard+' cardboard pieces, '+nFilm+' clear sheets and your wired board. Tap a part for its cutting drawing.</p><ul><li>3 mm cardboard: about 1 m², plus spare</li><li>'+nFilm+' clear A4 sheets, such as report covers</li><li>Craft knife, metal ruler, pencil</li><li>Hot glue, clear tape, strong tape for the door</li><li>Paper flowers</li></ul>'},
+ {t:'Measure your board',only:BOARD,shift:[0,-BOARD_Y,0],m:true,v:[[24,20,42],[0,2,3.3]],b:'<p>Measure from the underside of the breadboard to the top of the white sensor. This guide uses 4.5 cm.</p><p>If yours is taller, make the slab thinner by the same amount. If it is shorter, make the slab thicker.</p><p>Bend the wires down to the sides, no higher than 3.3 cm.</p><p class="warn">Over 4.9 cm, the sensor cannot slide out under the floor. Then add everything above 4.5 cm to the height of the lower posts, compartment walls and door, and keep the slab at 1.5 cm.</p>'},
+ {t:'Cut the cardboard and plastic',lay:true,cuts:true,v:[[0,372,150],[0,0,-5]],b:'<p>Draw each part with a ruler. Cut the outline, then the windows, the floor hole, the door notch and the two vents. Write the part number on each piece.</p><p>For the tube strips, run the ribs of the cardboard along the length.</p><p class="warn">Cut on a mat and keep your fingers behind the blade. Several light cuts are safer than one hard cut.</p>'},
+ {t:'Fold the 12 tubes',lay:true,only:TUBES,fold:true,v:[[-19,238,rowAt[3]+130],[-19,0,rowAt[3]-3]],b:'<p>On each strip, press lines at 2, 4, 6 and 8 cm with a blunt point. Do not cut through.</p><p>Fold into a square tube and glue the 1.5 cm flap inside.</p><ul><li>4 lower posts, 8 cm</li><li>4 upper posts, 18 cm</li><li>2 long beams, 30 cm</li><li>2 short beams, 20 cm</li></ul>'},
+ {t:'Glue the lower posts to the base',v:MID,add:[[['base'],[0,0,0]],[['postL'],[0,14,0],.4,.3]],b:'<p>Glue one 8 cm post into each corner of the base, flush with both edges. Check that they stand straight.</p>'},
+ {t:'Build the rails',v:[[34,34,62],[0,2,3]],add:[[['railS'],[0,9,0],.3,.25],[['railL'],[0,11,0],1.1,.25],[['railG'],side(8),1.9,.25],[['stop'],[0,9,0],2.8]],b:'<ul><li>Stand the 2 supports on the base, 4 cm apart on the inside. Their front ends sit 3.1 cm from the front edge.</li><li>Glue a ledge on top of each support, level with its inner face at 4 cm.</li><li>Glue the guides outside the ledges, 6 cm apart.</li><li>Glue the back stop between the guides, at the back.</li></ul><p>The breadboard must slide freely between the guides.</p>'},
+ {t:'Close the back and sides',v:[[-52,40,-76],[0,6,0]],add:[[['skB'],[0,0,-12],.3],[['skS'],side(12),.9,.4]],b:'<p>Glue the 26 cm piece between the back posts. Glue the two 20 cm pieces between the side posts. All three sit flush with the outside.</p>'},
+ {t:'Glue the slab',only:['slab'],temp:true,shift:[0,-RAIL,0],v:[[18,20,30],[0,1.4,4]],add:[[['slab'],i=>[0,2+i*2.2,0],.3,.35]],b:'<p>Stack the 5 layers and glue them. The slab must be 1.5 cm thick, so use fewer layers if your cardboard is thicker than 3 mm.</p><p>Tape a pull tab to the front, right of the middle.</p>'},
+ {t:'Make and hang the door',door:[1,0,3.1],v:[[42,40,84],[0,3,7]],add:[[['door'],[0,14,0],.2],[['strip'],[0,0,-7],1.1,.16]],b:'<ul><li>Glue the door strips into 2 stacks of 3.</li><li>Lay the door flat in front, inside up. Glue the stacks on in line with the ledges, their near ends 0.4 cm from the hinge edge.</li><li>Tape the bottom edge of the door to the front edge of the base.</li></ul><p>A bit of tape at the top keeps the door shut.</p>'},
+ {t:'Rest the floor on the posts',v:MID,add:[[['deck'],[0,16,0],.3]],b:'<p>Put the floor on the lower posts with the hole in the middle. Do not glue it yet.</p>'},
+ {t:'Test the board',v:[[50,32,72],[2.5,4.5,8]],temp:true,out:[100,23,.6],add:[[[...BOARD,'slab'],[0,0,0]]],b:'<ol><li>Slide the board in along the rails.</li><li>Lift it until the sensors come up through the hole.</li><li>Slide the slab in under it.</li></ol><p>The white sensor should stand about 0.7 cm above the floor. If it does, take the board out and glue the floor down.</p><p class="warn">Keep the USB cable unplugged, and keep glue away from the board and sensors.</p>'},
+ {t:'Add the upper posts',v:HIGH,add:[[['postU'],[0,16,0],.3,.3]],b:'<p>Glue the four 18 cm posts to the floor, directly above the lower posts.</p>'},
+ {t:'Add the top frame',v:HIGH,add:[[['beamL'],[0,12,0],.3,.35],[['beamS'],[0,12,0],1.1,.35]],b:'<p>Glue the 30 cm beams across the front and back. Glue the 20 cm beams between them on the left and right.</p>'},
+ {t:'Build the planters',v:[[50,66,112],[0,15,0]],add:[[['potB'],[0,12,0],.2,.2],[['potS'],i=>[i%2?6:-6,6,0],.9,.15],[['potE'],i=>[0,6,i%2?-6:6],1.6,.15],[['flowers'],[0,14,0],2.6,.3]],b:'<p>Glue each base inside its 4 walls. Add the flowers, then glue the planters 3 cm left and right of the hole.</p>'},
+ {t:'Fix the plastic behind the windows',only:[...WALLS,...GLASS],bench:true,temp:true,v:[[0,120,76],[0,0,1]],add:[[WALLS,[0,0,0]],[['glF'],[0,14,0],.4,.35],[['glS'],[0,14,0],1.2,.35]],b:'<p>Lay the 4 walls with the inside facing up. Tape or glue one clear sheet over each window area, 1 cm up from the bottom edge and centred.</p><p>Keep the sheet inside its size, so it fits between the posts.</p>'},
+ {t:'Put the walls on',v:HIGH,add:[[['wallS','glS'],side(16),.3,.5],[['wallB','glF'],i=>[0,0,-16],1.4,0,1],[['wallF','glF'],i=>[0,0,16],2.2,0,0]],b:'<p>Glue the side walls to the posts and beams first, then the back and front. The plastic faces inside.</p><p>The front and back walls cover the edges of the side walls.</p>'},
+ {t:'Build the roof',only:LID.filter(k=>k!=='sign'),temp:true,shift:[0,-(ROOF-LIP),0],v:[[50,46,84],[0,8,0]],add:[[['gable'],i=>[0,0,i?-12:12],.2,.2],[['lip'],side(10),1,.2],[['roofP'],[0,16,0],2.4,.5],[['glR'],[0,9,0],1.7,.2,null,1],[['ridge'],[0,12,0],4,0]],b:'<p>Glue the 2 rims between the gables, level with the bottom. Tape a clear sheet under each roof panel.</p><p>Glue the panels on so they meet at the top, then tape along the ridge.</p>'},
+ {t:'Put the roof on',v:HIGH,add:[[LID.filter(k=>k!=='sign'),[0,14,0],.4,0],[['sign'],[0,0,12],1.6]],b:'<p>Lower the roof over the walls. Do not glue it: it lifts off when you need to reach inside.</p><p>Stick the name sign on the front.</p>'},
+ {t:'Put the ESP in',v:[[50,32,72],[2.5,4.5,10]],out:[100,0,.6],add:[[[...BOARD,'slab','usb'],[0,0,0]]],b:'<ol><li>Open the door and slide the board in along the rails.</li><li>Lift the board and slide the slab under it.</li><li>Plug in the USB cable and run it through the notch.</li><li>Shut the door.</li></ol><p>To take it out, do the same in reverse.</p>'},
+ {t:'Check the model',v:[[62,52,132],[0,18.5,0]],all:true,b:'<ul><li>Both sensors are visible in the floor hole.</li><li>No wire touches the sensor openings.</li><li>The two roof vents are open.</li><li>The door opens and shuts with the cable in the notch.</li><li>The board powers on over USB.</li></ul>'}];
+{const have=new Set();STEPS.forEach(s=>{s.used=new Set((s.add||[]).flatMap(a=>a[0]));s.seen=s.only?new Set(s.only):s.all?new Set(kinds.map(k=>k.id)):new Set([...have,...s.used]);if(!s.temp)s.used.forEach(k=>have.add(k));
+  s.len=Math.max(s.cuts?3:0,s.fold?3.4:0,s.door?s.door[2]+1:0,...(s.add||[]).map(a=>(a[2]||0)+(a[3]||0)*4+1.1));});}
+
+/* ---------- State ---------- */
+const state={mode:'guide',step:0,gNames:true,gSizes:true,walls:'glass',lift:false,names:false,sizes:false,door:false,out:0,apart:0,sel:null};
+const STAGES=[[0,'In place, door shut.'],[1,'1. Unplug the USB cable and open the door.'],[24,'2. Hold the board and pull the slab out.'],[56,'3. Lower the board onto the rails.'],[69,'4. Slide it out along the rails.']];
+let dirty=true,lift=0,apart=0,swing=0,out=0,fly=null,gt=0,last=0,view='Overall';
+const guide=()=>state.mode==='guide', step=()=>STEPS[state.step];
+const inExplore=id=>state.walls==='none'?![...WALLS,...GLASS].includes(id):state.walls==='open'?![...GLASS,'glR'].includes(id):true;
+const seenNow=k=>guide()?(step().lay?(step().only?step().seen.has(k.id):!!k.pcs[0].lp):step().seen.has(k.id)):inExplore(k.id);
+const press=(id,on)=>$(id).setAttribute('aria-pressed',!!on);
+
+/* Cutting drawing with every distance you need */
+function drawing(k){if(!k.w)return'';const s=Math.min(236/k.w,190/k.h,16),L=34,Tp=k.holes.some(h=>!h.r)||k.score?46:8,w=k.w*s,h=k.h*s,Rr=k.holes.some(q=>!q.r)||k.marks?44:10,X=x=>L+x*s,Y=y=>Tp+h-y*s,f=n=>n.toFixed(1);
+ const pts=k.outline||rect(0,0,k.w,k.h);let o='<path d="M'+pts.map(p=>f(X(p[0]))+' '+f(Y(p[1]))).join('L')+'Z';for(const q of k.holes){if(q.notch)continue;o+=q.r?'M'+f(X(q.cx-q.r))+' '+f(Y(q.cy))+'a'+f(q.r*s)+' '+f(q.r*s)+' 0 1 0 '+f(q.r*2*s)+' 0a'+f(q.r*s)+' '+f(q.r*s)+' 0 1 0 '+f(-q.r*2*s)+' 0Z':'M'+rect(q.x,q.y,q.w,q.h).map(p=>f(X(p[0]))+' '+f(Y(p[1]))).join('L')+'Z';}
+ o+='" fill-rule="evenodd" fill="'+(k.film?'#9fd3e855':'#c99a62')+'" stroke="currentColor" stroke-width="1.5"/>';
+ for(const x of k.score||[])o+='<path d="M'+f(X(x))+' '+f(Y(0))+'V'+f(Y(k.h))+'" stroke="currentColor" stroke-dasharray="5 4"/>';
+ const chain=(v,horiz)=>{let up=false;for(let i=1;i<v.length;i++){const a=v[i-1],b=v[i],t=fmt(b-a),wide=(b-a)*s>t.length*7+3;if(horiz){up=!wide&&!up;const y=Tp-9;o+='<path d="M'+f(X(a))+' '+(y-4)+'v8M'+f(X(b))+' '+(y-4)+'v8M'+f(X(a))+' '+y+'H'+f(X(b))+'" stroke="currentColor" fill="none"/><text x="'+f(X((a+b)/2))+'" y="'+(y-(up?22:8))+'">'+t+'</text>';}
+   else{const x=L+w+9;o+='<path d="M'+(x-4)+' '+f(Y(a))+'h8M'+(x-4)+' '+f(Y(b))+'h8M'+x+' '+f(Y(a))+'V'+f(Y(b))+'" stroke="currentColor" fill="none"/><text x="'+(x+17)+'" y="'+f(Y((a+b)/2)+4)+'">'+t+'</text>';}}};
+ const uniq=a=>[...new Set(a.map(n=>+n.toFixed(2)))].sort((x,y)=>x-y),sq=k.holes.filter(q=>!q.r);
+ if(k.score)chain([0,...k.score,k.w],true);else if(sq.length)chain(uniq([0,k.w,...sq.flatMap(q=>[q.x,q.x+q.w])]),true);
+ if(sq.length||k.marks)chain(uniq([0,k.h,...(k.marks||[]),...sq.flatMap(q=>[q.y,q.y+q.h])]).filter((v,i,a)=>!i||v-a[i-1]>.05),false);
+ o+='<text x="'+f(L+w/2)+'" y="'+f(Tp+h+20)+'">'+fmt(k.w)+' cm</text><text transform="translate(16 '+f(Tp+h/2)+') rotate(-90)">'+fmt(k.h)+' cm</text>';
+ return'<svg viewBox="0 0 '+f(L+w+Rr)+' '+f(Tp+h+28)+'" style="max-width:'+f(L+w+Rr)+'px" role="img" aria-label="Cutting drawing: '+k.name+', '+k.size+'">'+o+'</svg>';}
+
+function sync(){const g=guide(),s=step();$('app').dataset.mode=state.mode;
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===state.mode));
+  document.querySelectorAll('#walls button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===state.walls));
+  for(const k of['lift','names','sizes','gNames','gSizes'])press(k,state[k]);press('door',state.door||state.out>0);
+  $('out').value=state.out;$('phase').textContent=!state.out&&state.door?'In place, door open.':STAGES.findLast(q=>state.out>=q[0])[1];$('apart').value=state.apart;
+  if(state.sel&&!seenNow(K[state.sel])&&!g)state.sel=null;
+  $('list').innerHTML=kinds.filter(k=>g||inExplore(k.id)).map(k=>'<li><button data-id="'+k.id+'" aria-pressed="'+(k.id===state.sel)+'"><span>'+(k.no?'<b>'+k.no+'</b>':'')+k.name+(k.pcs.length>1&&k.no?' × '+k.pcs.length:'')+'</span><small>'+(k.w?k.size:'')+'</small></button></li>').join('');
+  const u=state.sel&&K[state.sel];$('info').innerHTML=u?'<b>'+(u.no?u.no+'. ':'')+u.name+'</b><span>'+(u.no?'Cut '+u.pcs.length+(u.film?' from clear plastic':'')+': '+u.size+(u.done||u.fin?'. Finished: '+(u.done||u.fin):''):u.size)+'</span><p>'+u.note+'</p>'+drawing(u):'<b>Tap any part</b><p>Drag to turn, scroll or pinch to zoom.</p>';
+  for(const k of kinds){const names=state.gNames,sz=state.gSizes,t=g&&!s.lay&&!s.bench&&k.done||k.size;k.long=(k.no?'<b>'+k.no+'</b>':'')+[names?k.name:'',sz&&k.no?'<i>'+t+'</i>':'',(names||sz)&&k.no&&k.pcs.length>1&&(s.lay||s.used.has(k.id))?'<i>× '+k.pcs.length+'</i>':''].filter(Boolean).join(' ');k.mid=(k.no?'<b>'+k.no+'</b>':'')+(names?k.name:'');k.short=k.no?'<b>'+k.no+'</b>':'';k.lit=k.id===state.sel;}
+  paint();
+  if(g){$('num').textContent='Step '+(state.step+1)+' of '+STEPS.length;$('title').textContent=s.t;if($('body').dataset.s!==String(state.step)){$('body').innerHTML=s.b;$('body').dataset.s=state.step;}
+    $('prev').disabled=!state.step;$('next').disabled=state.step===STEPS.length-1;
+    document.querySelectorAll('#steps li').forEach((l,i)=>{l.className=i<state.step?'done':'';const b=l.firstChild;i===state.step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current');});}
+  const keys=g?(s.lay||s.only?['This step']:['This step','Front','Side','Back','Top']):Object.keys(VIEWS);const sig=keys.join();if($('views').dataset.s!==sig){$('views').dataset.s=sig;$('views').innerHTML=keys.map(k=>'<button data-v="'+k+'">'+k+'</button>').join('');markView(view);}
+  dirty=true;}
+
+/* The selected part turns yellow */
+const litM=new Map(),lit=m=>{if(!litM.has(m)){const c=m.clone();c.color.set(m===film?0xffd43b:0xffc400);if(c.emissive)c.emissive.set(0x4a3500);litM.set(m,c);}return litM.get(m);};
+let painted=[];
+function paint(){painted.forEach(([m,a])=>m.material=a);painted=[];if(!state.sel)return;for(const p of K[state.sel].pcs)p.o.traverse(m=>{if(m.isMesh){painted.push([m,m.material]);m.material=Array.isArray(m.material)?m.material.map(lit):lit(m.material);}});}
+
+/* ---------- Camera ---------- */
+const VIEWS={Overall:[[62,52,132],[0,18.5,0]],Front:[[0,24,152],[0,18.5,0]],Side:[[152,26,0],[0,18.5,0]],Back:[[-74,50,-124],[0,18.5,0]],Top:[[0,170,.1],[0,10,0]],Sensors:[[-11,46,30],[0,8,.2]],Electronics:[[10,17,60],[0,4.6,6]],'Slide out':[[50,32,72],[2.5,4.5,10]]};
+const near=v=>v==='Sensors'||v==='Electronics'||v==='Slide out';
+const markView=v=>document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+function go(v,now){view=v;const own=v==='This step',[p,t]=own?step().v:VIEWS[v],tv=V(...t),pv=V(...p),want=own?(step().lay&&!step().fold?1.17:.98):near(v)?.85:.92,k=Math.max(1,want/camera.aspect);
+  const e=guide()||near(v)?0:Math.max(state.apart/100,state.lift?.55:0);tv.y+=e*(v==='Top'?0:16);pv.y+=e*(v==='Top'?0:16);pv.sub(tv).multiplyScalar(k*(1+e*.68)).add(tv);markView(v);
+  if(now||still){camera.position.copy(pv);controls.target.copy(tv);fly=null;}else fly={p0:camera.position.clone(),t0:controls.target.clone(),p:pv,t:tv,s:performance.now()};dirty=true;}
+const refit=()=>{if(document.querySelector('#views [aria-pressed=true]'))go(view);};
+
+/* ---------- Guide ---------- */
+function setHash(h){try{history.replaceState(null,'',h);}catch(e){}}
+function start(){const s=step();gt=still?99:0;state.sel=null;out=s.out?(still?s.out[1]:s.out[0])/100:0;swing=s.door&&!still?s.door[0]:0;lift=apart=0;}
+function toStep(n,now){state.mode='guide';const was=step().lay;state.step=Math.max(0,Math.min(STEPS.length-1,n));start();sync();go('This step',now||was!==step().lay);if(location.hash!=='#step-'+(state.step+1))setHash('#step-'+(state.step+1));
+  const b=$('steps').children[state.step],l=b?.closest('aside');if(l&&l.scrollHeight>l.clientHeight&&now!==true)l.scrollTo({top:0});}
+$('steps').innerHTML=STEPS.map((s,i)=>'<li><button data-i="'+i+'"><span>'+(i+1)+'</span>'+s.t+'</button></li>').join('');
+$('steps').onclick=e=>{const b=e.target.closest('button');if(b)toStep(+b.dataset.i);};
+$('prev').onclick=()=>toStep(state.step-1);$('next').onclick=()=>toStep(state.step+1);$('replay').onclick=()=>toStep(state.step);
+function explore(){state.mode='explore';state.sel=null;out=state.out/100;setHash('#explore');sync();go('Overall');}
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m||m===state.mode)return;m==='guide'?toStep(state.step):explore();};
+addEventListener('keydown',e=>{if(!guide()||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowRight')toStep(state.step+1);else if(e.key==='ArrowLeft')toStep(state.step-1);});
+const fromHash=()=>{const m=/^#step-(\d+)$/.exec(location.hash);return m?Math.min(STEPS.length,Math.max(1,+m[1]))-1:null;};
+addEventListener('hashchange',()=>{const n=fromHash();if(n!==null)toStep(n);else if(location.hash==='#explore'&&guide())explore();});
+
+/* ---------- Controls ---------- */
+$('walls').innerHTML=[['glass','Plastic'],['open','Open'],['none','No walls']].map(([k,n])=>'<button data-k="'+k+'">'+n+'</button>').join('');
+$('views').onclick=e=>{const v=e.target.dataset.v;if(!v)return;if(v==='Electronics'){state.door=true;state.sizes=false;}if(v==='Slide out'&&!state.out){state.sizes=false;state.apart=0;state.out=100;}sync();go(v);};
+$('walls').onclick=e=>{const k=e.target.dataset.k;if(k){state.walls=k;sync();}};
+for(const k of['gNames','gSizes'])$(k).onclick=()=>{state[k]=!state[k];sync();};
+for(const k of['lift','names','sizes','door'])$(k).onclick=()=>{if(k==='door'&&state.out>0){state.out=0;state.door=false;}else state[k]=!state[k];if(k==='door'&&state.door)state.sizes=false;if(k==='sizes'&&state.sizes){state.lift=state.door=false;state.apart=state.out=0;}else if(k==='lift'&&state.lift)state.sizes=false;sync();if(k==='lift'||k==='sizes')refit();};
+$('out').oninput=e=>{state.out=+e.target.value;state.sizes=false;state.apart=0;if(state.out&&view!=='Slide out')go('Slide out');sync();};
+$('apart').oninput=e=>{state.apart=+e.target.value;if(state.apart){state.sizes=false;state.out=0;}sync();refit();};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)select(b.dataset.id,true);};
+function select(id,list){state.sel=state.sel===id?null:id;sync();if(state.sel){if(list)document.querySelector('#list [data-id="'+id+'"]')?.focus({preventScroll:true});if(list||matchMedia('(min-width:861px)').matches)$('info').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'});}}
+controls.addEventListener('change',()=>dirty=true);
+controls.addEventListener('start',()=>{fly=null;markView('');});
+const ray=new THREE.Raycaster();let down=null;const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+cv.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=cv.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+  /* look through clear plastic first, so parts inside can be tapped */
+  const own=o=>{while(o&&!o.userData.kind)o=o.parent;return o;},hits=ray.intersectObjects(pieces.filter(p=>p.o.visible).map(p=>p.o),true).map(h=>own(h.object)).filter(Boolean);
+  const hit=hits.find(o=>!K[o.userData.kind].film)||hits[0];if(hit){if(state.sel!==hit.userData.kind)select(hit.userData.kind);}else if(state.sel){state.sel=null;sync();}});
+
+/* ---------- Animation ---------- */
+const ph=(a,b)=>{const t=Math.min(1,Math.max(0,(out-a)/(b-a)));return t*t*(3-2*t);}, c1=t=>Math.min(1,Math.max(0,t)), ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2, tmp=V(0,0,0), tmp2=V(0,0,0);
+function place3(){const g=guide(),s=step(),flat=g&&s.lay,shift=g&&s.shift;
+  matS.visible=!flat;matL.visible=!!flat;const R=flat?100:50;if(sun.shadow.camera.right!==R){Object.assign(sun.shadow.camera,{left:-R,right:R,top:flat?80:60,bottom:flat?-80:-40,far:flat?230:170});sun.shadow.camera.updateProjectionMatrix();sun.position.set(34,62,40).multiplyScalar(flat?1.35:1);}
+  const f=!flat?1:s.fold?c1((gt-.5)/2.6):0;
+  groups.forEach(q=>{q.position.copy(q.userData.apart).multiplyScalar(g?0:apart);if(q===G.roof&&!g)q.position.y+=lift*14*(1-apart);});
+  if(!flat){G.board.position.y-=SLAB*ph(.56,.68);G.board.position.z+=OUT*ph(.69,1);G.slab.position.x+=19*ph(.42,.55);G.slab.position.z+=17*ph(.24,.44)-9*ph(.42,.55);G.slab.position.y-=RAIL*ph(.42,.55);}
+  const doorT=g?(s.door?swing:out>0?ph(0,.22):0):Math.max(swing*(out>0||state.out>0?ph(0,.22):1),state.door?swing:0,apart);
+  hinge.rotation.x=flat?0:Math.PI/2*doorT;tab.visible=!flat;doorTape.visible=!flat;
+  for(const p of pieces){const o=p.o,k=p.k;let on=seenNow(k);if(k.id==='usb'&&(out>.01||!g&&state.out>0))on=false;o.visible=on;if(!on)continue;
+    if(flat){if(!p.lp){o.visible=false;continue;}o.position.copy(p.lp).sub(p.off);o.quaternion.copy(p.lq);}
+    else if(g&&s.bench&&p.bench){o.position.copy(p.bench);o.quaternion.copy(Q.down);}
+    else{o.position.copy(p.hp);o.quaternion.copy(p.hq);}
+    if(shift)o.position.add(tmp.set(...shift));
+    if(p.tube)o.userData.fold(f);
+    if(o.userData.cuts)o.userData.cuts.forEach((c,i)=>{const t=(gt-.5-i*.25)/1.5;c.visible=!!(flat&&s.cuts&&t<1);if(c.visible)c.position.z=-T/2+16*ease(c1(t));});
+    if(g&&s.add)for(const[ids,from,at=0,gap=0,only=null,hold=0]of s.add){if(!ids.includes(k.id)||only!==null&&only!==p.i)continue;
+      const e=1-ease(c1((gt-at-gap*p.i)/.95)),v=typeof from==='function'?from(p.i):from;
+      if(hold){/* plastic first joins its raised panel, then both come down */const d=1-ease(c1((gt-2.4-.5*p.i)/.95));o.position.y+=16*d-7*e;}
+      else o.position.add(tmp.set(...v).multiplyScalar(e));break;}}
+  tagsNow(g,s);}
+function tagsNow(g,s){for(const q of groups){const t=q.userData.tag;if(t)t.visible=!g&&state.names;}
+  showDims(sizes,g?!!s.all&&state.gSizes:state.sizes&&!state.apart&&!state.lift);showDims(measure,g&&!!s.m&&state.gSizes);
+  camera.updateMatrixWorld();model.updateMatrixWorld(true);const w=stage.clientWidth/2,h=stage.clientHeight/2,taken=[],few=g&&s.lay&&!s.only&&w<280&&camera.position.distanceTo(controls.target)>330;
+  const want=kinds.filter(k=>k.lit||g&&(state.gNames||state.gSizes)&&!s.all&&(s.lay?true:s.m?false:s.used.has(k.id))).filter(k=>k.pcs[0].o.visible&&!(s.lay&&g&&BOARD.includes(k.id)&&k.id!=='bb')&&!(g&&s.out&&!k.lit));
+  for(const k of kinds)k.tag.visible=false;
+  want.sort((a,b)=>b.lit-a.lit||(b.w*b.h||0)-(a.w*a.h||0));
+  for(const k of want){const p=k.pcs[0],a=p.tube&&g&&s.lay?tmp.set(3.75*(1-(s.fold?c1((gt-.5)/2.6):0)),0,-1):tmp.copy(p.anchor);if(g&&s.lay&&k.no){a.set(0,0,0);for(const c of k.pcs){tmp2.set(p.tube?3.75*(1-(s.fold?c1((gt-.5)/2.6):0)):0,0,0);c.o.localToWorld(tmp2);a.add(tmp2);}a.divideScalar(k.pcs.length);}else p.o.localToWorld(a);k.tag.position.copy(a);a.project(camera);if(a.z>1)continue;
+    const X0=a.x*w,Y0=-a.y*h;let done='',X=X0,Y=Y0;search:for(const c of k.lit?['long']:few?['short']:['long','mid','short'])for(const[dx,dy]of k.lit?[[0,0]]:c==='short'?[[0,0],[0,-27],[0,27],[-34,0],[34,0]]:[[0,0],[0,-27],[0,27]]){X=X0+dx;Y=Y0+dy;const txt=k[c]||(k.lit?k.name:'');if(!txt)continue;const n=txt.replace(/<[^>]*>/g,'').length,bw=(c==='short'?26:n*7+22)/2,r=[X-bw,Y-13,X+bw,Y+13];
+      if(c!=='short'&&Math.abs(X)+bw>w-2&&!k.lit)continue;if(k.lit||!taken.some(q=>q[0]<r[2]&&q[2]>r[0]&&q[1]<r[3]&&q[3]>r[1])){taken.push(r);done=c;break search;}}
+    if(!done)continue;k.tag.center.set(.5-(X-X0)/Math.max(1,k.tag.element.offsetWidth||60),.5-(Y-Y0)/24);const e=k.tag.element,html=k.lit&&!k.long.replace(/<b>.*?<\/b>/,'')?(k.no?'<b>'+k.no+'</b>':'')+k.name:k[done]||k.name;if(e._h!==html){e.innerHTML=html;e._h=html;}e.classList.toggle('min',done==='short');k.tag.visible=true;}}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);tagR.setSize(w,h);const first=camera.aspect===1;camera.aspect=w/h;camera.updateProjectionMatrix();if(first||fly===null&&document.querySelector('#views [aria-pressed=true]'))go(view,true);dirty=true;}
+new ResizeObserver(resize).observe(stage);
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(fly){const t=ease(c1((now-fly.s)/900));camera.position.lerpVectors(fly.p0,fly.p,t);controls.target.lerpVectors(fly.t0,fly.t,t);if(t>=1)fly=null;dirty=true;}
+  const g=guide(),s=step(),toward=(v,t,r)=>still?t:v+Math.max(-r*dt,Math.min(r*dt,t-v)),soft=(v,t)=>still||Math.abs(t-v)<.002?t:v+(t-v)*(1-Math.exp(-dt*9));
+  if(g){if(gt<s.len){gt+=dt;dirty=true;}if(s.out&&gt>s.out[2]){const t=s.out[1]/100;if(out!==t){out=toward(out,t,.2);dirty=true;}}if(s.door&&gt>s.door[2]&&swing!==s.door[1]){swing=toward(swing,s.door[1],1.1);dirty=true;}}
+  else{const L=state.lift?1:0,A=state.apart/100,O=state.out/100,S=state.door||state.out>0||A>0?1:0;if(lift!==L||apart!==A||swing!==S||out!==O){lift=soft(lift,L);apart=soft(apart,A);swing=soft(swing,S);out=toward(out,O,.35);dirty=true;}}
+  controls.update();if(!dirty)return;dirty=false;place3();renderer.render(scene,camera);tagR.render(scene,camera);}
+{const n=fromHash();if(n!==null)state.step=n;else if(location.hash==='#explore')state.mode='explore';}
+if(guide()){start();view='This step';}sync();resize();go(guide()?'This step':'Overall',true);requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -84,7 +84,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 
 ## Remaining Deferred / Upcoming Items
 - **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-S3 + DHT22 + DHT11** node is on hand and wired, but not integrated (two Python simulators active now; Control Panel `ESP32` switch ready). Earlier documents planned an ESP32-2432S028R with two DHT22 sensors. Before testing the disagreement check, review its `2 °C` limit: the DHT11 alone is specified at about `±2 °C`, so normal readings could trigger it.
-- **Demo enclosure:** cardboard greenhouse, 30 × 24 × 42.6 cm, with the ESP32-S3 in a compartment under the floor. The design and a 20-step 3D build guide are finished; the model is not built yet. Sizes come from photos, so measure the wired board first.
+- **Demo enclosure:** cardboard greenhouse, 30 × 24 × 42.6 cm, with the ESP32-S3 in a compartment under the floor. The design and a 20-step 3D build guide are finished: `docs/enclosure/` (`index.html` is the guide, `README.md` the cut list and steps), served by GitHub Pages from `main`, folder `/docs`, at https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/. The model is not built yet. Sizes come from photos, so measure the wired board first.
 - **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
 
 ## User Resource & Publication Constraints

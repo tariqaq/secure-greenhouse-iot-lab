@@ -4,7 +4,7 @@ An IoT security testbed that monitors greenhouse temperature and humidity. Every
 
 Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubuntu Server VM.
 
-**[Presentation (PDF)](docs/presentation/Smart_Greenhouse_Presentation.pdf)** · **[Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf)** · **[Set it up on another laptop](share/SETUP.md)**
+**[Presentation (PDF)](docs/presentation/Smart_Greenhouse_Presentation.pdf)** · **[Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf)** · **[3D enclosure build guide](https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/)** · **[Set it up on another laptop](share/SETUP.md)**
 
 ![Control Panel with the live 3D greenhouse](docs/img/panel-world.jpg)
 
@@ -61,6 +61,14 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 
 ![Minimal view of the same system](docs/img/panel-minimal.jpg)
 
+## Demo enclosure
+
+A cardboard greenhouse for the ESP32-S3 node. The board slides into a compartment under the floor, and both sensors reach the greenhouse through one hole.
+
+[![Cardboard greenhouse model](docs/enclosure/finished.jpg)](https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/)
+
+**[Open the 3D build guide](https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/)** or read the [cut list and steps](docs/enclosure/README.md).
+
 ## Run it
 
 **On a laptop that is already set up**
@@ -105,7 +113,7 @@ node tests/monitoring.test.cjs
 | `share/` | Setup guide and scripts for a second laptop |
 | `tests/` | Offline tests |
 | `threatmodel/` | OWASP Threat Dragon model |
-| `docs/` | Lab answers, design, reports, presentation |
+| `docs/` | Lab answers, design, reports, presentation, enclosure |
 
 ## Documentation
 
@@ -118,12 +126,12 @@ node tests/monitoring.test.cjs
 | [Lab 6](docs/LAB6_THREAT_MODEL.md) | Threat model |
 | [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf) | Monitoring, attacks, incident response, as submitted |
 
-- **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md)
+- **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md), [demo enclosure](docs/enclosure/README.md)
 - **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md), [presentation script](docs/presentation/SCRIPT.md)
 - **Working notes:** [current state](STATE.md), [runbook](RESUME.md), [tasks](docs/TASKS.md)
 
 ## Status
 
-Labs 1 to 7 are complete with two simulated sensors. The physical ESP32-S3 with a DHT22 and a DHT11 sensor is the remaining step (`SR-13`).
+Labs 1 to 7 are complete with two simulated sensors. The physical ESP32-S3 with a DHT22 and a DHT11 sensor is the remaining step (`SR-13`). Its cardboard enclosure is designed but not built yet.
 
 Private keys, passwords, course material and raw captures are not in this repository.
