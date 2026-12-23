@@ -71,7 +71,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Update:** the clone was one commit behind. It pulled and restarted only what changed in 7 s.
 - **LAN switch:** changing it on a running lab and pressing Start moves the panel and tunnel between `127.0.0.1` and `0.0.0.0`. Other devices get `403` for controls (unit test).
 - **Real denials:** 9 of 9 kinds shown once, right layer and reason, in under 1 s. 1,000 bad messages in 10 s gave exactly 1,000 denials and a `brute-force` alert in 0.97 s.
-- **Independent review:** 8 findings, all fixed. 77 Python tests and `node tests/monitoring.test.cjs` pass.
+- **Independent review:** 8 findings, all fixed. 79 Python tests and `node tests/monitoring.test.cjs` pass.
 - **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
 - **Not tested:** clicks in the launcher window on the real lab, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
 
