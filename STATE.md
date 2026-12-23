@@ -120,7 +120,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
 - The Control Panel runs the new Defense Checks code: `GET /api/checks` lists `acp-denied` with `GET`.
 
-### Live page redesign (preview, 24 Dec 2026, 04:38 +08:00)
+### Live page redesign (preview, 24 Dec 2026, 07:05 +08:00)
 
 - A preview of the full-page 3D view runs at `http://127.0.0.1:8790` on this laptop only. It shows the data of the running panel, and its buttons act on the real lab. The panel on port 8788 and `main` are unchanged.
 - First version: branch `live-immersive`, commit `9dd0b80`. Measured in headless Chrome on the RTX 4060 at 1600x830: 160 to 165 fps. 105 Python tests pass on the branch.
@@ -130,9 +130,9 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Round 3, commit `91cfd89`: acrylic look for the whole web app, and a new 3D world with the cardboard greenhouse of `docs/enclosure/` on a farm at dusk; Minimal draws the same place. 105 Python tests pass. Measured in headless Chrome on the RTX 4060 at 1600x830: 161 to 165 fps, 107 draw calls and 363 000 triangles with the shadow pass, at most 7 blurred surfaces.
 - Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
-- Paused at 05:18 on 24 December 2026, planned to continue at 06:12. The unfinished code is saved on the branch `live-immersive-wip` (`3fe6ad0`, not tested).
-- Open: (1) the data of Zone A and Zone B must start at the DHT22 and DHT11 in the cardboard model; the floating sensor posts must go. (2) The "Broker & Bridge" label must not cover the sign. (3) Round 4: quality levels for integrated and dedicated GPUs, measured on the RTX 4060 only (the laptop runs in NVIDIA-only mode); no results recorded yet. (4) Full browser check of round 3.
-- 32 of 32 browser checks pass in the World view and in the Minimal view (headless Chrome, 1600x830). Not tested: a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
+- Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
+- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
+- Next: the user decides if the preview goes into `main`.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
