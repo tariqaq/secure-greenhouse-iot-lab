@@ -1,0 +1,147 @@
+/* Page motion: tab changes, dialogs, embedded pages and the first load */
+
+/* One scrollbar on every tab, and its room kept, so the header never shifts */
+:root {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a #0c0c0c;
+  /* The scrollbar column is outside the page transition: it turns with it by itself */
+  background-color: #0c0c0c;
+  transition: background-color 340ms ease, scrollbar-color 340ms ease;
+}
+
+/* Outside Live the header gets a solid ground once the page scrolls under it */
+body:not([data-tab="live"]) .nav {
+  animation: nav-ground linear both;
+  animation-timeline: scroll(root);
+  animation-range: 0 16px;
+}
+@keyframes nav-ground {
+  to {
+    background-color: var(--bg);
+    box-shadow: 0 12px 16px -6px var(--bg);
+  }
+}
+
+/* Page change: the header stays, its colours turn with the page, the rest cross-fades */
+.wordmark { view-transition-name: nav-brand; }
+.tabs { view-transition-name: nav-tabs; }
+.nav-r { view-transition-name: nav-actions; }
+.wordmark { transition: color 340ms ease; }
+.tabs, .quick-pill { transition: background-color 340ms ease, border-color 340ms ease, color 340ms ease; }
+
+::view-transition { pointer-events: none; }
+::view-transition-group(nav-brand),
+::view-transition-group(nav-tabs),
+::view-transition-group(nav-actions),
+::view-transition-new(nav-brand),
+::view-transition-new(nav-tabs),
+::view-transition-new(nav-actions) {
+  animation: none;
+}
+::view-transition-old(nav-brand),
+::view-transition-old(nav-tabs),
+::view-transition-old(nav-actions) {
+  display: none;
+}
+::view-transition-image-pair(root) { isolation: isolate; }
+::view-transition-old(root) {
+  animation: page-out 340ms ease both;
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-new(root) {
+  animation: page-in 340ms ease both, page-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  mix-blend-mode: plus-lighter;
+}
+@keyframes page-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; } }
+@keyframes page-rise { from { translate: 0 10px; } }
+
+/* Browsers without view transitions */
+.view-enter { animation: page-in 260ms ease; }
+
+/* Grafana and Node-RED: unseen over the page colour until loaded, so no white flash */
+.embed-frame {
+  color-scheme: dark;
+  opacity: 0;
+}
+.embed-frame.is-ready {
+  opacity: 1;
+  transition: opacity 300ms ease;
+}
+.embed-stage.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--hair-hi);
+  border-top-color: var(--ink-2);
+  opacity: 0;
+  animation: spin 800ms linear infinite, page-show 200ms ease 400ms forwards;
+}
+.embed-stage.is-loading:has(.embed-frame.hidden)::after { display: none; }
+@keyframes page-show { to { opacity: 1; } }
+
+/* Export dialog and Customize: a short fade and a slight scale, both ways */
+.modal-backdrop,
+.popover {
+  transition: opacity 180ms ease, scale 180ms cubic-bezier(0.22, 1, 0.36, 1), display 180ms allow-discrete;
+}
+.modal-card { transition: scale 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.popover { transform-origin: top right; }
+.modal-backdrop.hidden,
+.popover.hidden {
+  opacity: 0;
+  pointer-events: none !important;
+}
+.popover.hidden,
+.modal-backdrop.hidden .modal-card {
+  scale: 0.96;
+}
+@starting-style {
+  .modal-backdrop,
+  .popover {
+    opacity: 0;
+  }
+  .popover,
+  .modal-backdrop .modal-card {
+    scale: 0.96;
+  }
+}
+
+/* First load: the blocks of the Live page fade up once */
+body.first-load :is(.wordmark, .tabs, .quick-pill, .headline, .hero-sub, .hero-actions, .big-metric, .ev-panel, .rail, .probes, .tile) {
+  animation: first-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+body.first-load :is(.headline, .hero-sub, .hero-actions) { animation-delay: 70ms; }
+body.first-load .big-metric { animation-delay: 140ms; }
+body.first-load :is(.ev-panel, .rail, .probes, .tile) { animation-delay: 220ms; }
+@keyframes first-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs.pill-live .tab-pill,
+  .modal-card { transition: none; }
+  .modal-backdrop,
+  .popover { transition: opacity 120ms ease, display 120ms allow-discrete; }
+  .popover.hidden,
+  .modal-backdrop.hidden .modal-card { scale: 1; }
+  @starting-style {
+    .popover,
+    .modal-backdrop .modal-card { scale: 1; }
+  }
+  ::view-transition-old(root) { animation-duration: 160ms; }
+  ::view-transition-new(root) { animation: page-in 160ms ease both; }
+  .view-enter { animation-duration: 160ms; }
+  .embed-stage.is-loading::after { animation: page-show 200ms ease 400ms forwards; }
+  body.first-load :is(.wordmark, .tabs, .quick-pill, .headline, .hero-sub, .hero-actions, .big-metric, .ev-panel, .rail, .probes, .tile) {
+    animation-name: page-in;
+  }
+}

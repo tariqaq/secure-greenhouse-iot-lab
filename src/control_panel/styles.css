@@ -72,10 +72,11 @@ body {
    App Shell & 3-Column Navigation
    ========================================================================== */
 .app {
+  --nav-h: 76px;
+  --edge: clamp(16px, 2.5vw, 40px);
   max-width: 1120px;
   margin: 0 auto;
-  padding: 20px 24px 64px;
-  transition: max-width 160ms ease;
+  padding: calc(var(--nav-h) + 8px) 24px 64px;
 }
 
 .app.wide-view {
@@ -84,11 +85,15 @@ body {
 }
 
 .nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: var(--nav-h);
+  padding: 0 var(--edge);
   display: grid;
   grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
   align-items: center;
   gap: 16px;
-  padding-bottom: 24px;
 }
 
 .nav-l {
@@ -108,6 +113,7 @@ body {
 }
 
 .tabs {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -117,7 +123,23 @@ body {
   border: 1px solid var(--hair);
 }
 
+/* One light pill under the active tab; app.js sets its width and position */
+.tab-pill {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 30px;
+  width: 0;
+  border-radius: 9999px;
+  background: var(--ink);
+}
+.tabs.pill-live .tab-pill {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 320ms ease;
+}
+
 .tab {
+  position: relative;
+  flex: none;
   height: 30px;
   padding: 0 13px;
   border-radius: 9999px;
@@ -129,7 +151,7 @@ body {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease;
+  transition: color 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tab:hover {
@@ -137,7 +159,6 @@ body {
 }
 
 .tab.active {
-  background: var(--ink);
   color: var(--bg);
 }
 
@@ -1966,20 +1987,29 @@ body {
    ========================================================================== */
 @media (max-width: 920px) {
   .app {
-    padding: 14px 16px 48px;
+    --nav-h: 100px;
+    padding: calc(var(--nav-h) + 8px) 16px 48px;
   }
   .nav {
-    grid-template-columns: 1fr;
-    justify-items: start;
-    gap: 12px;
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "brand actions" "tabs tabs";
+    align-content: center;
+    gap: 8px;
+  }
+  .nav-l {
+    grid-area: brand;
   }
   .nav-r {
-    justify-content: flex-start;
+    grid-area: actions;
+    justify-self: end;
     flex-wrap: wrap;
   }
   .tabs {
+    grid-area: tabs;
+    justify-self: start;
     max-width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
   }
   .hero {
     grid-template-columns: 1fr;
@@ -2007,7 +2037,7 @@ body {
 
 @media (max-width: 560px) {
   .app {
-    padding: 12px 12px 40px;
+    padding: calc(var(--nav-h) + 8px) 12px 40px;
   }
   .hero-r {
     gap: 14px;
@@ -2083,9 +2113,7 @@ body.viewer label:has(> #sw-bridge) {
 @property --veil { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 body[data-tab="live"] .app {
-  --nav-h: 76px;
   --peek: 76px;
-  --edge: clamp(16px, 2.5vw, 40px);
   --glass: rgba(14, 15, 17, 0.8);
   --down: #ff7a70;
   --panel: rgba(16, 17, 19, 0.66);
@@ -2165,7 +2193,7 @@ body[data-tab="live"] #three-canvas-wrap {
 }
 
 /* Empty areas pass the mouse to the scene */
-body[data-tab="live"] :is(.app, .nav, .nav-l, .nav-r, #view-live, .live-first, .hero, .hero-l, .hero-r, .chart-bar, .lower, .chart-stage, .stage-dock, .tiles) {
+body[data-tab="live"] :where(.app, .nav, .nav-l, .nav-r, #view-live, .live-first, .hero, .hero-l, .hero-r, .chart-bar, .lower, .chart-stage, .stage-dock, .tiles) {
   pointer-events: none;
 }
 body[data-tab="live"] .app :is(a, button, input, label, .tabs, .pop-wrap, .popover, .rail, .dock-panel, .probes, .tile) {
@@ -2177,13 +2205,6 @@ body[data-tab="live"] .app :focus-visible {
 }
 
 /* Header */
-body[data-tab="live"] .nav {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 20;
-  height: var(--nav-h);
-  padding: 0 var(--edge);
-}
 body[data-tab="live"] .nav::before,
 body[data-tab="live"] .nav::after {
   content: "";
@@ -2213,6 +2234,14 @@ body[data-tab="live"].is-scrolled:not(.no-scene) .nav::after {
 body[data-tab="live"].no-scene.is-scrolled .nav {
   background: var(--bg);
   pointer-events: auto;
+}
+/* Once content lies under it, the header strip catches the mouse, so no hidden button does */
+body[data-tab="live"].is-scrolled .nav {
+  pointer-events: auto;
+}
+/* Saved Minimal with no 3D engine: dark text needs the light ground */
+body[data-tab="live"][data-scene="minimal"] #three-canvas-wrap:not(:has(canvas)) {
+  background: #e9ebee;
 }
 body[data-tab="live"] .popover {
   background: var(--pop);
@@ -2305,29 +2334,80 @@ body[data-tab="live"] .rail-r .ev-rate {
   color: var(--ink-3);
 }
 
-@media (min-width: 1100px) {
-  body[data-tab="live"] .chart-bar {
-    display: contents;
+/* Events: on the first screen, scrolls away with the hero */
+body[data-tab="live"] .ev-panel {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-height: 160px;
+  margin: 0 var(--edge) 16px;
+  backdrop-filter: blur(20px);
+}
+body[data-tab="live"].no-scene .ev-panel {
+  flex: 0 0 360px;
+}
+body[data-tab="live"] .ev-feed {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+body[data-tab="live"] .ev-row {
+  grid-template-columns: 8ch 14ch minmax(0, 1fr) auto;
+  column-gap: 6px;
+  height: auto;
+}
+body[data-tab="live"] .ev-row span:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1100px), (max-width: 560px) {
+  body[data-tab="live"] .ev-row.long span:nth-child(2) {
+    grid-column: 2 / 4;
   }
-  body[data-tab="live"] .rail {
+  body[data-tab="live"] .ev-row.long span:nth-child(3) {
+    grid-area: 2 / 1 / 3 / -1;
+    padding-left: 2ch;
+  }
+  body[data-tab="live"] .ev-row.long span:nth-child(4) {
+    grid-area: 1 / 4;
+  }
+}
+
+@media (min-width: 1100px) {
+  body[data-tab="live"] .hero {
+    padding-bottom: 24px;
+  }
+  body[data-tab="live"] .ev-panel {
+    align-self: flex-start;
+    width: 320px;
+  }
+  /* One column at the right edge; app.js keeps its top below the readings */
+  body[data-tab="live"] .chart-bar {
     position: fixed;
-    top: 50%;
+    top: calc(50% - 100px);
+    right: var(--edge);
     z-index: 10;
-    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 184px;
   }
   body[data-tab="live"] .rail.out:not(:has(:focus-visible)) {
     opacity: 0;
     visibility: hidden;
   }
   body[data-tab="live"] .cam-pills {
-    left: var(--edge);
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  body[data-tab="live"] .cam-pills .s-pill {
+    padding: 0 4px;
   }
   body[data-tab="live"] .rail-r {
-    right: var(--edge);
     flex-direction: column;
-    width: 184px;
   }
   body[data-tab="live"] .rail-r .ev-counts {
     display: flex;
@@ -2346,16 +2426,27 @@ body[data-tab="live"] .rail-r .ev-rate {
 }
 
 @media (max-width: 1099.98px) {
+  body[data-tab="live"] .hero {
+    padding-bottom: 12px;
+  }
   body[data-tab="live"] .chart-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     padding: 0 var(--edge);
   }
-  body[data-tab="live"]:not(.no-scene) .live-first {
-    padding-bottom: 240px;
+  /* The free scene lies between the buttons and Events */
+  body[data-tab="live"]:not(.no-scene) .chart-bar {
+    margin-bottom: clamp(100px, 16vh, 220px);
+  }
+  body[data-tab="live"] .ev-panel {
+    flex: 0 0 170px;
+    margin-top: auto;
+  }
+  body[data-tab="live"] .ev-row {
+    grid-template-columns: 8ch 15ch minmax(0, 1fr) auto;
   }
   body[data-tab="live"] .rail-r {
     flex-wrap: wrap;
@@ -2374,8 +2465,39 @@ body[data-tab="live"] .rail-r .ev-rate {
   body[data-tab="live"] .cam-pills .s-pill {
     flex: 1;
   }
+  body[data-tab="live"] .rail-r {
+    justify-content: space-between;
+  }
   body[data-tab="live"] .rail-r .ev-counts {
-    padding: 0 8px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    line-height: 16px;
+  }
+  body[data-tab="live"] .ev-row {
+    grid-template-columns: 8ch 14ch minmax(0, 1fr) auto;
+  }
+  /* The two readings side by side */
+  body[data-tab="live"] .hero {
+    gap: 14px;
+  }
+  body[data-tab="live"] .hero-r {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-self: stretch;
+    gap: 12px;
+  }
+  body[data-tab="live"] .hero-r .bm-val {
+    font-size: 19px;
+  }
+  body[data-tab="live"] .hero-r .bm-unit {
+    font-size: 11px;
+  }
+  body[data-tab="live"] .hero-r .metric-pair {
+    gap: 6px;
+  }
+  body[data-tab="live"] .hero-r .metric-sep {
+    height: 16px;
   }
 }
 
@@ -2389,6 +2511,16 @@ body[data-tab="live"] .lower {
 body[data-tab="live"] .lower > * {
   position: relative;
   z-index: 1;
+}
+body[data-tab="live"] .stage-dock {
+  grid-template-columns: 1fr;
+}
+/* A viewer has no Defense Checks: no empty box in their place */
+body.viewer[data-tab="live"] .chart-stage {
+  display: none;
+}
+body.viewer[data-tab="live"] .probes {
+  margin-top: 0;
 }
 body[data-tab="live"]:not(.no-scene) .lower::before {
   content: "";
@@ -2436,26 +2568,6 @@ body[data-tab="live"] .sensor-callout {
 }
 
 @media (max-width: 920px) {
-  body[data-tab="live"] .app {
-    --nav-h: 100px;
-  }
-  body[data-tab="live"] .nav {
-    grid-template-columns: auto 1fr;
-    grid-template-areas: "brand actions" "tabs tabs";
-    align-content: center;
-    gap: 8px;
-  }
-  body[data-tab="live"] .nav-l {
-    grid-area: brand;
-  }
-  body[data-tab="live"] .nav-r {
-    grid-area: actions;
-    justify-self: end;
-  }
-  body[data-tab="live"] .tabs {
-    grid-area: tabs;
-    scrollbar-width: none;
-  }
   body[data-tab="live"] .nav::before {
     mask-image: linear-gradient(to bottom, #000 78%, transparent);
   }
@@ -2493,6 +2605,7 @@ body[data-tab="live"] .sensor-callout {
   }
   body[data-tab="live"] .app :is(.nav, .hero, .lower)::before,
   body[data-tab="live"] .app :is(.nav, .hero)::after,
+  body[data-tab="live"] .ev-panel,
   body[data-tab="live"] .rail {
     backdrop-filter: none;
   }

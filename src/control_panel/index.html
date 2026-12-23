@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/motion.css" />
   <script type="importmap">
     {
       "imports": {
@@ -21,7 +22,7 @@
   <script defer src="/app.js"></script>
 </head>
 <body data-tab="live" data-scene="world">
-  <script>try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; } catch {}</script>
+  <script>document.body.classList.add("first-load"); try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; } catch {}</script>
   <div class="app" id="app-shell">
     <!-- 3-Column netbug Navigation -->
     <header class="nav">
@@ -30,6 +31,7 @@
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Views">
+        <span class="tab-pill" aria-hidden="true"></span>
         <button class="tab active" type="button" role="tab" data-tab="live" aria-selected="true">Live</button>
         <button class="tab" type="button" role="tab" data-tab="sensors" aria-selected="false">Sensors</button>
         <button class="tab" type="button" role="tab" data-tab="logs" aria-selected="false">Logs</button>
@@ -121,17 +123,18 @@
             </div>
           </div>
         </div>
+
+        <div class="dock-panel ev-panel" data-widget="liveevents">
+          <div class="dock-head">
+            <span class="dock-title">Events</span>
+          </div>
+          <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
+        </div>
       </div>
 
       <div class="lower">
         <div class="chart-stage">
         <div class="stage-dock">
-          <div class="dock-panel ev-panel" data-widget="liveevents">
-            <div class="dock-head">
-              <span class="dock-title">Events</span>
-            </div>
-            <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
-          </div>
           <div class="dock-panel check-panel hidden" id="check-panel">
             <div class="dock-head">
               <span class="dock-title">Defense Checks</span>

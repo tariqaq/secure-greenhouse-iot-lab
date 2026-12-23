@@ -189,13 +189,36 @@
       offline?.classList.add("hidden");
       iframe?.classList.remove("hidden");
       if (isActiveTab && !EMBED_LOADED[key] && iframe) {
-        iframe.src = getEmbedTargetUrl(key);
-        EMBED_LOADED[key] = true;
+        loadEmbed(key, iframe, getEmbedTargetUrl(key));
       }
     } else {
       offline?.classList.remove("hidden");
       iframe?.classList.add("hidden");
     }
+  }
+
+  // The frame stays unseen until its page has loaded and settled, then fades in (motion.css)
+  const EMBED_SETTLE = {};
+  function loadEmbed(key, iframe, url) {
+    EMBED_LOADED[key] = true;
+    clearTimeout(EMBED_SETTLE[key]);
+    iframe.classList.remove("is-ready");
+    iframe.parentElement.classList.add("is-loading");
+    iframe.onload = () => {
+      if (iframe.getAttribute("src") === "about:blank") return;
+      clearTimeout(EMBED_SETTLE[key]);
+      EMBED_SETTLE[key] = setTimeout(() => {
+        iframe.classList.add("is-ready");
+        iframe.parentElement.classList.remove("is-loading");
+      }, 350);
+    };
+    // A tab only passed over does not start its page: these block the main thread while they load
+    PAGE_CHANGE.then(() => {
+      EMBED_SETTLE[key] = setTimeout(() => {
+        if (CURRENT_TAB === key) iframe.src = url;
+        else EMBED_LOADED[key] = false;
+      }, 120);
+    });
   }
 
   function reloadEmbed(key) {
@@ -204,11 +227,9 @@
     const iframe = document.getElementById(cfg.iframeId);
     if (!iframe) return;
     const targetUrl = getEmbedTargetUrl(key);
-    EMBED_LOADED[key] = true;
+    iframe.classList.remove("is-ready");
     iframe.src = "about:blank";
-    requestAnimationFrame(() => {
-      iframe.src = targetUrl;
-    });
+    requestAnimationFrame(() => loadEmbed(key, iframe, targetUrl));
   }
 
   function toggleGrafanaKiosk() {
@@ -220,22 +241,88 @@
       const targetUrl = getEmbedTargetUrl("grafana");
       iframe.dataset.src = targetUrl;
       if (EMBED_LOADED.grafana) {
-        iframe.src = targetUrl;
+        loadEmbed("grafana", iframe, targetUrl);
       }
     }
   }
 
-  function switchTab(tab) {
-    CURRENT_TAB = tab;
-    document.body.dataset.tab = tab;
-    const shell = document.getElementById("app-shell");
-    shell?.classList.toggle("wide-view", tab === "grafana" || tab === "nodered");
+  // Settles when the page change is over; heavy loading waits for it, so no frame drops
+  let PAGE_CHANGE = Promise.resolve();
 
+  // While a page change runs the browser hit-tests nothing: a click on the header still counts
+  window.addEventListener("click", e => {
+    if (e.target !== document.documentElement) return;
+    const hit = [...document.querySelectorAll(".nav .tab, .nav .wordmark, .nav .quick-pill")].find(el => {
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+    });
+    if (!hit) return;
+    e.stopPropagation();
+    hit.focus({ preventScroll: true });
+    hit.click();
+  }, true);
+
+  // The header answers at once; the page follows as one cross-fade. A newer click skips the running one
+  function switchTab(tab) {
+    if (tab === CURRENT_TAB) return;
+    CURRENT_TAB = tab;
+    document.body.classList.remove("first-load");
     document.querySelectorAll(".tab[data-tab]").forEach(btn => {
       const active = btn.dataset.tab === tab;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
+    movePill();
+    if (document.startViewTransition) {
+      const change = document.startViewTransition(showView);
+      change.ready.catch(() => {});
+      PAGE_CHANGE = change.finished.catch(() => {});
+    } else {
+      showView();
+      document.getElementById(`view-${tab}`)?.classList.add("view-enter");
+    }
+  }
+
+  function movePill() {
+    const tabs = document.querySelector(".tabs");
+    const active = tabs.querySelector(".tab.active");
+    const pill = tabs.querySelector(".tab-pill");
+    pill.style.width = `${active.offsetWidth}px`;
+    pill.style.transform = `translateX(${active.offsetLeft}px)`;
+    // The tab row scrolls on phones
+    const end = active.offsetLeft + active.offsetWidth;
+    if (active.offsetLeft < tabs.scrollLeft || end > tabs.scrollLeft + tabs.clientWidth) {
+      tabs.scrollTo({ left: active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2 });
+    }
+  }
+
+  // Sizes change with the window and when the font arrives; the pill glides only after its first place
+  function watchPill() {
+    const tabs = document.querySelector(".tabs");
+    const sizes = new ResizeObserver(movePill);
+    [tabs, ...tabs.querySelectorAll(".tab")].forEach(el => sizes.observe(el));
+    requestAnimationFrame(() => requestAnimationFrame(() => tabs.classList.add("pill-live")));
+  }
+  watchPill();
+
+  // The first document is fetched while the page is idle, so Docs does not pop in after its fade
+  setTimeout(() => {
+    if (!DOC_LOADED) {
+      DOC_LOADED = true;
+      loadDoc("docs/PROPOSAL_SMART_GREENHOUSE.md");
+    }
+  }, 2000);
+
+  // The page blocks fade up once, at the first load only (index.html sets the class before the first paint)
+  setTimeout(() => document.body.classList.remove("first-load"), 700);
+
+  // Always shows the latest tab, also when clicks came faster than the transitions
+  function showView() {
+    const tab = CURRENT_TAB;
+    document.body.dataset.tab = tab;
+    document.body.classList.remove("scene-fade", "is-scrolled");
+    const shell = document.getElementById("app-shell");
+    shell?.classList.toggle("wide-view", tab === "grafana" || tab === "nodered");
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${tab}`);
     });
@@ -261,6 +348,10 @@
       loadDoc("docs/PROPOSAL_SMART_GREENHOUSE.md");
     }
     window.scrollTo({ top: 0, behavior: "instant" });
+    if (tab === "live") {
+      updateInsets();
+      syncScroll();
+    }
   }
 
   /* ========================================================================
@@ -278,17 +369,23 @@
     let top = box(".nav").bottom;
     let left = 0;
     let right = 0;
+    const events = document.querySelector("#view-live .ev-panel:not(.hidden)");
     if (WIDE.matches) {
+      // The camera column sits at half height, but never over the readings
+      const bar = document.querySelector("#view-live .chart-bar");
+      const under = box(".hero-r").bottom + y + 24;
+      bar.style.top = `${Math.round(Math.max(under, (window.innerHeight - bar.offsetHeight) / 2))}px`;
       // The labels keep inside this area: unless heading and readings are far apart, it starts below both
       const l = box(".hero-l");
       const r = box(".hero-r");
       if (r.left - l.right < 1100) top = Math.max(top, l.bottom + y, r.bottom + y);
-      left = box(".cam-pills").right;
-      right = width - box(".rail-r").left;
+      left = events ? events.getBoundingClientRect().right : 0;
+      right = width - box("#view-live .chart-bar").left;
     } else {
       top = box(".chart-bar").bottom + y;
     }
-    const bottom = Math.max(0, window.innerHeight - box("#view-live .lower").top - y);
+    const under = !WIDE.matches && events ? events : document.querySelector("#view-live .lower");
+    const bottom = Math.max(0, window.innerHeight - under.getBoundingClientRect().top - y);
     window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
   }
 
@@ -315,7 +412,7 @@
 
   function watchLayout() {
     const sizes = new ResizeObserver(scheduleLayout);
-    document.querySelectorAll(".nav, .hero, .chart-bar, .live-first, .rail-r").forEach(el => sizes.observe(el));
+    document.querySelectorAll(".nav, .hero, .hero-r, .chart-bar, .live-first, .rail-r, .ev-panel").forEach(el => sizes.observe(el));
     window.addEventListener("resize", scheduleLayout);
     window.addEventListener("scroll", syncScroll, { passive: true });
     document.fonts.ready.then(scheduleLayout);
@@ -902,9 +999,10 @@
     // A reading has one row that follows it through the stages, so readings never push denials out
     const source = accepted && ev.stage === "platform" ? ev.detail : ev.source;
     const key = accepted ? source : [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
+    let row; // the node of a reading moves with it
     if (accepted) {
-      const old = FEED.findIndex(row => row.verdict === "accepted" && row.key === key);
-      if (old >= 0) FEED.splice(old, 1);
+      const old = FEED.findIndex(item => item.verdict === "accepted" && item.key === key);
+      if (old >= 0) [{ row }] = FEED.splice(old, 1);
     }
     const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
     const last = lastIdx >= 0 ? FEED[lastIdx] : null;
@@ -915,7 +1013,7 @@
       FEED.unshift(last);
     } else {
       const what = accepted ? (ACCEPTED_TEXT[ev.stage] || "accepted") : ev.reason;
-      FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1 });
+      FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1, row });
     }
     FEED.sort((a, b) => b.ts - a.ts);
     if (FEED.length > FEED_ROWS) FEED.length = FEED_ROWS;
@@ -928,17 +1026,23 @@
     FEED_DRAWN = performance.now();
     const box = document.getElementById("ev-feed");
     if (!box) return;
-    while (box.children.length > FEED.length) {
-      box.lastElementChild.remove();
-    }
-    while (box.children.length < FEED.length) {
-      const row = document.createElement("div");
-      row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
-      box.append(row);
-    }
-    FEED.forEach((item, i) => {
-      const row = box.children[i];
+    const items = new Map(FEED.map(item => [item.row, item]));
+    // A reader further down keeps the same lines in view: hold the first visible row that did not change
+    const mark = box.scrollTop > 0 && [...box.children].find(row =>
+      items.get(row)?.ts === Number(row.dataset.ts) && row.offsetTop - box.offsetTop >= box.scrollTop);
+    const markTop = mark ? mark.offsetTop : 0;
+    [...box.children].forEach(row => { if (!items.has(row)) row.remove(); });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let next = box.firstElementChild;
+    for (const item of FEED) {
+      const fresh = !item.row;
+      if (fresh) {
+        item.row = document.createElement("div");
+        item.row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
+      }
+      const row = item.row;
       row.className = `ev-row ${item.verdict}`;
+      row.dataset.ts = item.ts;
       const cells = [
         new Date(item.ts * 1000).toLocaleTimeString("en-GB"),
         item.source,
@@ -946,7 +1050,18 @@
         item.count > 1 ? `×${item.count}` : "",
       ];
       cells.forEach((text, k) => { row.children[k].textContent = text ?? ""; });
-    });
+      row.title = cells.filter(Boolean).join(" ");
+      // A narrow panel gives a long reason its own line
+      row.classList.toggle("long", String(item.what).length > 12);
+      // Rows that stay are not moved in the document, so nothing restarts or jumps
+      if (row === next) next = next.nextElementSibling;
+      else box.insertBefore(row, next);
+      if (fresh && !still) {
+        row.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+          { duration: 220, easing: "ease-out" });
+      }
+    }
+    if (mark) box.scrollTop += mark.offsetTop - markTop;
     box.classList.toggle("empty", !FEED.length);
   }
 
