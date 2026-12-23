@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
+Updated: 24 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -38,7 +38,7 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
-- [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; `ESP32` switch ready, MQTT subscriber in the panel still to add).
+- [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
