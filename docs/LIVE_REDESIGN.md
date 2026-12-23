@@ -58,6 +58,49 @@ The user likes the design. Changes:
 4. Overview, Zone A and Zone B stand in one row, World / Minimal below. The Inside button is removed.
 5. Collapsing Events must not move the camera. The buttons stand right under the readings.
 
+### Round 3 (user, 24 December 2026)
+
+1. **Acrylic look** for the windows and buttons of the whole web app, optimized for the GPU.
+2. **New 3D world.** The glasshouse is replaced by the cardboard greenhouse of the build guide (`docs/enclosure/index.html`). It stands on a farm, laid out like a real greenhouse site.
+3. The **Minimal** view shows the same new model and farm as a line drawing.
+
+**Acrylic.** Recipe of the Fluent design system: blurred background, a luminosity layer, a tint, fine noise, a thin light edge ([Microsoft: Acrylic material](https://learn.microsoft.com/windows/apps/design/style/acrylic)).
+
+- On Live, only surfaces directly over the 3D view use `backdrop-filter`, at most 8 on the screen at once. Buttons inside a panel use tint and edge only.
+- The other tabs use no `backdrop-filter`. Behind them lies one very small picture (48 x 27 px) of the last World frame, scaled up, which is already blurred. Translucent panels over it look like acrylic at almost no cost.
+- The noise is one small tiled picture. No blur is animated.
+
+**Site plan.** 1 unit = 1 m, y up, the greenhouse at the origin, its front towards +z. The camera circles at a radius of about 10 to 12 m, so nothing between radius 3.5 m and 16 m is higher than 0.7 m, except the lab devices.
+
+| Area | Place | Content |
+|---|---|---|
+| Yard | x -6 to 6, z -5.5 to 6 | Compacted gravel and earth, tyre tracks, low props at the edge |
+| Service track | 3 m wide, along x at z = 8, and along z at x = 14 | Two wheel ruts with grass between them |
+| Vegetable field | x -46 to -7, z -36 to 36 | Raised beds 1.2 m wide, 0.45 m furrow between them (1.65 m from centre to centre), beds along z. Lettuce, cabbage and carrots or herbs in blocks. Drip lines on the beds, one main pipe across the bed heads |
+| Low crops right | x 7 to 12.5, z -20 to 6 | Three or four of the same beds |
+| Polytunnels | x 17 to 47, z -34 to 6 | Four tunnels, 6 m wide, 30 m long, 3 m high, 2 m apart, hoops every 2 m, translucent film, one lit from inside |
+| Glasshouse block | around x 0, z -52 | Multi-span Venlo glasshouse, 32 x 20 m, 5.5 m high, warm light inside |
+| Water and store | x -20 to -10, z -30 to -20 | Round corrugated water tank (4 m wide, 2.6 m high), pump house, wind pump about 9 m high |
+| Barn | x -34, z -48 | Barn 14 x 9 m with silo |
+| Cereal and pasture | beyond radius 45 m | Fields in different colours, hedges, field borders |
+| Windbreak and horizon | radius 60 to 85 m | Poplar rows, hills, last light of the sunset |
+
+**Modules.** Each new file exports one generator that stops (`yield`) between pieces of work of at most about 8 ms and returns `{ group, lines, update? }`:
+
+- `group`: the objects of the World view, already merged by material, each mesh with `userData.role` (`ROLE` in `minimal.js`).
+- `lines`: `[{ geometry, role }]`, line segments drawn for the Minimal view on purpose, not from every triangle edge.
+- `update(dt, time)`: optional small movement.
+
+| File | Export | Extra fields |
+|---|---|---|
+| `greenhouse_model.js` | `buildGreenhouse()` | `anchors.soilLeft`, `anchors.soilRight` (Vector3, middle of the planter soil), `bounds` (Box3), `lights` |
+| `farm_fields.js` | `buildFields()` | |
+| `farm_buildings.js` | `buildSurroundings()` | `sky` (the sky mesh) |
+
+The greenhouse has a scale of 0.125 m for 1 cm of the model: 3.75 x 3 m, 5.3 m high. Planter soil at x = -1.125 and 1.125, y = 1.49; the front window from y = 1.3 to 3.2.
+
+**Speed.** Whole World view: at most 140 draw calls and 450 000 triangles, textures at most 1024 px, no more than 2 new point lights, display refresh rate on the RTX 4060 as before.
+
 ## 3. Interface between the parts
 
 - `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. All new CSS is limited to `body[data-tab="live"]`.
