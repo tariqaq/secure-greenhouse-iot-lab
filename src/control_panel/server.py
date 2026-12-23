@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import socket
 import struct
 import subprocess
@@ -22,8 +23,9 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 try:
-    from . import exporters
+    from . import events, exporters
 except ImportError:
+    import events
     import exporters
 
 HOST = "127.0.0.1"  # --lan listens on every interface; other devices are view-only
@@ -52,6 +54,8 @@ DEVICE_ZONES = {
     "sensor02b": "Zone B",
 }
 MAX_JSON_BODY_BYTES = 262144
+MAX_EVENT_CLIENTS = 16
+EVENT_KEEPALIVE_SECONDS = 10
 
 VENV_PYTHON = REPO_ROOT / ".local" / "Scripts" / "python.exe"
 PYTHON_BIN = str(VENV_PYTHON if VENV_PYTHON.exists() else Path(sys.executable))
@@ -100,8 +104,59 @@ MOSQUITTO_LOG_CANDIDATES = [
 
 VM_COLLECT_PY = """
 from collections import deque
-import json, shutil, subprocess, time
+import json, os, shutil, signal, subprocess, sys, threading, time
 dk, dm = [], []
+lock, follow, nr = threading.Lock(), {'nginx': False, 'nodered': False}, None
+def emit(obj):
+    with lock:
+        try:
+            print(json.dumps(obj), flush=True)
+        except OSError:
+            quit()
+def quit(*_):
+    if nr is not None and nr.poll() is None:
+        nr.terminate()
+        try:
+            nr.wait(3)
+        except Exception:
+            pass
+    os._exit(0)
+def watch_stdin():
+    sys.stdin.buffer.read()
+    quit()
+def follow_nginx():
+    p, f, buf, end = '/var/log/nginx/onem2m.json', None, b'', 2
+    while True:
+        try:
+            if f:
+                buf += f.read()
+                *lines, buf = buf.split(b'\\n')
+                for l in lines:
+                    emit({'event': 'nginx', 'line': l.decode('utf-8', 'replace')})
+            s = os.stat(p)
+            if f is None or s.st_ino != os.fstat(f.fileno()).st_ino or s.st_size < f.tell():
+                if f:
+                    f.close()
+                f, buf = open(p, 'rb'), b''
+                f.seek(0, end)
+                end = 0
+            follow['nginx'] = True
+        except OSError:
+            follow['nginx'] = False
+        time.sleep(0.2)
+def follow_nodered():
+    global nr
+    while True:
+        try:
+            nr = subprocess.Popen(['sudo', '-n', 'docker', 'logs', '-f', '--since', '0s', 'monitoring-nodered-1'],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+            for l in nr.stdout:
+                if b'[function:Detect attacks]' in l:
+                    emit({'event': 'nodered', 'line': l.decode('utf-8', 'replace').rstrip()})
+            nr.wait()
+        except OSError:
+            pass
+        time.sleep(3)
 def read_cpu():
     parts = open('/proc/stat').readline().split()[1:]
     vals = [int(x) for x in parts[:8]]
@@ -122,6 +177,10 @@ def docker():
     rows = [r.split('|', 2) for r in cmd(['sudo', '-n', 'docker', 'ps', '--format', '{{.Names}}|{{.Status}}|{{.Image}}']).splitlines()]
     logs = cmd(['sudo', '-n', 'docker', 'logs', '--tail', '500', 'monitoring-nodered-1'], timeout=3.5).splitlines()
     return [{'name': r[0], 'status': r[1], 'image': r[2]} for r in rows if len(r) == 3], [l for l in logs if l]
+signal.signal(signal.SIGTERM, quit)
+signal.signal(signal.SIGHUP, quit)
+for t in (watch_stdin, follow_nginx, follow_nodered):
+    threading.Thread(target=t, daemon=True).start()
 tick = 0
 while True:
     if tick % 10 == 0:
@@ -154,13 +213,14 @@ while True:
     svcs = {s: (cmd(['systemctl', 'is-active', s]) or 'unknown') for s in ('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')}
     ng = tail('/var/log/nginx/onem2m.json', 500)
     au = tail('/var/log/auth.log', 500) or [l for l in cmd(['journalctl', '-u', 'ssh', '-n', '200', '--no-pager']).splitlines() if l]
-    print(json.dumps({
+    emit({
+        'follow': dict(follow, nodered=nr is not None and nr.poll() is None),
         'cpu_pct': cpu_pct, 'uptime_s': int(float(up)), 'load_avg': la,
         'ram_used_mb': used, 'ram_total_mb': tot, 'ram_pct': ram_pct,
         'disk_pct': disk_pct, 'disk_used_gb': disk_used_gb, 'disk_total_gb': disk_total_gb,
         'services': svcs, 'docker': dk,
         'logs': {'nginx_onem2m': ng[-500:], 'ubuntu_auth': au[-500:], 'docker_monitoring': dm[-500:]}
-    }), flush=True)
+    })
     time.sleep(3)
 """.strip()
 
@@ -290,6 +350,23 @@ class ProcessManager:
         with self.lock:
             return self._record_telemetry_locked(target, parsed)
 
+    def record_hardware(self, topic: str, payload: bytes):
+        """An MQTT reading is the only source of sensor01 while the ESP32 replaces the simulator."""
+        if self.mode != "esp32" or topic != "greenhouse/sensor01/telemetry":
+            return
+        try:
+            src_dir = str(REPO_ROOT / "src")
+            if src_dir not in sys.path:
+                sys.path.append(src_dir)
+            from bridge import validate_payload
+            data = validate_payload(topic, payload, {"sensor01"})
+        except (ImportError, ValueError):
+            return
+        with self.lock:
+            if self.mode == "esp32":
+                self._record_telemetry_locked("sensor01", data)
+                self._log("sensor01", f"T={data['temperature']}C H={data['hum']}%")
+
     def clear_logs(self, stream: str = "all"):
         with self.lock:
             if stream == "all":
@@ -363,6 +440,7 @@ class ProcessManager:
                     except ValueError:
                         pass
                 elif target == "bridge":
+                    HUB.emit(events.parse_bridge(line))
                     if line.startswith("forwarded "):
                         dev = line.split(" ", 1)[1].strip()
                         self.bridge_stats["forwarded"] += 1
@@ -514,6 +592,7 @@ class TelemetryCache:
         self._cleared = {}
         self._vm_seen = None
         self._vm_proc = None
+        self._vm_follow = {}
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         if start_thread:
@@ -540,6 +619,15 @@ class TelemetryCache:
 
     def _vm_online(self) -> bool:
         return self._vm_seen is not None and time.monotonic() - self._vm_seen < VM_STALE_SECONDS
+
+    def stage_online(self) -> dict:
+        vm = self._vm_online()
+        return {"platform": vm and bool(self._vm_follow.get("nginx")), "alert": vm and bool(self._vm_follow.get("nodered"))}
+
+    def log_shipper_active(self) -> bool:
+        with self.lock:
+            services = self.data["vm_stats"].get("services") or {}
+        return self._vm_online() and services.get("greenhouse-logshipper") == "active"
 
     def _probe_tcp(self, item: dict, timeout: float = 0.35) -> dict:
         start = time.perf_counter()
@@ -686,7 +774,19 @@ class TelemetryCache:
             for key in ("nginx_onem2m", "ubuntu_auth", "docker_monitoring"):
                 if key in logs:
                     self.data["ext_logs"][key] = list(logs[key])[-EXPORT_LOG_MAXLEN:]
+            self._vm_follow = payload.get("follow") or {}
             self._vm_seen = time.monotonic()
+
+    def _vm_line(self, line: str):
+        payload = json.loads(line)
+        kind = payload.get("event")
+        if kind == "nginx":
+            HUB.emit(events.parse_platform(payload["line"]))
+        elif kind == "nodered":
+            for item in events.parse_alerts(payload["line"]):
+                HUB.emit(item)
+        else:
+            self._store_vm(payload)
 
     def _vm_loop(self):
         """Hold one SSH session open; a login per refresh would fill the VM's own auth log."""
@@ -694,13 +794,14 @@ class TelemetryCache:
             if SSH_KEY.exists():
                 try:
                     self._vm_proc = subprocess.Popen(
-                        self._vm_command(), cwd=str(REPO_ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        # The open stdin tells the VM program that this session is still wanted.
+                        self._vm_command(), cwd=str(REPO_ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                     )
                     for line in self._vm_proc.stdout:
                         try:
-                            self._store_vm(json.loads(line))
-                        except (ValueError, TypeError, AttributeError):
+                            self._vm_line(line)
+                        except (ValueError, TypeError, KeyError, AttributeError):
                             continue
                     self._vm_proc.wait()
                 except OSError:
@@ -752,8 +853,21 @@ class TelemetryCache:
         return self.get(compact=False)
 
 
+HUB = events.EventHub()
 MANAGER = ProcessManager()
 CACHE = TelemetryCache()
+BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES[:-1])  # the last one is saved evidence, not a live log
+MQTT_EVENTS = None
+
+
+def event_totals() -> dict:
+    bridge = MANAGER.procs.get("bridge")
+    return HUB.totals({
+        "broker": BROKER.readable and _is_local_tcp_listening("192.168.56.1", 8883) is not False,
+        "bridge": bridge is not None and bridge.poll() is None,
+        "host": MQTT_EVENTS is not None and MQTT_EVENTS.is_connected() and CACHE.log_shipper_active(),
+        **CACHE.stage_online(),
+    })
 
 
 def build_state() -> dict:
@@ -776,6 +890,7 @@ def build_state() -> dict:
     snap["log_counts"].update(cached["log_counts"])
     snap["log_streams"] = log_streams
     snap["export_capabilities"] = exporters.get_export_capabilities()
+    snap["event_totals"] = event_totals()
     snap["timestamp"] = datetime.now(timezone.utc).isoformat()
     return snap
 
@@ -877,6 +992,8 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send(200, ctype, fpath.read_bytes())
         elif parsed.path == "/api/state":
             self._send_json(200, {**build_state(), "can_control": self._is_local()})
+        elif parsed.path == "/api/events":
+            self._stream_events()
         elif parsed.path == "/api/doc":
             qs = parse_qs(parsed.query)
             name = (qs.get("name") or [""])[0]
@@ -887,6 +1004,47 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"name": name, "content": doc_path.read_text(encoding="utf-8")})
         else:
             self._send_json(404, {"error": "Not found"})
+
+    def _peer_closed(self) -> bool:
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
+
+    def _stream_events(self):
+        if not self.server.event_slots.acquire(blocking=False):
+            self._send_json(503, {"error": "Too many event clients"})
+            return
+        try:
+            try:
+                last = int(self.headers.get("Last-Event-ID", ""))
+            except ValueError:
+                last = HUB.last_id
+            if last > HUB.last_id:  # the panel restarted and counts from 1 again
+                last = 0
+            self.close_connection = True
+            self.connection.settimeout(EVENT_KEEPALIVE_SECONDS)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(b"retry: 2000\n\n")
+            written = time.monotonic()
+            while not self._peer_closed():
+                found = HUB.after(last, timeout=1.0)
+                if found:
+                    self.wfile.write("".join(f"id: {e['id']}\ndata: {json.dumps(e)}\n\n" for e in found).encode("utf-8"))
+                    last = found[-1]["id"]
+                elif time.monotonic() - written >= EVENT_KEEPALIVE_SECONDS:
+                    self.wfile.write(b": keep-alive\n\n")
+                else:
+                    continue
+                written = time.monotonic()
+        except OSError:
+            pass
+        finally:
+            self.server.event_slots.release()
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -946,6 +1104,10 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
 class PanelServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
+    def __init__(self, *args, **kwargs):
+        self.event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
+        super().__init__(*args, **kwargs)
+
     def server_bind(self):
         if sys.platform == "win32":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -985,6 +1147,10 @@ def main():
     except OSError:
         raise SystemExit(f"Port {PORT} is already in use. Is the panel already running?")
     kill_children_on_exit()
+    global MQTT_EVENTS
+    BROKER.start()
+    MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, "192.168.56.1", 8883,
+                                          PKI_DIR / "ca.crt", PKI_DIR / "dashboard.crt", PKI_DIR / "dashboard.key")
     print(f"Smart Greenhouse Control Panel listening on http://{host}:{PORT}", flush=True)
     try:
         server.serve_forever()

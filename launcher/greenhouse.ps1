@@ -1,0 +1,802 @@
+# Smart Greenhouse: setup, start, stop, check and update. Greenhouse.exe runs this and reads its output.
+param(
+    [ValidateSet('setup', 'start', 'stop', 'check', 'admin', 'grant', 'import-keys', 'import-vm', 'update-check', 'update', 'services')][string]$Action = 'setup',
+    [string]$Base,
+    [switch]$Lan,
+    [switch]$NoBrowser,
+    [string]$File,
+    [string]$LabUser = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+)
+$ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell inherits a module path it cannot use
+if ($PSVersionTable.PSEdition -eq 'Desktop') { $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') }
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+
+# Every setting that has to match the original laptop
+$HostIp = '192.168.56.1'
+$VmIp = '192.168.56.10'
+$Vm = 'iot_ubuntu_server'
+$RuleName = 'GreenhouseLab-MQTT-HostOnly'
+$HostsName = 'gw.greenhouse.lab'
+$MosquittoVersion = '2.1.2'
+$Services = @('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')
+$PanelUrl = 'http://127.0.0.1:8788'
+
+$Repo = Split-Path $PSScriptRoot -Parent
+if (-not $Base) { $Base = Split-Path $Repo -Parent }
+$VmDir = Join-Path $Base 'iot_ubuntu_server'
+$Python = Join-Path $Repo '.local\Scripts\python.exe'
+$BrokerData = 'C:\ProgramData\greenhouse-lab'
+$BrokerLog = "$BrokerData\mosquitto.log"
+$BrokerDir = 'C:\Program Files\mosquitto'
+$VBoxDir = if ($env:VBOX_MSI_INSTALL_PATH) { $env:VBOX_MSI_INSTALL_PATH } else { 'C:\Program Files\Oracle\VirtualBox\' }
+$VBoxManage = Join-Path $VBoxDir 'VBoxManage.exe'
+# Relative to $Repo, because ssh splits option values at spaces
+$SshOptions = @('-i', '.local/lab-admin', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'HostKeyAlias=greenhouse-installed', '-o', 'UserKnownHostsFile=.local/known_hosts', '-o', 'StrictHostKeyChecking=yes')
+
+function Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
+function Good([string]$Text) { Write-Host "  [OK]    $Text" -ForegroundColor Green }
+function Info([string]$Text) { Write-Host "  [..]    $Text" }
+function Warn([string]$Text) { Write-Host "  [WARN]  $Text" -ForegroundColor Yellow }
+
+# VBoxManage reports progress on stderr, which PowerShell 5.1 treats as an error under 'Stop'
+function VBox {
+    $ErrorActionPreference = 'Continue'
+    $out = & $VBoxManage @args 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE) { throw "VBoxManage $($args -join ' ') failed: $($out -join ' ')" }
+    $out
+}
+
+function VmInfo([string]$Key) {
+    $line = VBox showvminfo $Vm --machinereadable | Where-Object { $_ -like "$Key=*" } | Select-Object -First 1
+    if ($line) { ($line -replace '^[^=]+=', '').Trim('"').Replace('\\', '\') }
+}
+
+function VmRegistered { [bool](VBox list vms | Where-Object { $_ -like """$Vm"" *" }) }
+
+function InVm([string]$Command) {
+    $ErrorActionPreference = 'Continue'
+    Push-Location $Repo
+    try { & ssh @SshOptions "labadmin@$VmIp" $Command 2>$null } finally { Pop-Location }
+}
+
+# Only for ports on the VM. Mosquitto logs a TLS error for a bare connection, so local ports use Listening.
+function PortOpen([string]$Address, [int]$Port) {
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.ConnectAsync($Address, $Port).Wait(1000) -and $client.Connected } catch { $false } finally { $client.Close() }
+}
+
+function Listening([string]$Address, [int]$Port) {
+    foreach ($end in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+        if ($end.Port -eq $Port -and @($Address, '0.0.0.0') -contains "$($end.Address)") { return $true }
+    }
+    $false
+}
+
+function AdapterName {
+    $name = $null
+    foreach ($line in (VBox list hostonlyifs)) {
+        if ($line -match '^Name:\s+(.+?)\s*$') { $name = $Matches[1] }
+        elseif ($line -match '^IPAddress:\s+(\S+)' -and $Matches[1] -eq $HostIp) { return $name }
+    }
+}
+
+function PythonWorks([string]$Exe, [string]$Code) {
+    $ErrorActionPreference = 'Continue'
+    if (-not (Get-Command $Exe -ErrorAction SilentlyContinue)) { return $false }
+    try { & $Exe -c $Code 2>&1 | Out-Null } catch { return $false }
+    $LASTEXITCODE -eq 0
+}
+
+function Procs { @(Get-CimInstance Win32_Process -Filter "Name LIKE 'python%' OR Name LIKE 'ssh%'") }
+
+# Python processes must come from this repository, so another copy of the project is left alone
+function RepoPython($All, [string]$Script) {
+    $mine = [regex]::Escape("$Repo\")
+    # A relative start leaves no folder in the command line, but the environment's python.exe path still has it
+    @($All | Where-Object { $_.Name -like 'python*' -and "$($_.CommandLine)".Replace('/', '\') -match $Script -and "$($_.ExecutablePath) $($_.CommandLine)".Replace('/', '\') -match $mine })
+}
+function Shipper($All = (Procs)) { RepoPython $All 'src\\logshipper\.py' }
+function Panel($All = (Procs)) { RepoPython $All 'src\\control_panel\\server\.py' }
+function Feeders($All = (Procs)) { RepoPython $All 'src\\(simulator|bridge)\.py' }
+function Tunnel($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -and $_.CommandLine -match '1880:127\.0\.0\.1:1880' -and $_.CommandLine -match 'greenhouse-installed' }) }
+# The panel's own SSH session to the VM
+function Monitors($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -and "$($_.CommandLine)".Replace('/', '\').Contains("$Repo\.local\lab-admin") }) }
+
+function EndProcesses($Processes) { foreach ($proc in @($Processes)) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue } }
+
+function PanelControl([string]$Do) {
+    Invoke-RestMethod -Method Post -Uri "$PanelUrl/api/control" -ContentType 'application/json' -Body "{""target"":""all"",""action"":""$Do""}" -TimeoutSec 20 | Out-Null
+}
+
+function SensorsRunning {
+    try { [bool]((Invoke-RestMethod "$PanelUrl/api/state" -TimeoutSec 10).processes.PSObject.Properties | Where-Object { $_.Value.running }) } catch { $false }
+}
+
+function StopPanel {
+    $all = Procs
+    if (Panel $all) { try { PanelControl 'stop' } catch { } }
+    $all = Procs
+    EndProcesses (Feeders $all)
+    EndProcesses (Panel $all)
+    EndProcesses (Monitors $all)
+}
+
+# Arguments must not contain spaces: Start-Process does not quote them
+function StartHidden([string]$Exe, [string[]]$Arguments) {
+    $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru
+    if (-not $proc.WaitForExit(4000)) { return }
+    # Run it once more only to read the error. A normal start keeps its own hidden window.
+    $name = if ($Arguments[0] -like '*.py') { [IO.Path]::GetFileNameWithoutExtension($Arguments[0]) } else { 'SSH tunnel' }
+    $errors = Join-Path $env:TEMP 'greenhouse-error.log'
+    $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru -RedirectStandardError $errors -RedirectStandardOutput "$errors.out"
+    if (-not $proc.WaitForExit(8000)) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    $reason = Get-Content -LiteralPath $errors -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 1
+    throw "$name stopped right after starting. $reason Details: $errors"
+}
+
+# Mosquitto creates its log so that only SYSTEM can read it. The log shipper and the panel need it too.
+function LogReadable {
+    try { [IO.File]::Open($BrokerLog, 'Open', 'Read', 'ReadWrite, Delete').Close(); $true } catch { $false }
+}
+
+# Starts only what is missing. Returns $true when the panel was started.
+function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
+    $all = Procs
+    if ($Which -contains 'tunnel' -and -not (Tunnel $all)) {
+        $bind = if ($Lan) { '0.0.0.0' } else { '127.0.0.1' }
+        StartHidden 'ssh' (@('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-L', "${bind}:3000:127.0.0.1:3000", '-L', "${bind}:1880:127.0.0.1:1880") + $SshOptions + "labadmin@$VmIp")
+        Good 'SSH tunnel started'
+    }
+    if ($Which -contains 'shipper' -and -not (Shipper $all)) {
+        StartHidden $Python @('src/logshipper.py', '--log', 'C:/ProgramData/greenhouse-lab/mosquitto.log', '--host', $HostIp, '--port', '8883', '--topic-host', 'windows', '--ca', '.local/pki/ca.crt', '--cert', '.local/pki/logshipper.crt', '--key', '.local/pki/logshipper.key')
+        Good 'Log shipper started'
+    }
+    if ($Which -notcontains 'panel' -or (Panel $all)) { return $false }
+    if (Listening '127.0.0.1' 8788) { throw 'Port 8788 is used by another program' }
+    EndProcesses (Feeders $all)
+    StartHidden $Python (@('src/control_panel/server.py') + $(if ($Lan) { '--lan' }))
+    for ($i = 0; $i -lt 20 -and -not (Listening '127.0.0.1' 8788); $i++) { Start-Sleep 1 }
+    if (-not (Listening '127.0.0.1' 8788)) { throw 'The Control Panel does not listen on 8788' }
+    Good 'Control Panel started'
+    $true
+}
+
+function LfText([string]$Path) { [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path)).Replace("$([char]13)", '') }
+
+function SameFile([string]$A, [string]$B) {
+    try { (Get-FileHash -LiteralPath $A).Hash -eq (Get-FileHash -LiteralPath $B).Hash } catch { $false }
+}
+
+# True when the broker configuration and ACL in the repository are the deployed ones. Line endings do not count.
+function BrokerFilesCurrent {
+    foreach ($pair in @(@("$Repo\deploy\broker\secure.conf", "$BrokerDir\mosquitto.conf"), @("$Repo\deploy\broker\acl", "$BrokerData\acl"))) {
+        if (-not (Test-Path -LiteralPath $pair[0])) { continue }
+        try { if ((LfText $pair[0]) -cne (LfText $pair[1])) { return $false } } catch { return $false }
+    }
+    $true
+}
+
+# Adds one entry that lets $Sid query, start and stop a service. Returns $Sddl unchanged when it already may.
+function AddServiceAce([string]$Sddl, [string]$Sid) {
+    if ($Sid -notmatch '^S-1-[\d-]+$') { throw "Not a user SID: $Sid" }
+    # query config 0x1, query status 0x4, enumerate 0x8, start 0x10, stop 0x20, interrogate 0x80, read control 0x20000
+    $need = 0x200BD
+    foreach ($ace in (New-Object Security.AccessControl.RawSecurityDescriptor $Sddl).DiscretionaryAcl) {
+        if ($ace.AceType -eq 'AccessAllowed' -and $ace.SecurityIdentifier.Value -eq $Sid -and ($ace.AccessMask -band $need) -eq $need) { return $Sddl }
+    }
+    if ($Sddl -cnotmatch '^(.*?D:[A-Z_]*(?:\([^()]*\))*)(.*)$') { throw "Unexpected service security descriptor: $Sddl" }
+    "$($Matches[1])(A;;CCLCSWRPWPLORC;;;$Sid)$($Matches[2])"
+}
+
+function ServiceSddl {
+    $line = & sc.exe sdshow mosquitto | Where-Object { $_ -match '^[OGDS]:' } | Select-Object -First 1
+    if (-not $line) { throw 'Could not read the security descriptor of the mosquitto service' }
+    "$line".Trim()
+}
+
+function HasGrant {
+    if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { return $false }
+    $now = ServiceSddl
+    (AddServiceAce $now $LabUser) -ceq $now
+}
+
+function IsAdmin { (New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+
+function DoGrant {
+    $now = ServiceSddl
+    $new = AddServiceAce $now $LabUser
+    if ($new -ceq $now) { Good 'Your account can already start and stop Mosquitto'; return }
+    & sc.exe sdset mosquitto $new | Out-Null
+    if ($LASTEXITCODE) { throw "Could not set the mosquitto service permission (sc.exe error $LASTEXITCODE)" }
+    Good 'Your account can start and stop Mosquitto'
+}
+
+# Runs one step of this script with administrator rights. The SID goes along: the admin account can differ.
+function Elevate([string]$What) {
+    # A trailing backslash would escape the closing quote
+    $folder = if ($Base.EndsWith('\')) { "$Base." } else { $Base }
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File ""$PSCommandPath"" -Action $What -LabUser $LabUser -Base ""$folder"""
+    try { $proc = Start-Process powershell -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList $arguments } catch { throw "The administrator prompt was not accepted: $($_.Exception.Message)" }
+    if ($proc.ExitCode) { throw "The administrator step failed. Details: $(Join-Path $Base 'admin.log')" }
+}
+
+function Grant {
+    if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { throw 'Mosquitto is not installed. Run Setup.' }
+    if (HasGrant) { Good 'Your account can already start and stop Mosquitto'; return }
+    if (IsAdmin) { DoGrant; return }
+    Info 'Administrator rights are needed once for the Mosquitto service permission'
+    Elevate 'grant'
+    if (-not (HasGrant)) { throw "The Mosquitto service permission is still missing. Details: $(Join-Path $Base 'admin.log')" }
+    Good 'Your account can start and stop Mosquitto'
+}
+
+# Everything that needs administrator rights. An empty list means nothing to change.
+function AdminNeeds {
+    $needs = @()
+    if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) { $needs += 'Windows OpenSSH client' }
+    $rule = Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue
+    $right = $false
+    if ($rule) {
+        $port = $rule | Get-NetFirewallPortFilter
+        $address = $rule | Get-NetFirewallAddressFilter
+        $right = "$($rule.Enabled) $($rule.Direction) $($rule.Action) $($port.Protocol) $($port.LocalPort) $($address.LocalAddress)" -eq "True Inbound Allow TCP 8883 $HostIp" -and "$($address.RemoteAddress)" -like '192.168.56.0/*'
+    }
+    if (-not $right) { $needs += "Firewall rule $RuleName" }
+    $hosts = Get-Content "$env:SystemRoot\System32\drivers\etc\hosts" -ErrorAction SilentlyContinue
+    if (-not ($hosts -match ('^\s*' + [regex]::Escape($HostIp) + '\s+(\S+\s+)*' + [regex]::Escape($HostsName) + '(\s|$)'))) { $needs += "hosts entry $HostsName" }
+    if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { $needs += 'Mosquitto' }
+    $same = BrokerFilesCurrent
+    foreach ($file in @('ca.crt', 'broker.crt', 'broker.key', 'revoked.crl')) { $same = $same -and (SameFile "$Repo\.local\pki\$file" "$BrokerData\pki\$file") }
+    if (-not $same) { $needs += 'Mosquitto configuration' }
+    if (-not (Listening $HostIp 8883)) { $needs += 'Mosquitto listening on 8883' }
+    if (-not (LogReadable)) { $needs += 'Mosquitto log access' }
+    if (-not (HasGrant)) { $needs += 'Mosquitto service permission' }
+    $needs
+}
+
+function RunAdmin {
+    $needs = @(AdminNeeds)
+    if (-not $needs) { Good 'Mosquitto, firewall rule and hosts entry already match'; return }
+    Info "Administrator rights are needed for: $($needs -join ', ')"
+    Elevate 'admin'
+    $left = @(AdminNeeds)
+    if ($left) { throw "Still not right after the administrator step: $($left -join ', '). Details: $(Join-Path $Base 'admin.log')" }
+    Good 'Mosquitto, firewall rule and hosts entry set'
+}
+
+function DoAdmin {
+    if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
+        Step 'Installing the Windows OpenSSH client'
+        Add-WindowsCapability -Online -Name 'OpenSSH.Client~~~~0.0.1.0' | Out-Null
+    }
+    Step 'Firewall rule'
+    Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -Name $RuleName -DisplayName 'Greenhouse Lab MQTT host-only' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8883 -LocalAddress $HostIp -RemoteAddress '192.168.56.0/24' -Profile Any | Out-Null
+    Good "TCP 8883 on $HostIp, only from 192.168.56.0/24"
+
+    Step 'hosts entry'
+    $hostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
+    $lines = @(Get-Content $hostsFile)
+    if ($lines -match ('^\s*[^#\s]+\s+(\S+\s+)*' + [regex]::Escape($HostsName) + '(\s|$)') -notmatch [regex]::Escape($HostIp)) { throw "$HostsName already points to another address in $hostsFile" }
+    if (-not ($lines -match ('^\s*' + [regex]::Escape($HostIp) + '\s.*' + [regex]::Escape($HostsName)))) { Add-Content -Path $hostsFile -Value "`r`n$HostIp $HostsName" -Encoding ASCII }
+    Good "$HostIp $HostsName"
+
+    Step 'Mosquitto'
+    if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) {
+        if (-not (Test-Path "$BrokerDir\mosquitto.exe")) {
+            $install = @('install', '--id', 'EclipseFoundation.Mosquitto', '--exact', '--silent', '--accept-source-agreements', '--accept-package-agreements')
+            & winget @install --version $MosquittoVersion
+            if ($LASTEXITCODE) { Warn "Version $MosquittoVersion is not available, installing the newest one"; & winget @install }
+            if (-not (Test-Path "$BrokerDir\mosquitto.exe")) { throw 'Mosquitto was not installed. Install it from https://mosquitto.org/download/ and run Setup again.' }
+        }
+        if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { & "$BrokerDir\mosquitto.exe" install }
+    }
+    $conf = "$BrokerDir\mosquitto.conf"
+    if ((Test-Path $conf) -and -not (Test-Path "$conf.before-greenhouse")) { Copy-Item $conf "$conf.before-greenhouse" }
+    Set-Service mosquitto -StartupType Automatic
+    # At boot the service can start before the Host-Only adapter has its address: let Windows try again
+    & sc.exe failure mosquitto reset= 86400 actions= restart/10000/restart/10000/restart/30000 | Out-Null
+    & sc.exe failureflag mosquitto 1 | Out-Null
+    & (Join-Path $Repo 'scripts\configure-secure-broker.ps1')
+    for ($i = 0; $i -lt 10 -and -not (Listening $HostIp 8883); $i++) { Start-Sleep 1 }
+    if (-not (Listening $HostIp 8883)) { throw "Mosquitto runs but does not listen on ${HostIp}:8883. See $BrokerLog" }
+    & icacls $BrokerLog /grant "*${LabUser}:R" | Out-Null
+    if ($LASTEXITCODE) { throw "Could not give your account read access to $BrokerLog" }
+    Good "Mosquitto listens on ${HostIp}:8883 with mutual TLS"
+    DoGrant
+}
+
+function CheckLaptop {
+    Step '1. This laptop'
+    if ([Environment]::OSVersion.Version.Build -lt 22000) { Warn 'Made for Windows 11. Windows 10 is not tested.' }
+    if (-not (Test-Path -LiteralPath $VBoxManage)) { throw 'VirtualBox is not installed. Get version 7.2 or newer from https://www.virtualbox.org/ and run Setup again.' }
+    $version = [version](((VBox --version) -join '') -replace '[^\d.].*$', '')
+    if ($version -lt [version]'7.2') { throw "VirtualBox $version is too old for this VM. Install 7.2 or newer." }
+    Good "VirtualBox $version (original laptop: 7.2.22)"
+    $system = Get-CimInstance Win32_ComputerSystem
+    $ram = [math]::Round($system.TotalPhysicalMemory / 1GB)
+    if ($ram -lt 8) { Warn "$ram GB RAM. The VM alone takes 3 GB, so close other programs." } else { Good "$ram GB RAM" }
+    if ($system.NumberOfLogicalProcessors -lt 4) { throw 'The VM needs 4 processor threads.' }
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    if (-not $system.HypervisorPresent -and -not $cpu.VirtualizationFirmwareEnabled) { throw 'Virtualization (Intel VT-x or AMD-V) is off. Turn it on in the BIOS/UEFI settings.' }
+    if ($system.HypervisorPresent) { Info 'Hyper-V is active on this laptop. The VM works, but can run slower.' }
+    $clash = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '192.168.56.*' -and (Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue).InterfaceDescription -notlike 'VirtualBox*' })
+    if ($clash) { throw "Another network already uses 192.168.56.x: $($clash[0].InterfaceAlias). Disconnect it first." }
+}
+
+function KeysPresent {
+    foreach ($name in @('lab-admin', 'known_hosts', 'pki\ca.crt', 'pki\bridge.key')) { if (-not (Test-Path -LiteralPath (Join-Path $Repo ".local\$name"))) { return $false } }
+    $true
+}
+
+function FindZip([string]$Name) {
+    if ($File) {
+        if (-not (Test-Path -LiteralPath $File)) { throw "$File does not exist" }
+        return Get-Item -LiteralPath $File
+    }
+    $zip = Get-ChildItem -LiteralPath $Base -Filter "$Name*.zip" | Select-Object -First 1
+    if (-not $zip) { throw "$Name.zip is missing. Put it in $Base" }
+    $zip
+}
+
+# Takes only the .local files of the Drive package. Nothing that exists is replaced.
+function ImportKeys {
+    $zip = FindZip 'iotproject'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $local = [IO.Path]::GetFullPath((Join-Path $Repo '.local'))
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+    try {
+        $wanted = @()
+        foreach ($entry in $archive.Entries) {
+            $name = $entry.FullName.Replace('\', '/')
+            if ($name -notmatch '^(?:[^/]+/)?\.local/(.*[^/])$') { continue }
+            $part = $Matches[1]
+            if ($part -match '^(Lib|Scripts|Include)/|^pyvenv\.cfg$') { continue }
+            # Checked as text first: GetFullPath rejects some names with an unclear error
+            if ($part -match '(^|/)\.\.(/|$)|:|^/') { throw "$($zip.Name) has a file path that leaves the folder: $name" }
+            $target = [IO.Path]::GetFullPath((Join-Path $local $part))
+            if (-not $target.StartsWith("$local\", [StringComparison]::OrdinalIgnoreCase)) { throw "$($zip.Name) has a file path that leaves the folder: $name" }
+            $wanted += , @($entry, $target)
+        }
+        if (-not $wanted) { throw "$($zip.Name) has no .local files" }
+        $new = 0
+        foreach ($item in $wanted) {
+            if (Test-Path -LiteralPath $item[1]) { continue }
+            [IO.Directory]::CreateDirectory((Split-Path $item[1] -Parent)) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($item[0], $item[1], $false)
+            $new++
+        }
+    } finally { $archive.Dispose() }
+    if (-not (KeysPresent)) { throw "$($zip.Name) did not contain all the keys" }
+    Good "$new key files added, $($wanted.Count - $new) kept"
+}
+
+function UnpackVm {
+    $marker = Join-Path $VmDir "$Vm.vbox"
+    if (Test-Path -LiteralPath $marker) { Good "$Vm is already unpacked"; return }
+    $zip = FindZip $Vm
+    $free = (Get-Item -LiteralPath $Base).PSDrive.Free / 1GB
+    if ($free -lt 14) { throw "Not enough space: 14 GB needed, $([math]::Round($free)) GB free" }
+    $sums = Join-Path $zip.DirectoryName 'SHA256SUMS.txt'
+    if (Test-Path -LiteralPath $sums) {
+        Info "Checking $($zip.Name)"
+        $line = Select-String -LiteralPath $sums -Pattern "^(\w{64})\s+$Vm\.zip" | Select-Object -First 1
+        if (-not $line) { throw "SHA256SUMS.txt has no entry for $Vm.zip" }
+        if ((Get-FileHash -LiteralPath $zip.FullName).Hash -ne $line.Matches[0].Groups[1].Value) { throw "$($zip.Name) is damaged or incomplete. Download it again." }
+    }
+    Info "Unpacking $($zip.Name)"
+    & "$env:SystemRoot\System32\tar.exe" -xf $zip.FullName -C $Base
+    if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $marker)) { throw "Unpacking $($zip.Name) failed" }
+    Good "$Vm unpacked"
+}
+
+function SetupPython {
+    Step '3. Python'
+    if (PythonWorks $Python 'import paho.mqtt, requests, cryptography') { Good 'Python environment works'; return }
+    $candidates = @('py', 'python') + @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", 'C:\Program Files\Python3*\python.exe' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    $usable = 'import sys, venv; sys.exit(sys.version_info < (3, 11))'
+    $system = $candidates | Where-Object { PythonWorks $_ $usable } | Select-Object -First 1
+    if (-not $system) {
+        Info 'Installing Python 3.13'
+        & winget install --id Python.Python.3.13 --exact --scope user --silent --accept-source-agreements --accept-package-agreements
+        $system = Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python313*\python.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+        if (-not $system) { throw 'Python was not installed. Install Python 3.13 from https://www.python.org/ and run Setup again.' }
+    }
+    & $system -m venv (Join-Path $Repo '.local')
+    if ($LASTEXITCODE) { throw 'Could not create the Python environment' }
+    & $Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Repo 'requirements.txt')
+    if ($LASTEXITCODE) { throw 'Could not install the Python packages. Check the internet connection.' }
+    Good 'Python environment created'
+}
+
+function ProtectKey {
+    # OpenSSH refuses a private key that other accounts can read
+    & icacls (Join-Path $Repo '.local\lab-admin') /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F" | Out-Null
+    if ($LASTEXITCODE) { throw 'Could not protect the SSH key. Use a folder on an NTFS drive, such as C:.' }
+}
+
+function SetupNetwork {
+    Step '4. Host-Only network'
+    if (-not (AdapterName)) {
+        Info "Creating a Host-Only adapter at $HostIp. Accept the Windows prompt."
+        $out = (VBox hostonlyif create) -join ' '
+        if ($out -notmatch "Interface '([^']+)' was successfully created") { throw "Unexpected answer from VirtualBox: $out" }
+        VBox hostonlyif ipconfig $Matches[1] --ip $HostIp --netmask 255.255.255.0 | Out-Null
+    }
+    for ($i = 0; $i -lt 15 -and -not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+    if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "Windows did not give the adapter the address $HostIp. Restart the laptop and run Setup again." }
+    Good "'$(AdapterName)' has $HostIp/24"
+}
+
+function SetupVm {
+    Step '5. Virtual machine'
+    if (-not (VmRegistered)) { VBox registervm (Join-Path $VmDir "$Vm.vbox") | Out-Null; Good 'VM added to VirtualBox' }
+    $adapter = AdapterName
+    if ((VmInfo 'nic2') -ne 'hostonly' -or (VmInfo 'hostonlyadapter2') -ne $adapter) {
+        if ((VmInfo 'VMState') -ne 'poweroff') { throw 'The VM is on another Host-Only adapter. Shut it down and run Setup again.' }
+        VBox modifyvm $Vm --nic2 hostonly --hostonlyadapter2 $adapter --vrde off | Out-Null
+    }
+    Good "VM network card 2 is on '$adapter'"
+    Good "$(VmInfo 'memory') MB RAM, $(VmInfo 'cpus') processors, paravirtualization $(VmInfo 'paravirtprovider')"
+}
+
+function VmRunning { (Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and (VmInfo 'VMState') -eq 'running' }
+
+# Sends the script on standard input, so the file contents arrive byte for byte
+function VmScript([string[]]$Lines) {
+    $info = New-Object Diagnostics.ProcessStartInfo 'ssh', ((($SshOptions + "labadmin@$VmIp") -join ' ') + ' "sudo bash -s"')
+    $info.WorkingDirectory = $Repo
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $proc = [Diagnostics.Process]::Start($info)
+    $out = $proc.StandardOutput.ReadToEndAsync()
+    $err = $proc.StandardError.ReadToEndAsync()
+    # The empty first line absorbs a byte order mark that .NET may add
+    $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes("$([char]10)" + ($Lines -join "$([char]10)") + "$([char]10)")
+    $proc.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    $proc.StandardInput.Close()
+    if (-not $proc.WaitForExit(600000)) { $proc.Kill(); throw 'The VM did not answer within 10 minutes' }
+    @{ Code = $proc.ExitCode; Out = @($out.Result -split "$([char]10)" | Where-Object { $_ }); Err = $err.Result.Trim() }
+}
+
+# Repository files and where they live on the VM
+function VmFiles {
+    $mon = '/home/labadmin/monitoring'
+    $map = @()
+    foreach ($name in @('compose.yaml', 'flows.json', 'settings.js', 'backup.sh')) { $map += , @("deploy\monitoring\$name", "$mon/$name") }
+    $grafana = Join-Path $Repo 'deploy\monitoring\grafana'
+    if (Test-Path -LiteralPath $grafana) {
+        foreach ($item in Get-ChildItem -LiteralPath $grafana -Recurse -File) {
+            $part = $item.FullName.Substring((Get-Item -LiteralPath $grafana).FullName.Length + 1)
+            $map += , @("deploy\monitoring\grafana\$part", "$mon/grafana/$($part.Replace('\', '/'))")
+        }
+    }
+    $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
+    $map += , @('src\logshipper.py', '/opt/greenhouse-logshipper/logshipper.py')
+    $map += , @('deploy\platform\greenhouse-logshipper.service', '/etc/systemd/system/greenhouse-logshipper.service')
+    foreach ($pair in $map) {
+        $path = Join-Path $Repo $pair[0]
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        if ($pair[1] -match "['\r\n]") { throw "Unusable file name: $($pair[1])" }
+        $text = LfText $path
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $hash = -join ($sha.ComputeHash([Text.Encoding]::GetEncoding(28591).GetBytes($text)) | ForEach-Object { $_.ToString('x2') })
+        @{ Local = $pair[0].Replace('\', '/'); Remote = $pair[1]; Text = $text; Hash = $hash }
+    }
+}
+
+function VmDiff {
+    $files = @(VmFiles)
+    if (-not $files) { return }
+    $lines = foreach ($item in $files) { "if [ -f '$($item.Remote)' ]; then tr -d '\r' < '$($item.Remote)' | sha256sum | cut -c1-64; else echo missing; fi" }
+    $result = VmScript $lines
+    if ($result.Code -or $result.Out.Count -ne $files.Count) { throw "Could not compare the files on the VM. $($result.Err)" }
+    for ($i = 0; $i -lt $files.Count; $i++) { if ($result.Out[$i].Trim() -ne $files[$i].Hash) { $files[$i] } }
+}
+
+# Builds the script that replaces the differing files and restarts only what uses them
+function VmApplyScript($Files, [string]$Stamp) {
+    $backup = '/var/backups/greenhouse-sync'
+    'fail=0'
+    "mkdir -p $backup && chmod 700 $backup"
+    foreach ($item in $Files) {
+        $remote = $item.Remote
+        $old = "$backup/$($remote.TrimStart('/').Replace('/', '_')).bak-$Stamp"
+        $data = [Convert]::ToBase64String([Text.Encoding]::GetEncoding(28591).GetBytes($item.Text))
+        $owner = if ($remote.StartsWith('/home/labadmin/')) { 'labadmin' } else { 'root' }
+        $mode = if ($remote.EndsWith('.sh')) { '750' } else { '644' }
+        # Writing into the existing file keeps owner, mode and the inode that a container has mounted
+        'ok=1'
+        "if [ -f '$remote' ]; then cp -p '$remote' '$old' || ok=0; else install -D -o $owner -g $owner -m $mode /dev/null '$remote' || ok=0; fi"
+        "if [ `$ok = 1 ] && base64 -d > '$remote' <<'GREENHOUSE'"
+        $data
+        'GREENHOUSE'
+        "then echo 'WRITTEN $($item.Local)'; else echo 'FAIL $($item.Local) was not written'; fail=1; fi"
+        if ($remote -eq '/etc/nginx/conf.d/greenhouse.conf') {
+            "if nginx -t >/dev/null 2>&1; then systemctl reload nginx || { echo 'FAIL nginx did not reload'; fail=1; }"
+            "else if [ -f '$old' ]; then cat '$old' > '$remote'; else rm -f '$remote'; fi; echo 'FAIL nginx rejected the new configuration, the old one is kept'; fail=1; fi"
+        }
+        if ($remote.EndsWith('/compose.yaml')) {
+            "if ! (cd /home/labadmin/monitoring && docker compose config -q) >/dev/null 2>&1; then [ -f '$old' ] && cat '$old' > '$remote'; echo 'FAIL compose.yaml is not valid, the old one is kept'; fail=1; fi"
+        }
+    }
+    $names = @($Files | ForEach-Object { $_.Local })
+    if ($names -match 'greenhouse-logshipper\.service$') { 'systemctl daemon-reload || fail=1' }
+    if ($names -match 'logshipper') { "systemctl restart greenhouse-logshipper || { echo 'FAIL the log shipper did not restart'; fail=1; }" }
+    if ($names -match 'compose\.yaml$') { "(cd /home/labadmin/monitoring && docker compose up -d) >/dev/null 2>&1 || { echo 'FAIL docker compose up failed'; fail=1; }" }
+    $containers = @()
+    if ($names -match 'monitoring/(flows\.json|settings\.js)$') { $containers += 'nodered' }
+    if ($names -match 'monitoring/grafana/') { $containers += 'grafana' }
+    if ($containers) { "(cd /home/labadmin/monitoring && docker compose restart $($containers -join ' ')) >/dev/null 2>&1 || { echo 'FAIL the containers did not restart'; fail=1; }" }
+    'exit $fail'
+}
+
+function SyncVm {
+    if (-not (Test-Path -LiteralPath (Join-Path $Repo '.local\lab-admin'))) { return }
+    $files = @(VmDiff)
+    if (-not $files) { Good 'VM files are current'; return }
+    Info "Updating on the VM: $(($files | ForEach-Object { $_.Local }) -join ', ')"
+    $result = VmScript (VmApplyScript $files (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    foreach ($line in $result.Out) { if ($line -like 'WRITTEN *') { Good $line.Substring(8) } elseif ($line -like 'FAIL *') { Warn $line.Substring(5) } }
+    if ($result.Code) { throw "The VM update did not finish. $($result.Err)" }
+    Good 'VM files updated'
+}
+
+function StartBroker {
+    $service = Get-Service mosquitto -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne 'Running') {
+        try { Start-Service mosquitto } catch {
+            if (-not (HasGrant)) { Grant; try { Start-Service mosquitto } catch { } }
+        }
+        for ($i = 0; $i -lt 10 -and -not ((Listening $HostIp 8883) -and (LogReadable)); $i++) { Start-Sleep 1 }
+    }
+    if (-not (Listening $HostIp 8883) -or -not (LogReadable)) { RunAdmin }
+    Good "Mosquitto on ${HostIp}:8883"
+}
+
+function WaitVm([datetime]$Limit) {
+    while ($true) {
+        $active = @(InVm "systemctl is-active $($Services -join ' ')" | Where-Object { $_ -eq 'active' }).Count
+        $containers = [int]"$(InVm 'sudo docker ps -q | wc -l')"
+        if ($active -eq $Services.Count -and $containers -ge 3) { break }
+        if ((Get-Date) -gt $Limit) { throw "Only $active of $($Services.Count) VM services and $containers of 3 containers run" }
+        Start-Sleep 5
+    }
+    Good "$active VM services and $containers containers"
+}
+
+function StartLab {
+    Step 'Starting'
+    if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run Setup." }
+    if (-not (VmRegistered)) { throw "VirtualBox has no VM named $Vm. Run Setup." }
+    StartBroker
+    $state = VmInfo 'VMState'
+    if ($state -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
+    elseif ($state -ne 'running') { Info 'Starting the VM. The first start takes a few minutes.'; VBox startvm $Vm --type gui | Out-Null }
+    $limit = (Get-Date).AddMinutes(8)
+    while ("$(InVm 'echo ready')" -ne 'ready') {
+        if ((Get-Date) -gt $limit) { throw "No SSH login to $VmIp after 8 minutes. Look at the VM window." }
+        Start-Sleep 5
+    }
+    Good "SSH to labadmin@$VmIp"
+    WaitVm $limit
+    try { SyncVm; WaitVm ((Get-Date).AddMinutes(3)) } catch { Warn $_.Exception.Message }
+    $drift = [math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]"$(InVm 'date +%s')")
+    if ($drift -gt 30) { Warn "The VM clock is $drift s away from Windows. Certificates and graphs can fail." }
+
+    StartServices | Out-Null
+    PanelControl 'start'
+    for ($i = 0; $i -lt 30; $i++) {
+        $forwarded = (Invoke-RestMethod "$PanelUrl/api/state").bridge.forwarded
+        if ($forwarded -ge 2) { break }
+        Start-Sleep 1
+    }
+    if ($forwarded -lt 2) { throw 'The panel runs, but no reading reached Mobius. Run Check.' }
+    Good "Readings reach Mobius ($forwarded so far)"
+    if (-not $NoBrowser) { Start-Process $PanelUrl }
+    Good "Running at $PanelUrl"
+}
+
+function RunServices {
+    Step 'Services'
+    # Write-Host output is not captured, only the returned value
+    if (StartServices) { PanelControl 'start'; Good 'Sensors and bridge started' }
+    Good 'Tunnel, log shipper and Control Panel checked'
+}
+
+function StopLab {
+    Step 'Stopping'
+    StopPanel
+    Good 'Sensors, bridge and Control Panel stopped'
+    EndProcesses (Shipper)
+    Good 'Log shipper stopped'
+    EndProcesses (Tunnel)
+    Good 'SSH tunnel stopped'
+    if ((Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and @('running', 'paused') -contains (VmInfo 'VMState')) {
+        if ((VmInfo 'VMState') -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
+        InVm 'sudo systemctl poweroff' | Out-Null
+        $limit = (Get-Date).AddMinutes(4)
+        while ((VmInfo 'VMState') -ne 'poweroff') {
+            if ((Get-Date) -gt $limit) { throw 'The VM is still shutting down. Watch its window.' }
+            Start-Sleep 3
+        }
+    }
+    Good 'VM is off'
+    $service = Get-Service mosquitto -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne 'Stopped') {
+        try {
+            try { Stop-Service mosquitto } catch {
+                if (HasGrant) { throw }
+                Grant
+                Stop-Service mosquitto
+            }
+        } catch { Warn "Mosquitto still runs: $($_.Exception.Message)"; return }
+    }
+    Good 'Mosquitto stopped'
+}
+
+function CheckLab {
+    Step 'Settings that must match'
+    $rows = @(
+        @('Host-Only adapter', "$HostIp", "$(if (AdapterName) { $HostIp } else { 'missing' })"),
+        @('VM registered', 'yes', "$(if (VmRegistered) { 'yes' } else { 'no' })"))
+    if (VmRegistered) {
+        $rows += , @('VM memory, processors', '3072, 4', "$(VmInfo 'memory'), $(VmInfo 'cpus')")
+        $rows += , @('VM card 1', 'nat', "$(VmInfo 'nic1')")
+        $rows += , @('VM card 2', "hostonly on $(AdapterName)", "$(VmInfo 'nic2') on $(VmInfo 'hostonlyadapter2')")
+        $rows += , @('VM state', 'running', "$(VmInfo 'VMState')")
+    }
+    $needs = @(AdminNeeds)
+    foreach ($item in @("Firewall rule $RuleName", "hosts entry $HostsName", 'Mosquitto', 'Mosquitto configuration', 'Mosquitto listening on 8883', 'Mosquitto log access', 'Mosquitto service permission')) {
+        $rows += , @($item, 'right', "$(if ($needs -contains $item) { 'wrong' } else { 'right' })")
+    }
+    $rows += , @('Plain MQTT 1883', 'closed', "$(if (Listening $HostIp 1883) { 'open' } else { 'closed' })")
+    $rows += , @('VM SSH 22', 'open', "$(if (PortOpen $VmIp 22) { 'open' } else { 'closed' })")
+    $rows += , @('VM nginx 8443', 'open', "$(if (PortOpen $VmIp 8443) { 'open' } else { 'closed' })")
+    foreach ($item in @(@('Grafana 3000', 3000), @('Node-RED 1880', 1880), @('Control Panel 8788', 8788))) { $rows += , @($item[0], 'open', "$(if (Listening '127.0.0.1' $item[1]) { 'open' } else { 'closed' })") }
+    $rows += , @('Python environment', 'works', "$(if (PythonWorks $Python 'import paho.mqtt, requests, cryptography') { 'works' } else { 'broken' })")
+    $bad = 0
+    foreach ($row in $rows) {
+        if ($row[1] -eq $row[2]) { Good "$($row[0]): $($row[2])" } else { $bad++; Warn "$($row[0]): $($row[2]), expected $($row[1])" }
+    }
+    if ($bad) { Warn "$bad setting(s) differ" } else { Good 'Everything matches' }
+}
+
+# Git with a time limit and without any password prompt
+function RunGit([string]$Arguments, [int]$Seconds = 30) {
+    $info = New-Object Diagnostics.ProcessStartInfo 'git', "-c core.quotepath=off $Arguments"
+    $info.WorkingDirectory = $Repo
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $info.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
+    $info.EnvironmentVariables['GCM_INTERACTIVE'] = 'never'
+    $proc = [Diagnostics.Process]::Start($info)
+    $out = $proc.StandardOutput.ReadToEndAsync()
+    $err = $proc.StandardError.ReadToEndAsync()
+    if (-not $proc.WaitForExit($Seconds * 1000)) {
+        try { & taskkill.exe /T /F /PID $proc.Id | Out-Null } catch { }
+        return @{ Code = -1; Out = ''; Err = "no answer within $Seconds seconds" }
+    }
+    @{ Code = $proc.ExitCode; Out = $out.Result.TrimEnd(); Err = $err.Result.Trim() }
+}
+
+function GitLines([string]$Arguments) {
+    $result = RunGit $Arguments
+    if ($result.Code) { throw "git $Arguments failed: $($result.Err)" }
+    @($result.Out -split "\r?\n" | Where-Object { $_ })
+}
+
+function UpdateState {
+    $state = @{ Behind = 0; Blocked = $null }
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { $state.Blocked = 'Git is not installed'; return $state }
+    if (-not (Test-Path -LiteralPath (Join-Path $Repo '.git'))) { $state.Blocked = 'This folder is not a Git clone'; return $state }
+    $fetch = RunGit 'fetch --quiet origin main'
+    $count = RunGit 'rev-list --count HEAD..refs/remotes/origin/main'
+    if (-not $count.Code) { $state.Behind = [int]$count.Out }
+    if ($fetch.Code) { $state.Blocked = "Could not reach GitHub: $(($fetch.Err -split "\r?\n")[-1])"; return $state }
+    if (-not $state.Behind) { return $state }
+    $branch = (RunGit 'symbolic-ref --quiet --short HEAD').Out
+    if ($branch -ne 'main') { $state.Blocked = "The branch is '$branch', not main"; return $state }
+    # Greenhouse.exe renames itself before an update, so its absence is not a local change
+    $changed = @(GitLines 'status --porcelain --untracked-files=no' | Where-Object { $_ -ne ' D Greenhouse.exe' })
+    if ($changed) { $state.Blocked = "Local changes: $(($changed | ForEach-Object { $_.Substring(3) }) -join ', ')"; return $state }
+    if ((RunGit 'merge-base --is-ancestor HEAD refs/remotes/origin/main').Code) { $state.Blocked = 'This copy has commits that are not on GitHub'; return $state }
+    # Also covers ignored files, which git would replace without asking
+    $inTheWay = @(GitLines 'diff --name-only --no-renames --diff-filter=A HEAD refs/remotes/origin/main' | Where-Object { Test-Path -LiteralPath (Join-Path $Repo $_) })
+    if ($inTheWay) { $state.Blocked = "Files in the way: $($inTheWay -join ', ')" }
+    $state
+}
+
+function CheckUpdate {
+    $state = UpdateState
+    Write-Host "[BEHIND] $($state.Behind)"
+    if ($state.Blocked) { Write-Host "[BLOCKED] $($state.Blocked -replace '\s+', ' ')" }
+}
+
+function Update {
+    Step 'Update'
+    $state = UpdateState
+    if ($state.Blocked) { throw $state.Blocked }
+    $old = @(GitLines 'rev-parse --short HEAD')[0]
+    if ($state.Behind) {
+        $pull = RunGit 'pull --ff-only --quiet origin main' 120
+        if ($pull.Code) { throw "git pull failed: $($pull.Err)" }
+        if (-not (Test-Path -LiteralPath (Join-Path $Repo 'Greenhouse.exe')) -and (GitLines 'ls-files Greenhouse.exe')) { GitLines 'checkout --quiet HEAD -- Greenhouse.exe' | Out-Null }
+    }
+    $new = @(GitLines 'rev-parse --short HEAD')[0]
+    Write-Host "[UPDATED] $old $new"
+    if ($old -ne $new) { ApplyUpdate @(GitLines "diff --name-only --no-renames $old $new") } else { ApplyUpdate @() }
+}
+
+function ApplyUpdate([string[]]$Changed) {
+    $all = Procs
+    $packages = $Changed -contains 'requirements.txt'
+    $panel = (Panel $all) -and ($packages -or ($Changed -match '^src/(?!logshipper\.py$|updater\.py$)'))
+    $shipper = (Shipper $all) -and ($packages -or $Changed -contains 'src/logshipper.py')
+    $tunnel = (Tunnel $all) -and $Changed -contains 'launcher/greenhouse.ps1'
+    $sensors = $panel -and (SensorsRunning)
+    # Restarted the way they were running
+    if ((Panel $all).CommandLine -match '--lan') { $script:Lan = $true }
+    # Stopped before pip, which cannot replace a module that is loaded
+    if ($panel) { StopPanel }
+    if ($shipper) { EndProcesses (Shipper) }
+    if ($tunnel) { EndProcesses (Tunnel) }
+    try {
+        if ($packages -and (Test-Path -LiteralPath $Python)) {
+            Info 'Installing Python packages'
+            & $Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Repo 'requirements.txt')
+            if ($LASTEXITCODE) { throw 'Could not install the Python packages. Check the internet connection.' }
+            Good 'Python packages installed'
+        }
+    } finally {
+        $stopped = @(@{ tunnel = $tunnel; shipper = $shipper; panel = $panel }.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { $_.Key })
+        if ($stopped) {
+            if ((StartServices $stopped) -and $sensors) { PanelControl 'start' }
+            Good 'Changed programs restarted'
+        }
+    }
+    if ((Get-Service mosquitto -ErrorAction SilentlyContinue) -and -not (BrokerFilesCurrent)) { RunAdmin }
+    if (VmRunning) { SyncVm } else { Info 'The VM is off. It is updated at the next start.' }
+}
+
+try {
+    $Base = [IO.Path]::GetFullPath($Base)
+    switch ($Action) {
+        'setup' {
+            CheckLaptop
+            Step '2. Files'
+            if (KeysPresent) { Good 'Keys are present' } else { ImportKeys }
+            if (VmRegistered) { Good 'VM is in VirtualBox' } else { UnpackVm }
+            ProtectKey
+            SetupPython
+            SetupNetwork
+            SetupVm
+            Step '6. Mosquitto, firewall and hosts'
+            RunAdmin
+            StartLab
+        }
+        'start' { StartLab }
+        'stop' { StopLab }
+        'check' { CheckLab }
+        'services' { RunServices }
+        'grant' {
+            if (IsAdmin) { Start-Transcript -Path (Join-Path $Base 'admin.log') -Force | Out-Null; try { DoGrant } finally { Stop-Transcript | Out-Null } }
+            else { Grant }
+        }
+        'import-keys' { Step 'Keys'; ImportKeys; ProtectKey; SetupPython }
+        'import-vm' { Step 'Virtual machine'; UnpackVm }
+        'update-check' { CheckUpdate }
+        'update' { Update }
+        'admin' { Start-Transcript -Path (Join-Path $Base 'admin.log') -Force | Out-Null; try { DoAdmin } finally { Stop-Transcript | Out-Null } }
+    }
+} catch {
+    Write-Host ''; Write-Host "  [STOP]  $($_.Exception.Message -replace '\s*[\r\n]+\s*', ' ')" -ForegroundColor Red
+    exit 1
+}

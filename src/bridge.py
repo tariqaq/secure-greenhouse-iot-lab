@@ -58,7 +58,7 @@ def main():
                 raise ValueError("unexpected oneM2M response status")
             print("forwarded", data["device"], flush=True)
         except (ValueError, requests.RequestException) as exc:
-            print("rejected or failed:", exc, flush=True)
+            print("rejected or failed:", exc, f'(device {message.topic.split("/")[1]})', flush=True)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="bridge")
     client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"], tls_version=ssl.PROTOCOL_TLS_CLIENT)
     client.on_message = on_message

@@ -1,0 +1,261 @@
+"""Parsers, buffer and stream of the live events. Log lines are copied from the lab."""
+
+import http.client
+import json
+import os
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+from src.control_panel import events, server
+
+
+def parse_broker(*lines, parser=None):
+    parser = parser or events.BrokerParser()
+    return [e for line in lines for e in parser.feed(line, 100.0)]
+
+
+def tls(error, client="192.168.56.1", port=47954):
+    return [f"1797938346: New connection from 192.168.56.1:{port} on port 8883.",
+            f"1797938346: OpenSSL Error while trying to get the error[0]: error:{error}",
+            f"1797938346: Client {client} [192.168.56.1:{port}] disconnected: protocol error."]
+
+
+def connected(client, cn):
+    return f"1797938241: New client connected from 192.168.56.1:55101 as {client} (p4, c1, k5, u'{cn}')."
+
+
+def publish(kind, client, topic):
+    return f"1797938241: {kind} PUBLISH from {client} (d0, q1, r0, m2, '{topic}', ... (45 bytes))"
+
+
+def nginx(cn, origin, method, uri, status, rsc):
+    return json.dumps({"ts": "2026-12-22T19:18:48+08:00", "src": "192.168.56.1", "cn": cn, "origin": origin,
+                       "method": method, "uri": uri, "status": status, "rsc": rsc})
+
+
+class BrokerTests(unittest.TestCase):
+    def test_accepted_only_for_telemetry(self):
+        out = parse_broker(connected("sensor01", "sensor01"), publish("Received", "sensor01", "greenhouse/sensor01/telemetry"),
+                           publish("Received", "logshipper-windows", "secmon/windows/events"),
+                           "1797938241: Sending PUBLISH to bridge (d0, q1, r0, m1, 'greenhouse/sensor01/telemetry', ... (43 bytes))")
+        self.assertEqual([(e["verdict"], e["lane"]) for e in out], [("accepted", "sensor01")])
+
+    def test_denied_publish_uses_certificate_name_and_counts_once(self):
+        out = parse_broker(connected("verify-sensor01", "sensor01"),
+                           publish("Denied", "verify-sensor01", "greenhouse/sensor02/telemetry"),
+                           "1797938241: Sending PUBACK to verify-sensor01 (m2, rc135)")
+        self.assertEqual(len(out), 1)
+        self.assertEqual((out[0]["reason"], out[0]["source"], out[0]["lane"], out[0]["detail"]),
+                         ("ACL denied", "sensor01", "sensor01", "greenhouse/sensor02/telemetry"))
+
+    def test_client_id_alone_gives_no_lane(self):
+        out = parse_broker(publish("Denied", "sensor01", "greenhouse/sensor02b/telemetry"))
+        self.assertEqual(out[0]["lane"], "external")
+
+    def test_tls_failures_count_once_with_address(self):
+        cases = {"0A0000C7:SSL routines::peer did not return a certificate": "No certificate",
+                 "0A000418:SSL routines::tlsv1 alert unknown ca": "Unknown CA",
+                 "0A000414:SSL routines::sslv3 alert certificate revoked": "Certificate revoked",
+                 "0A000086:SSL routines::certificate verify failed": "Certificate rejected",
+                 "0A000126:SSL routines::unexpected eof while reading": "TLS failed",
+                 "0A00010B:SSL routines::wrong version number": "TLS failed"}
+        for error, reason in cases.items():
+            out = parse_broker(*tls(error))
+            self.assertEqual([(e["reason"], e["source"], e["lane"]) for e in out], [(reason, "192.168.56.1", "external")], error)
+
+    def test_several_error_lines_are_one_failure(self):
+        out = parse_broker(
+            "1797938331: OpenSSL Error while trying to get the error[0]: error:1C800066:Provider routines::cipher operation failed",
+            "1797938331: OpenSSL Error while trying to get the error[1]: error:0A000119:SSL routines::decryption failed or bad record mac",
+            "1797938331: Client 192.168.56.1 [192.168.56.1:2586] disconnected: protocol error.")
+        self.assertEqual(len(out), 1)
+
+    def test_tls_failure_without_disconnect_line(self):
+        parser = events.BrokerParser()
+        self.assertEqual(parser.feed(tls("0A0000C7:SSL routines::peer did not return a certificate")[1], 100.0), [])
+        self.assertEqual(parser.flush(100.1), [])
+        self.assertEqual(parser.flush(100.6)[0]["source"], "unknown")
+        self.assertEqual(parser.flush(101.0), [])
+
+    def test_normal_disconnect_is_no_event(self):
+        self.assertEqual(parse_broker("1797938241: Client sensor02b [192.168.56.1:2] disconnected: connection closed by client."), [])
+
+
+class OtherParserTests(unittest.TestCase):
+    def test_bridge(self):
+        ok = events.parse_bridge("forwarded sensor02b")
+        self.assertEqual((ok["verdict"], ok["lane"]), ("accepted", "sensor02b"))
+        bad = events.parse_bridge("rejected or failed: missing required fields")
+        self.assertEqual((bad["reason"], bad["lane"], bad["source"]), ("Invalid reading", "uplink", "bridge"))
+        named = events.parse_bridge("rejected or failed: invalid JSON (device sensor02b)")
+        self.assertEqual((named["reason"], named["lane"]), ("Invalid reading", "sensor02b"))
+        http_error = events.parse_bridge("rejected or failed: 403 Client Error: Forbidden for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry")
+        self.assertEqual((http_error["reason"], http_error["lane"], http_error["detail"]), ("Not delivered", "sensor01", "HTTP 403"))
+        down = events.parse_bridge("rejected or failed: HTTPSConnectionPool(host='192.168.56.10', port=8443): Max retries exceeded")
+        self.assertEqual((down["reason"], down["detail"]), ("Not delivered", "platform unreachable"))
+        self.assertIsNone(events.parse_bridge("Traceback (most recent call last):"))
+
+    def test_platform(self):
+        ok = events.parse_platform(nginx("bridge", "Cbridge", "POST", "/Mobius/sensor02b/telemetry", 201, "2001"))
+        self.assertEqual((ok["verdict"], ok["source"], ok["lane"], ok["detail"]), ("accepted", "bridge", "uplink", "sensor02b"))
+        cases = [(nginx("", "Cdashboard", "GET", "/Mobius/sensor01/telemetry", 400, ""), "No certificate", "external"),
+                 (nginx("dashboard", "Cbridge", "GET", "/Mobius/sensor01/telemetry", 403, ""), "Origin mismatch", "uplink"),
+                 (nginx("bridge", "Cbridge", "DELETE", "/Mobius/sensor01/telemetry", 403, "4103"), "Access denied", "uplink")]
+        for line, reason, lane in cases:
+            out = events.parse_platform(line)
+            self.assertEqual((out["verdict"], out["reason"], out["lane"]), ("denied", reason, lane))
+        self.assertIsNone(events.parse_platform(nginx("dashboard", "Cdashboard", "GET", "/Mobius/sensor01", 200, "2000")))
+        self.assertIsNone(events.parse_platform("half a li"))
+        revoked = events.parse_platform(nginx("sensor02", "Csensor02", "GET", "/Mobius/sensor01/telemetry", 400, ""))
+        self.assertEqual((revoked["reason"], revoked["source"], revoked["lane"]), ("Certificate rejected", "sensor02", "external"))
+
+    def test_alerts(self):
+        for rule in ("brute-force", "acp-changed", "implausible-value", "rate-anomaly"):
+            body = {"type": "x", "alerts": [{"rule": rule, "severity": "high", "source": "sensor01", "detail": "d"}]}
+            out = events.parse_alerts("23 Dec 13:50:38 - [warn] [function:Detect attacks] " + json.dumps(body))
+            self.assertEqual((out[0]["stage"], out[0]["verdict"], out[0]["reason"], out[0]["lane"]), ("alert", "alert", rule, "sensor01"))
+        quiet = '23 Dec 13:50:38 - [warn] [function:Detect attacks] {"source":"192.168.56.1","type":"ssh_login","alerts":[]}'
+        self.assertEqual(events.parse_alerts(quiet), [])
+
+    def test_host(self):
+        for kind, reason in (("ssh_auth_failure", "SSH login failed"), ("fw_block", "Firewall blocked"), ("fail2ban_ban", "Address banned")):
+            out = events.parse_host(json.dumps({"type": kind, "source": "192.168.56.1", "identity": "192.168.56.1",
+                                                "message": "[UFW BLOCK] SRC=192.168.56.1 DPT=7579 password=hunter2"}))
+            self.assertEqual((out["reason"], out["lane"]), (reason, "external"))
+            self.assertNotIn("hunter2", out["detail"])
+        for kind in ("ssh_login", "fail2ban_unban"):
+            self.assertIsNone(events.parse_host(json.dumps({"type": kind, "source": "x"})))
+        self.assertIsNone(events.parse_host(b"not json"))
+        self.assertIsNone(events.parse_host(b"[1]"))
+
+    def test_detail_is_short_and_printable(self):
+        out = events.event("broker", "denied", "a\x00b", "external", "ACL denied", "t\n" * 200)
+        self.assertEqual(out["source"], "ab")
+        self.assertEqual(out["detail"], "t" * 120)
+
+
+class HubTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        self.hub = events.EventHub(clock=lambda: self.now)
+        self.denied = events.event("broker", "denied", "192.168.56.1", "external", "No certificate")
+
+    def test_joins_within_100_ms_and_totals_stay_exact(self):
+        for _ in range(50):
+            self.hub.emit(self.denied)
+        self.now += 0.11
+        out = self.hub.after(0)
+        self.assertEqual([(e["id"], e["count"]) for e in out], [(1, 1), (2, 49)])
+        self.assertEqual(self.hub.totals({})["denied"], 50)
+
+    def test_resume_and_buffer_limit(self):
+        for i in range(600):
+            self.hub.emit(events.event("host", "denied", str(i), "external", "Firewall blocked"))
+        self.assertEqual(len(self.hub.after(0)), events.BUFFER_SIZE)
+        self.assertEqual([e["id"] for e in self.hub.after(598)], [599, 600])
+
+    def test_one_reading_is_accepted_once_and_rate_covers_10_s(self):
+        for stage in ("broker", "bridge", "platform"):
+            self.hub.emit(events.event(stage, "accepted", "sensor01", "sensor01"))
+        self.hub.emit(self.denied)
+        self.hub.emit(events.event("alert", "alert", "x", "external", "brute-force"))
+        totals = self.hub.totals({"broker": True})
+        self.assertEqual((totals["accepted"], totals["denied"], totals["accepted_rate"], totals["denied_rate"]), (1, 1, 0.1, 0.1))
+        self.assertEqual(totals["stages"]["platform"], {"accepted": 1, "denied": 0, "online": False})
+        self.assertTrue(totals["stages"]["broker"]["online"])
+        self.now += 11
+        self.assertEqual(self.hub.totals({})["accepted_rate"], 0)
+
+
+class LogTailTests(unittest.TestCase):
+    def test_end_partial_truncation_and_rotation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "m.log")
+
+            def write(text, mode="ab"):
+                with open(path, mode) as fh:
+                    fh.write(text)
+
+            write(b"old\n")
+            tail = events.LogTail(path)
+            self.assertEqual(tail.read(), [])
+            write(b"one\r\ntw")
+            self.assertEqual(tail.read(), ["one"])
+            write(b"o\n")
+            self.assertEqual(tail.read(), ["two"])
+            write(b"new\n", "wb")
+            self.assertEqual(tail.read(), ["new"])
+            os.rename(path, path + ".1")
+            write(b"after rotation, longer than before\n", "wb")
+            self.assertEqual(tail.read(), ["after rotation, longer than before"])
+
+    def test_watcher_knows_clients_connected_before_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "m.log")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(connected("s", "sensor02b") + "\n")
+            hub = events.EventHub()
+            watcher = events.BrokerWatcher(hub, [path])
+            watcher.poll()
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(publish("Received", "s", "greenhouse/sensor02b/telemetry") + "\n")
+            watcher.poll()
+            self.assertEqual([e["lane"] for e in hub.after(0)], ["sensor02b"])
+
+
+class ServerTests(unittest.TestCase):
+    READING = json.dumps({"device": "sensor01", "temperature": 25.5, "hum": 60, "unit": "C", "ts": 1798040000}).encode()
+
+    def test_hardware_reading_only_in_esp32_mode(self):
+        manager = server.ProcessManager()
+        topic = "greenhouse/sensor01/telemetry"
+        manager.record_hardware(topic, self.READING)
+        self.assertEqual(len(manager.telemetry_history), 0)
+        manager.mode = "esp32"
+        manager.record_hardware(topic, b'{"device":"sensor01"}')
+        manager.record_hardware("greenhouse/sensor02b/telemetry", self.READING)
+        manager.record_hardware(topic, self.READING)
+        self.assertEqual(len(manager.telemetry_history), 1)
+        self.assertEqual(len(manager.structured_stream_logs["sensor01"]), 1)
+
+    def test_vm_lines(self):
+        hub = events.EventHub()
+        with mock.patch.object(server, "HUB", hub):
+            cache = server.TelemetryCache(start_thread=False)
+            cache._vm_line(json.dumps({"event": "nginx", "line": nginx("", "", "GET", "/Mobius", 400, "")}))
+            cache._vm_line(json.dumps({"follow": {"nginx": True, "nodered": False}, "uptime_s": 1}))
+        self.assertEqual(hub.after(0)[0]["stage"], "platform")
+        self.assertEqual(cache.stage_online(), {"platform": True, "alert": False})
+
+    def test_stream_resumes_and_limits_clients(self):
+        hub = events.EventHub()
+        for i in range(3):
+            hub.emit(events.event("host", "denied", str(i), "external", "Firewall blocked"))
+        with mock.patch.object(server, "HUB", hub), mock.patch.object(server, "MAX_EVENT_CLIENTS", 1):
+            panel = server.PanelServer(("127.0.0.1", 0), server.ControlPanelHandler)
+            threading.Thread(target=panel.serve_forever, daemon=True).start()
+            first = http.client.HTTPConnection(*panel.server_address, timeout=5)
+            second = http.client.HTTPConnection(*panel.server_address, timeout=5)
+            try:
+                first.request("GET", "/api/events", headers={"Last-Event-ID": "1"})
+                response = first.getresponse()
+                self.assertEqual(response.getheader("Content-Type"), "text/event-stream")
+                lines = [response.fp.readline() for _ in range(6)]
+                self.assertEqual(lines[0], b"retry: 2000\n")
+                self.assertEqual((lines[2], lines[5]), (b"id: 2\n", b"id: 3\n"))
+                second.request("GET", "/api/events")
+                self.assertEqual(second.getresponse().status, 503)
+                response.close()
+                first.close()
+                self.assertTrue(panel.event_slots.acquire(timeout=5))  # the closed client gave its slot back
+            finally:
+                first.close()
+                second.close()
+                panel.shutdown()
+                panel.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
