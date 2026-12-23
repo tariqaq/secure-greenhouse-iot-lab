@@ -50,7 +50,7 @@ Amjad will now show you how the system is built.
 - **Why did you use STRIDE?**
   It gives six threat types to check on each part of the data flow diagram: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. This makes it harder to miss one.
 - **Which risk is still the highest?**
-  Denial of service, a moved sensor and a stolen device key remain at 8 out of 25. We can detect a flood and revoke a key, but we cannot fully prevent them.
+  Denial of service, physical tampering with a sensor, and a stolen device key all remain at 8 out of 25. We can detect a flood and revoke a stolen key, but we cannot fully prevent these attacks.
 - **Does the system hold personal data?**
   The sensor readings do not. Account names and login records do, so access to them is limited and the security events are deleted after 30 days.
 
@@ -70,7 +70,7 @@ On Windows we have two Python simulators, one for each zone. Each one publishes 
 
 Next is the bridge. It subscribes to the sensor topics and checks each message. The JSON must be valid, the device name must match the topic, and humidity must be between 0 and 100 percent. Only then does it send the reading to Mobius over HTTPS. The log shipper sends security events from the broker log to Node-RED.
 
-On the Ubuntu VM, the UFW firewall allows only port 22 for SSH and port 8443 for HTTPS. Nginx receives the HTTPS requests and passes them to Mobius, and Mobius stores the readings in MySQL.
+On the Ubuntu VM, the UFW firewall allows only port 22 for SSH and port 8443 for HTTPS. Fail2ban blocks an address for 30 minutes after repeated failed SSH logins. Nginx receives the HTTPS requests and passes them to Mobius, and Mobius stores the readings in MySQL.
 
 For monitoring we run three Docker containers. Node-RED runs the detection rules, InfluxDB stores the security events, and Grafana shows them on a dashboard.
 
@@ -107,7 +107,7 @@ Dasuki Bin Luqman
 
 Thank you, Amjad. I am Dasuki, and I worked on the security controls and traceability.
 
-This is the path of one reading, from the sensor to Mobius. Every network connection on this path now uses mutual TLS. In normal TLS, only the server proves its identity. In mutual TLS, the client must also present a certificate.
+This is the path of one reading, from the sensor to Mobius. Both network connections on this path, MQTT and HTTPS, now use mutual TLS. Nginx and Mobius are on the same VM, so the last step never leaves that machine. In normal TLS, only the server proves its identity. In mutual TLS, the client must also present a certificate.
 
 We created our own certificate authority. It signs a separate X.509 certificate for each device and service, with an elliptic curve P-256 key. A client without a valid certificate cannot connect, and the old plain text port 1883 is closed.
 
@@ -138,7 +138,7 @@ Fadhil will now show what happened when we attacked the secured system.
 - **What happens if the CA key is stolen?**
   An attacker could issue trusted certificates, so we would have to replace the CA and every certificate. We keep the CA key on the host only, and never copy it to the VM.
 - **Your Lab 7 report says SR-12 is partially verified. Why?**
-  At that time the old sensor 02 entry was still in the live broker ACL, although its certificate was already rejected. We removed the entry after the submission and checked it again on 22 December.
+  When we submitted the report, our check still reported the old sensor 02 entry in the live broker ACL, although its certificate was already rejected. We corrected that check and ran it again on 22 December. The live ACL contains only sensor 02b, not sensor 02.
 - **How long are the certificates valid?**
   180 days for devices and services, one year for the CA, and 90 days for the CRL.
 
