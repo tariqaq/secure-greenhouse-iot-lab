@@ -105,20 +105,20 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Defect 2:** `acp-denied` sent a real `DELETE /Mobius/sensor01/telemetry`. If that ACP had broken, the check would have deleted the container.
 - **Fix:** it now sends `GET` as `Cbridge`, which has only CREATE there. Mobius answers `403` / RSC `4103` (seen live at 02:58). No check uses a method that can change platform data.
 - **Tests:** 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
-- **Live run of all checks (03:03 +08:00):** 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel itself still runs the older code until it is restarted.
+- **Live run of all checks (03:03 +08:00):** 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel was restarted at 03:07 and runs the new code.
 - **Repeat and failure cases, same method:** two `rate-burst` runs directly after each other both gave 25 of 25 denials and their own `brute-force` alert; each run uses a new MQTT client id, because Node-RED alerts once for each id in 60 s. The probe pointed at the open port `8443` failed as it should (`not blocked: port 8443 open`), and `no-cert` without an event source failed too (`not confirmed: no broker event`).
 - **UFW probe timeout:** 4.0 s instead of 1.5 s. Windows retries a refused connection for about 2 s, so a shorter wait could take a closed but unfiltered port for a filtered one.
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Running State (checked 24 Dec 2026, 02:53 +08:00)
+## Running State (checked 24 Dec 2026, 03:07 +08:00)
 
-- The user started the lab with `Greenhouse.exe` at 02:47. Mosquitto, the VM (3072 MB, 4 cores, default paravirtualization), tunnel, log shipper, Control Panel, both sensors and the bridge run.
-- All 7 VM services are active and 3 containers are up. All five event sources online. 100 readings forwarded, 0 rejected, 0 denied at 02:53.
+- The user stopped the lab with `Greenhouse.exe` and started it again at 03:06, to load the Defense Checks fixes (`4cc9639`). Mosquitto, the VM (3072 MB, 4 cores, default paravirtualization), tunnel, log shipper, Control Panel, both sensors and the bridge run.
+- All 7 VM services are active and 3 containers are up. All five event sources online. First readings reached Mobius by 03:07, 0 rejected, 0 denied. The earlier run (02:47 to about 03:06) had 100 readings forwarded and 0 rejected at 02:53, before the live checks.
 - LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
 - The Mosquitto service restarts after a failure.
 - Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
-- The Control Panel was started before the Defense Checks fixes. **Stop** and **Start** in `Greenhouse.exe` load them.
+- The Control Panel runs the new Defense Checks code: `GET /api/checks` lists `acp-denied` with `GET`.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
