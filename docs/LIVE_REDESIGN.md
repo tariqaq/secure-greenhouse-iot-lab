@@ -39,6 +39,15 @@ Status: **preview** (24 December 2026). Requested by the user in a screen record
 | Accessibility | `prefers-reduced-transparency` and browsers without `backdrop-filter` get nearly solid panels. Text contrast at least 4.5:1 in World and Minimal. Reduced motion as before |
 | Speed | Target: display refresh rate on the RTX 4060 with the page at the top and scrolled down. Up to 7 blur layers are on screen just after scrolling starts. The scene renders at most 3.7 million pixels and lowers its resolution if frames stay slow |
 
+### Feedback round 1 (user, second recording, 24 December 2026)
+
+The user likes the design. Changes:
+
+1. **Events is visible when the page opens**, at the same time as the 3D view. It moves out of the lower content to the left side of the first screen, below the heading and buttons, where the camera buttons were.
+2. **The camera buttons move to the right side**, directly above World / Minimal and below the readings.
+3. Defense Checks, the metrics and the four cards stay below. Defense Checks takes the full width of the column.
+4. **Changing tabs is too abrupt.** It becomes one smooth transition: the header stays in the same place on every tab, the light pill glides to the new tab, the page content cross-fades. Grafana and Node-RED appear only when they have loaded, without a white flash. The 3D view fades in when it is ready.
+
 ## 3. Interface between the parts
 
 - `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. All new CSS is limited to `body[data-tab="live"]`.
