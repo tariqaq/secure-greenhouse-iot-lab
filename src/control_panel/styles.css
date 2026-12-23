@@ -2206,7 +2206,7 @@ body.viewer label:has(> #sw-bridge) {
 @property --veil { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 body[data-tab="live"] .app {
-  --peek: 76px;
+  --ev-edge: 14px; /* Events stands closer to the window edge than the text */
   --down: #ff948b;
   --panel: rgba(18, 20, 24, 0.56); /* windows that lie on the blurred sheet */
   --sheet: rgba(14, 16, 20, 0.44);
@@ -2389,7 +2389,10 @@ body[data-tab="live"] .live-first {
   flex-direction: column;
 }
 body[data-tab="live"]:not(.no-scene) .live-first {
-  min-height: calc(100vh - var(--nav-h) - var(--peek));
+  min-height: calc(100vh - var(--nav-h));
+}
+body[data-tab="live"] .headline {
+  font-size: clamp(34px, 4.6vw, 46px);
 }
 body[data-tab="live"] .hero {
   position: relative;
@@ -2562,13 +2565,14 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   body[data-tab="live"] .ev-dock {
     align-self: flex-start;
     width: 320px;
+    margin-left: var(--ev-edge);
   }
   /* Collapsed: the panel glides past the left edge and leaves a handle there */
   body[data-tab="live"] .ev-panel {
     transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
   }
   body[data-tab="live"].events-collapsed .ev-panel {
-    transform: translateX(calc(-100% - var(--edge)));
+    transform: translateX(calc(-100% - var(--ev-edge)));
     opacity: 0;
     visibility: hidden;
     transition-delay: 0s, 0s, 320ms;
@@ -2576,7 +2580,7 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   body[data-tab="live"] .ev-handle {
     position: absolute;
     top: 5px;
-    left: calc(-1 * var(--edge));
+    left: calc(-1 * var(--ev-edge));
     display: inline-flex;
     gap: 8px;
     height: 38px;
@@ -2713,11 +2717,15 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
 }
 
 /* Lower content on one soft sheet */
+/* Starts under the first screen: Defense Checks comes up with the first scroll */
 body[data-tab="live"] .lower {
   position: relative;
   width: min(1072px, 100% - 32px);
   margin: 0 auto;
   padding-bottom: 64px;
+}
+body[data-tab="live"]:not(.no-scene) .lower {
+  margin-top: 40px;
 }
 body[data-tab="live"] .lower > * {
   position: relative;

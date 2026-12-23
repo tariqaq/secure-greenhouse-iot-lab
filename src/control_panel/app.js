@@ -441,7 +441,7 @@
       const gap = parseFloat(getComputedStyle(document.querySelector("#view-live .chart-bar")).marginBottom);
       under = Math.max(box(".chart-bar").bottom + gap, events.getBoundingClientRect().bottom - head - EV_FEED);
     }
-    const bottom = Math.max(0, window.innerHeight - under - y);
+    const bottom = Math.max(24, window.innerHeight - under - y);
     window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
   }
 
