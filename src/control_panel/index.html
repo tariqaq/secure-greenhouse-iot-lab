@@ -109,8 +109,18 @@
             <button type="button" role="radio" data-view="minimal" aria-checked="false">Minimal</button>
           </div>
         </div>
-        <div id="three-canvas-wrap">
-          <div id="three-labels" class="three-labels"></div>
+        <div class="stage-box">
+          <div id="three-canvas-wrap">
+            <div id="three-labels" class="three-labels"></div>
+          </div>
+          <div class="ev-overlay" data-widget="liveevents">
+            <div class="ev-counts">
+              <div class="ev-count"><span>accepted</span><b id="ev-acc">—</b><span id="ev-acc-rate"></span></div>
+              <div class="ev-count denied"><span>denied</span><b id="ev-den">—</b><span id="ev-den-rate"></span></div>
+              <div class="ev-off" id="ev-off"></div>
+            </div>
+            <div class="ev-feed" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
+          </div>
         </div>
       </div>
 
@@ -156,7 +166,7 @@
             <span class="tile-arrow">&#8594;</span>
           </div>
           <div class="tile-v" id="tile-sensors-val">0/2 sensors · Bridge stopped</div>
-          <div class="tile-s" id="tile-sensors-sub">0 forwarded · 0 rejected</div>
+          <div class="tile-s" id="tile-sensors-sub">0 forwarded · 0 denied</div>
         </button>
 
         <button class="tile" type="button" data-go="system">

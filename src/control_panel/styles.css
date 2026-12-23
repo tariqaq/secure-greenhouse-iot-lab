@@ -555,6 +555,100 @@ body {
   outline: none;
 }
 
+/* Live event counters and feed, over the 3D stage */
+.stage-box {
+  position: relative;
+}
+.ev-overlay {
+  --ev-bg: rgba(15, 15, 15, 0.93);
+  --ev-line: var(--hair-hi);
+  --ev-ink: var(--ink);
+  --ev-quiet: var(--ink-3);
+  --ev-red: var(--down);
+  --ev-amber: var(--lag);
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 10px;
+  overflow: hidden;
+  pointer-events: none;
+}
+#three-canvas-wrap[data-view="minimal"] ~ .ev-overlay {
+  --ev-bg: rgba(255, 255, 255, 0.93);
+  --ev-line: rgba(22, 24, 27, 0.22);
+  --ev-ink: #16181b;
+  --ev-quiet: #5c5c57;
+  --ev-red: #b8231b;
+  --ev-amber: #8f4b00;
+}
+.ev-counts,
+.ev-feed {
+  background: var(--ev-bg);
+  border: 1px solid var(--ev-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ev-quiet);
+}
+.ev-count {
+  display: grid;
+  grid-template-columns: 8ch minmax(6ch, auto) minmax(7ch, auto);
+  column-gap: 10px;
+  align-items: baseline;
+}
+.ev-count b {
+  font-size: 13px;
+  color: var(--ev-ink);
+  text-align: right;
+}
+.ev-count.denied b {
+  color: var(--ev-red);
+}
+.ev-off:empty,
+.ev-feed.empty,
+.ev-feed:empty {
+  display: none;
+}
+/* Narrow enough to stay left of the Zone A callout on a 1024 px screen */
+.ev-feed {
+  width: clamp(286px, 29%, 320px);
+  max-width: 100%;
+  padding-inline: 8px;
+}
+.ev-row {
+  display: grid;
+  grid-template-columns: 8ch 12ch minmax(0, 1fr) auto;
+  column-gap: 6px;
+  height: 18px;
+  white-space: nowrap;
+}
+.ev-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ev-row.denied {
+  color: var(--ev-red);
+}
+.ev-row.alert {
+  color: var(--ev-amber);
+}
+@media (max-width: 1099px) {
+  .ev-feed {
+    font-size: 10.5px;
+  }
+}
+@media (max-width: 759px) {
+  .ev-feed {
+    display: none;
+  }
+}
+
 .three-labels {
   position: absolute;
   inset: 0;

@@ -26,7 +26,7 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R2 — Lab Script** | `W2` | `launcher/greenhouse.ps1`: base folder, import from Drive files, Mosquitto permission, update | `code reviewed, 19 tests pass, live start and stop to test` |
 | **R3 — Event Engine** | `W3` | Real accepted and denied events from all layers, `GET /api/events` | `done: 9 of 9 real denials shown once with the right layer and reason, in under 1 s` |
 | **R4 — Live 3D Packets** | `W4` | Packets only from real events, red packets that shatter where they are blocked, alerts | `in progress` |
-| **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `in progress` |
+| **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `done: shown live with real denials, no console errors` |
 | **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `waiting` |
 
 ## Completed Milestones

@@ -2,6 +2,7 @@
 (() => {
   const LIVE_WIDGETS = [
     { id: "scene3d", label: "3D view" },
+    { id: "liveevents", label: "Live events" },
     { id: "probes", label: "Metrics" },
     { id: "tiles", label: "Tiles" },
   ];
@@ -48,7 +49,7 @@
   };
 
   const DEFAULT_PREFS = {
-    widgets: { scene3d: true, probes: true, tiles: true },
+    widgets: { scene3d: true, liveevents: true, probes: true, tiles: true },
     streams: {
       mosquitto: true,
       nginx_onem2m: true,
@@ -64,8 +65,16 @@
   let PREFS = loadPrefs();
   let LAST_STATE = null;
   let LAST_STREAMS = {};
-  let LAST_TS = { sensor01: null, sensor02b: null };
-  let LAST_BRIDGE_FWD = null;
+
+  /* Live event stream and feed */
+  const FEED_ROWS = 6;
+  const FEED = [];
+  const ACCEPTED_TEXT = { broker: "published", bridge: "forwarded", platform: "stored" };
+  let STREAM = null;
+  let STREAM_UP = false;
+  let STREAM_RETRY = 0;
+  let FEED_TIMER = 0;
+  let FEED_DRAWN = 0;
 
   /* Log viewer state */
   let LOG_AUTO_FOLLOW = true;
@@ -548,26 +557,6 @@
             subEl.className = "bm-sub";
           }
         }
-
-        if (spec.active && st.brokerUp && t && t.ts && t.ts !== LAST_TS[spec.key]) {
-          LAST_TS[spec.key] = t.ts;
-          window.Greenhouse3D?.pulsePacket?.(spec.key);
-        }
-      }
-
-      // Pulse bridge uplink when forwarded count advances while bridge + platform are healthy
-      if (typeof br.forwarded === "number") {
-        if (
-          LAST_BRIDGE_FWD != null &&
-          br.forwarded > LAST_BRIDGE_FWD &&
-          st.bridgeRunning &&
-          st.brokerUp &&
-          st.vmOnline &&
-          st.nginxUp
-        ) {
-          window.Greenhouse3D?.pulsePacket?.("bridge");
-        }
-        LAST_BRIDGE_FWD = br.forwarded;
       }
 
       // 6-col unboxed probe strip
@@ -597,7 +586,8 @@
       const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "paused";
       if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
       if (tSensS) {
-        tSensS.textContent = `${br.forwarded} forwarded · ${br.rejected} rejected`;
+        const tot = liveTotals(d);
+        tSensS.textContent = `${br.forwarded} forwarded · ${tot ? tot.denied : br.rejected} denied`;
       }
       const sensTone = (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
       setDot("tile-sensors-dot", sensTone);
@@ -765,6 +755,8 @@
       syncEmbedWorkspace("grafana");
       syncEmbedWorkspace("nodered");
 
+      renderCounts();
+
       // Sync export modal counters if open
       updateExportModalLiveMeta();
 
@@ -797,6 +789,8 @@
         vm_stats: vm,
       });
     } catch {
+      LAST_STATE = null;
+      renderCounts();
       const hl = document.getElementById("headline");
       const subDot = document.getElementById("sub-dot");
       const subText = document.getElementById("sub-text");
@@ -804,6 +798,119 @@
       if (subDot) subDot.className = "dot down";
       if (subText) subText.textContent = "/api/state unreachable";
     }
+  }
+
+  /* ========================================================================
+     Live Events: stream, counters, feed
+     ======================================================================== */
+  // null when no stage is reporting, so an old number is never shown as live
+  function liveTotals(d) {
+    const tot = d?.event_totals;
+    if (!tot || !Object.values(tot.stages || {}).some(s => s.online !== false)) return null;
+    return tot;
+  }
+
+  function renderCounts() {
+    const tot = STREAM_UP ? liveTotals(LAST_STATE) : null;
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    for (const [short, key] of [["acc", "accepted"], ["den", "denied"]]) {
+      // The server's accepted total is the broker's count; denied covers every stage
+      const live = tot && !(key === "accepted" && tot.stages.broker?.online === false);
+      set(`ev-${short}`, live ? Number(tot[key]).toLocaleString("en-US") : "—");
+      set(`ev-${short}-rate`, live ? `${Number(tot[`${key}_rate`]).toFixed(1)}/s` : "offline");
+    }
+    const off = Object.entries(tot?.stages || {}).filter(([, s]) => s.online === false).map(([name]) => name);
+    set("ev-off", off.length ? `offline: ${off.join(", ")}` : "");
+  }
+
+  function addToFeed(ev) {
+    const accepted = ev.verdict === "accepted";
+    // A reading has one row that follows it through the stages, so readings never push denials out
+    const source = accepted && ev.stage === "platform" ? ev.detail : ev.source;
+    const key = accepted ? source : [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
+    if (accepted) {
+      const old = FEED.findIndex(row => row.verdict === "accepted" && row.key === key);
+      if (old >= 0) FEED.splice(old, 1);
+    }
+    const last = FEED.find(row => row.verdict !== "accepted");
+    if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && ev.ts - last.ts <= 5) {
+      last.ts = ev.ts;
+      last.count += ev.count || 1;
+    } else {
+      const what = accepted ? (ACCEPTED_TEXT[ev.stage] || "accepted") : ev.reason;
+      FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1 });
+      FEED.length = Math.min(FEED.length, FEED_ROWS);
+    }
+    // At most 5 redraws a second, however fast events arrive
+    if (!FEED_TIMER) FEED_TIMER = setTimeout(renderFeed, Math.max(0, 200 - (performance.now() - FEED_DRAWN)));
+  }
+
+  function renderFeed() {
+    FEED_TIMER = 0;
+    FEED_DRAWN = performance.now();
+    const box = document.getElementById("ev-feed");
+    if (!box) return;
+    while (box.children.length < FEED_ROWS) {
+      const row = document.createElement("div");
+      row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
+      box.append(row);
+    }
+    Array.from(box.children).forEach((row, i) => {
+      const item = FEED[i];
+      row.className = item ? `ev-row ${item.verdict}` : "ev-row";
+      const cells = item
+        ? [new Date(item.ts * 1000).toLocaleTimeString("en-GB"), item.source, item.what, item.count > 1 ? `×${item.count}` : ""]
+        : ["", "", "", ""];
+      cells.forEach((text, k) => { row.children[k].textContent = text ?? ""; });
+    });
+    box.classList.toggle("empty", !FEED.length);
+  }
+
+  function openStream() {
+    closeStream();
+    STREAM = new EventSource("/api/events");
+    STREAM.onopen = () => { STREAM_UP = true; renderCounts(); };
+    STREAM.onmessage = msg => {
+      let ev;
+      try { ev = JSON.parse(msg.data); } catch { return; }
+      // A hidden page draws no frames, so packets would only pile up
+      if (!document.hidden) {
+        try { window.Greenhouse3D?.event?.(ev); } catch (err) { console.warn(err); }
+      }
+      addToFeed(ev);
+    };
+    STREAM.onerror = () => {
+      STREAM_UP = false;
+      renderCounts();
+      // The browser retries dropped connections itself, but not refused ones
+      if (STREAM.readyState === EventSource.CLOSED) STREAM_RETRY = setTimeout(openStream, 3000);
+    };
+  }
+
+  function closeStream() {
+    clearTimeout(STREAM_RETRY);
+    STREAM?.close();
+    STREAM = null;
+    STREAM_UP = false;
+  }
+
+  // Closed after 60 s out of sight; a new EventSource has no Last-Event-ID, so nothing old is replayed
+  function watchVisibility() {
+    let hiddenAt = 0;
+    let timer = 0;
+    const change = () => {
+      clearTimeout(timer);
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        timer = setTimeout(() => { closeStream(); renderCounts(); }, 60000);
+      } else if (!STREAM || (hiddenAt && Date.now() - hiddenAt > 60000)) {
+        openStream();
+      }
+      if (!document.hidden) hiddenAt = 0;
+    };
+    document.addEventListener("visibilitychange", change);
+    openStream();
+    if (document.hidden) change();
   }
 
   /* ========================================================================
@@ -1382,6 +1489,7 @@
     });
 
     applyPrefs();
+    watchVisibility();
     poll();
     setInterval(poll, 1000);
   });
