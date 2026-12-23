@@ -377,7 +377,6 @@
     document.body.classList.toggle("events-collapsed", collapsed);
     try { localStorage.setItem("gh_events_collapsed", collapsed ? "1" : "0"); } catch {}
     syncEvents();
-    updateInsets(); // the end state, so the scene glides along
     if (WIDE.matches) document.getElementById(collapsed ? "ev-expand" : "ev-collapse").focus({ preventScroll: true });
   }
 
@@ -392,26 +391,24 @@
     let right = 0;
     const events = document.querySelector("#view-live .ev-dock:not(.hidden)");
     if (WIDE.matches) {
-      // The camera column sits at half height, but never over the readings
-      const bar = document.querySelector("#view-live .chart-bar");
-      const under = box(".hero-r").bottom + y + 24;
-      bar.style.top = `${Math.round(Math.max(under, (window.innerHeight - bar.offsetHeight) / 2))}px`;
+      // The camera column stands right under the readings
+      document.querySelector("#view-live .chart-bar").style.top = `${Math.round(box(".hero-r").bottom + y + 20)}px`;
       // The labels keep inside this area: unless heading and readings are far apart, it starts below both
       const l = box(".hero-l");
       const r = box(".hero-r");
       if (r.left - l.right < 1100) top = Math.max(top, l.bottom + y, r.bottom + y);
-      if (events) {
-        left = EV_COLLAPSED ? document.getElementById("ev-expand").offsetWidth : events.getBoundingClientRect().right;
-      }
+      // The same area with Events open or collapsed, so the camera stays still
+      if (events) left = events.getBoundingClientRect().right;
       right = width - box("#view-live .chart-bar").left;
     } else {
       top = box(".chart-bar").bottom + y;
     }
     let under = document.querySelector("#view-live .lower").getBoundingClientRect().top;
     if (!WIDE.matches && events) {
-      // Events lies at the bottom: its top once the feed has opened or closed
+      // Events lies at the bottom: always count its top with the feed open, so the camera stays still
       const head = document.getElementById("ev-panel").offsetHeight - document.getElementById("ev-feed").offsetHeight;
-      under = events.getBoundingClientRect().bottom - head - (EV_COLLAPSED ? 0 : EV_FEED);
+      const gap = parseFloat(getComputedStyle(document.querySelector("#view-live .chart-bar")).marginBottom);
+      under = Math.max(box(".chart-bar").bottom + gap, events.getBoundingClientRect().bottom - head - EV_FEED);
     }
     const bottom = Math.max(0, window.innerHeight - under - y);
     window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });

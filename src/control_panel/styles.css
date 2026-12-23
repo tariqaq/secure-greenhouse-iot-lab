@@ -2319,9 +2319,16 @@ body[data-tab="live"] .rail-r {
   display: flex;
   padding: 4px;
 }
+/* Same shape as the camera buttons: one ring, pill height 32px */
 body[data-tab="live"] .view-switch {
   height: 32px;
   flex: 1 0 auto;
+  padding: 0;
+  border: 0;
+}
+body[data-tab="live"] .view-switch::before {
+  inset: 0 auto 0 0;
+  width: 50%;
 }
 body[data-tab="live"] .cam-pills .s-pill {
   flex: 1;
@@ -2458,12 +2465,12 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   /* One column at the right edge; app.js keeps its top below the readings */
   body[data-tab="live"] .chart-bar {
     position: fixed;
-    top: calc(50% - 100px);
+    top: 252px;
     right: var(--edge);
     z-index: 10;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     width: 240px;
   }
   body[data-tab="live"] .rail.out:not(:has(:focus-visible)) {

@@ -23,7 +23,7 @@ Status: **preview** (24 December 2026). Requested by the user in a screen record
 | Header | Fixed at the top on Live. Wordmark at the left edge, tabs in the centre, Export and Customize at the right edge. A blur band behind it fades out downwards. The band appears after scrolling starts. Since round 1 the header has the same place on every tab |
 | Hero | Heading, status and buttons top left, readings top right, close to the window edges, so that the greenhouse stays free in the middle. Scrolls away with the page |
 | Events | 320 px panel at the left edge of the first screen, from below the hero to the lower content: counters, then one row for each reading (published, forwarded, stored). The newest 150 readings and 100 denials or alerts stay in the list; it starts empty when the page loads. The button at its top right collapses it to a handle at the left edge; below 1100 px it collapses to its head |
-| Right column | Overview, Zone A and Zone B in one row, World / Minimal below, 240 px wide, never above the readings |
+| Right column | Overview, Zone A and Zone B in one row, World / Minimal below, 240 px wide, 20 px under the readings. The free area for the camera is the same with Events open or collapsed |
 | Tab changes | View Transitions API: cross-fade of about 340 ms, the pill glides to the active tab. A newer click replaces a running change. Browsers without the API get a short fade |
 | Loading | The scene is built and compiled in small steps and fades in; the page is usable before that. Interface colours change when the scene starts its change |
 | Lower content | Defense Checks, metrics and cards in the centred column. A blur sheet lies behind the column. Its top edge is soft. From 1352 px width the side edges are soft too, so the sharp world stays visible beside it |
@@ -53,9 +53,10 @@ The user likes the design. Changes:
 ### Feedback round 2 (user, 24 December 2026)
 
 1. Events lists every reading as its own row, like a live log.
-2. A button at the top right of the Events panel collapses it to the left edge. The 3D view then uses the free space. The browser remembers the choice.
+2. A button at the top right of the Events panel collapses it to the left edge. The browser remembers the choice.
 3. The accepted and denied counters move into the Events panel.
 4. Overview, Zone A and Zone B stand in one row, World / Minimal below. The Inside button is removed.
+5. Collapsing Events must not move the camera. The buttons stand right under the readings.
 
 ## 3. Interface between the parts
 
