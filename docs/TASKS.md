@@ -20,6 +20,7 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **M — Short Videos** | `root` | 1:28 English and 1:29 Malay, ElevenLabs voices, technical narration | `done` |
 | **N — Second-Laptop Package** | `root` | `share/` guide and scripts, two ZIP files, tested from an empty folder on this laptop | `done` |
 | **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README | `done` |
+| **P — Speaker Slides and Scripts** | `root` | Slides reordered to two for each member, new traceability slide, `docs/presentation/SCRIPT.md` | `done` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).

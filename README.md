@@ -119,7 +119,7 @@ node tests/monitoring.test.cjs
 | [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf) | Monitoring, attacks, incident response, as submitted |
 
 - **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md)
-- **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md)
+- **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md), [presentation script](docs/presentation/SCRIPT.md)
 - **Working notes:** [current state](STATE.md), [runbook](RESUME.md), [tasks](docs/TASKS.md)
 
 ## Status

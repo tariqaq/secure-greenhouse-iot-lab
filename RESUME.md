@@ -5,7 +5,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 ---
 
-**Presentation:** `docs/presentation/Smart_Greenhouse_Presentation.pdf` (source `deck.html`; export with headless Chrome).
+**Presentation:** `docs/presentation/Smart_Greenhouse_Presentation.pdf` (source `deck.html`; export with headless Chrome). Speaker scripts: `docs/presentation/SCRIPT.md`, two slides for each member. Change both together.
 
 ---
 
