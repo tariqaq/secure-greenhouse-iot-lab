@@ -4,23 +4,38 @@
 :root {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: #3a3a3a #0c0c0c;
+  /* --edge-colour: the right edge of the backdrop picture (app.js), so the scrollbar column matches it */
+  scrollbar-color: #3a3a3a var(--edge-colour, #0c0c0c);
   /* The scrollbar column is outside the page transition: it turns with it by itself */
-  background-color: #0c0c0c;
+  background-color: var(--edge-colour, #0c0c0c);
   transition: background-color 340ms ease, scrollbar-color 340ms ease;
 }
+:root:has(body[data-tab="live"]:is([data-scene="world"], .no-scene)) {
+  scrollbar-color: #3a3a3a var(--edge-colour, #0c0c0c);
+}
 
-/* Outside Live the header gets a solid ground once the page scrolls under it */
-body:not([data-tab="live"]) .nav {
+/* Outside Live, one acrylic strip behind the header, only while the page is scrolled under it */
+body:not([data-tab="live"]) .nav::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -24px;
+  z-index: -1;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--ac-solid) 72%, transparent);
+  background-image: var(--ac-noise);
+  backdrop-filter: var(--ac-filter);
+  mask-image: linear-gradient(to bottom, #000 76%, transparent);
+  visibility: hidden;
   animation: nav-ground linear both;
   animation-timeline: scroll(root);
   animation-range: 0 16px;
 }
 @keyframes nav-ground {
-  to {
-    background-color: var(--bg);
-    box-shadow: 0 12px 16px -6px var(--bg);
-  }
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body:not([data-tab="live"]) .nav::before { background-color: var(--ac-solid); }
 }
 
 /* Page change: the header stays, its colours turn with the page, the rest cross-fades */
@@ -50,8 +65,15 @@ body:not([data-tab="live"]) .nav {
   mix-blend-mode: plus-lighter;
 }
 ::view-transition-new(root) {
-  animation: page-in 340ms ease both, page-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-in 340ms ease both;
   mix-blend-mode: plus-lighter;
+}
+/* Leaving Live, the world goes out of focus where it is: only the page itself rises, not the picture behind it */
+:root:has(body[data-tab="live"])::view-transition-new(root) {
+  animation: page-in 340ms ease both, page-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body:not([data-tab="live"]) .view.active:not(.view-enter) {
+  animation: page-rise 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes page-out { to { opacity: 0; } }
 @keyframes page-in { from { opacity: 0; } }
@@ -138,7 +160,9 @@ body.first-load :is(.ev-panel, .rail, .probes, .tile) { animation-delay: 220ms; 
     .modal-backdrop .modal-card { scale: 1; }
   }
   ::view-transition-old(root) { animation-duration: 160ms; }
-  ::view-transition-new(root) { animation: page-in 160ms ease both; }
+  ::view-transition-new(root),
+  :root:has(body[data-tab="live"])::view-transition-new(root) { animation: page-in 160ms ease both; }
+  body:not([data-tab="live"]) .view.active:not(.view-enter) { animation: none; }
   .view-enter { animation-duration: 160ms; }
   .embed-stage.is-loading::after { animation: page-show 200ms ease 400ms forwards; }
   body.first-load :is(.wordmark, .tabs, .quick-pill, .headline, .hero-sub, .hero-actions, .big-metric, .ev-panel, .rail, .probes, .tile) {

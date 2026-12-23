@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/acrylic.css" />
   <link rel="stylesheet" href="/motion.css" />
   <script type="importmap">
     {
@@ -23,6 +24,7 @@
 </head>
 <body data-tab="live" data-scene="world">
   <script>document.body.classList.add("first-load"); try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; if (localStorage.getItem("gh_events_collapsed") === "1") document.body.classList.add("events-collapsed"); } catch {}</script>
+  <canvas id="backdrop" width="48" height="27" aria-hidden="true"></canvas>
   <div class="app" id="app-shell">
     <!-- 3-Column netbug Navigation -->
     <header class="nav">

@@ -3,9 +3,9 @@
  *
  * Every world material is patched with one shared "memory front": a sphere that
  * grows from the glasshouse. Fragments on one side of the front render as the
- * real garden, fragments on the other side as the white construct. The front is
- * broken into triangular cells. Trees, plants and the glasshouse turn into a
- * white wire shell as it passes, then break away completely.
+ * real farm, fragments on the other side as the white construct. The front is
+ * broken into triangular cells. The greenhouse and the farm break away as it
+ * passes and stay as a line drawing.
  */
 import * as THREE from 'three';
 
@@ -40,8 +40,6 @@ vec3 anTri(vec3 p, float size){
 }
 `;
 
-const NO_FADE = { value: 1 };
-
 const VERT_HEAD = /* glsl */ `
 varying vec3 vAnW;
 uniform float uAnRole;
@@ -70,7 +68,7 @@ gl_Position = projectionMatrix * mvPosition;
 
 const FRAG_HEAD = /* glsl */ `
 varying vec3 vAnW;
-uniform float uAnRole, uAnFade;
+uniform float uAnRole;
 ` + FIELD + /* glsl */ `
 const vec3 AN_VOID = vec3(0.949, 0.953, 0.957);
 float anLine(vec2 p, float w){
@@ -112,8 +110,6 @@ vec4 anConstruct(vec4 src){
 
 // Once the Minimal view has settled, its flat colours replace the lit result, so skip the lighting.
 const FRAG_EARLY = /* glsl */ `
-// A fading tree drops a share of its pixels: no blending, so no extra shader program
-if (uAnFade < 1.0 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.0058)))) >= uAnFade) discard;
 if (uAnS > 0.5 && uAnS < 1.5 && (uAnRole < 4.5 || uAnRole > 5.5)) {
   if ((uAnRole > 0.5 && uAnRole < 3.5) || uAnRole > 6.5) discard;
   gl_FragColor = anConstruct(vec4(0.0, 0.0, 0.0, 1.0));
@@ -156,7 +152,7 @@ export function patchMaterial(mat, role) {
   if (!mat || mat.userData.anRole != null) return mat;
   mat.userData.anRole = role;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { uAnRole: { value: role }, uAnFade: mat.userData.fade || NO_FADE });
+    Object.assign(shader.uniforms, shared, { uAnRole: { value: role } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_HEAD)
       .replace('#include <project_vertex>', VERT_PROJECT);
@@ -165,14 +161,15 @@ export function patchMaterial(mat, role) {
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + FRAG_EARLY)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + FRAG_TAIL);
   };
-  mat.customProgramCacheKey = () => 'minimal-v3';
+  mat.customProgramCacheKey = () => 'minimal-v4';
   mat.needsUpdate = true;
   return mat;
 }
 
-function edgeMaterial(color, opacity, ghost) {
+// Line drawing of the construct view; "far" sets how soon the lines fade with distance
+function edgeMaterial(color, opacity, far) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uCol: { value: new THREE.Color(color) }, uOp: { value: opacity }, uGhost: { value: ghost ? 1 : 0 } },
+    uniforms: { ...shared, uCol: { value: new THREE.Color(color) }, uOp: { value: opacity }, uFar: { value: far } },
     transparent: true,
     depthWrite: false,
     vertexShader: 'varying vec3 vAnW;' + FIELD + /* glsl */ `
@@ -187,7 +184,7 @@ function edgeMaterial(color, opacity, ghost) {
         gl_Position = projectionMatrix * viewMatrix * w;
         gl_Position.z -= 0.0006 * gl_Position.w;
       }`,
-    fragmentShader: 'varying vec3 vAnW; uniform vec3 uCol; uniform float uOp, uGhost;' + FIELD + /* glsl */ `
+    fragmentShader: 'varying vec3 vAnW; uniform vec3 uCol; uniform float uOp, uFar;' + FIELD + /* glsl */ `
       void main(){
         float a = uOp;
         vec3 c = uCol;
@@ -197,15 +194,29 @@ function edgeMaterial(color, opacity, ghost) {
           float inside = 1.0 - smoothstep(-0.25, 0.35, k);
           float glow = exp(-k * k * 3.0);
           a = max(uOp * mix(1.0 - inside, inside, uAnDir), glow * 0.95);
-          a *= 1.0 - uGhost * smoothstep(1.0, 3.3, abs(k));
           c = mix(c, vec3(0.80, 0.91, 1.0), glow * 0.75);
         }
-        a *= exp(-pow(distance(cameraPosition, vAnW) * 0.045, 3.0));
+        a *= exp(-pow(distance(cameraPosition, vAnW) * uFar, 3.0));
         if (a < 0.01) discard;
         gl_FragColor = vec4(c, a);
       }`,
   });
 }
+
+// The cardboard model is the main drawing; the farm stays light and fades sooner than its colour suggests
+const MODEL_LINES = {
+  [ROLE.device]: [0x16181b, 1.0],
+  [ROLE.structure]: [0x2b3239, 1.0],
+  [ROLE.plant]: [0x2f5a3c, 1.0],
+  [ROLE.glass]: [0x76828d, 0.8],
+};
+const FARM_LINES = {
+  [ROLE.ground]: [0xc3cad0, 0.5],
+  [ROLE.scenery]: [0xa7b0b8, 0.6],
+  [ROLE.structure]: [0x8b959e, 0.75],
+  [ROLE.plant]: [0xaab5b4, 0.55],
+  [ROLE.glass]: [0xb4bec7, 0.5],
+};
 
 function fragmentField(count, geometry, { spread, size, rise, streak }) {
   const geo = new THREE.InstancedBufferGeometry();
@@ -287,13 +298,13 @@ export class MinimalLayer {
     this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   }
 
-  *build(roleOf) {
-    const mats = {
-      [ROLE.scenery]: edgeMaterial(0xa9b2ba, 0.4, true),
-      [ROLE.structure]: edgeMaterial(0x7b858e, 0.85, true),
-      [ROLE.glass]: edgeMaterial(0x98a2ab, 0.45, true),
-      [ROLE.device]: edgeMaterial(0x16181b, 1.0, false),
-    };
+  /**
+   * drawings: [{ group, lines, main }] come with their own line segments; every other device gets the edges of its meshes.
+   */
+  *build(roleOf, drawings) {
+    const deviceLine = edgeMaterial(0x16181b, 1.0, 0.03);
+    const drawn = new Set();
+    for (const { group } of drawings) group.traverse((o) => drawn.add(o));
     const cache = new Map();
     const meshes = [];
     this.host.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -301,18 +312,25 @@ export class MinimalLayer {
       const role = roleOf(mesh);
       patchMaterial(mesh.material, role);
       if ([ROLE.scenery, ROLE.structure, ROLE.plant, ROLE.glass].includes(role)) this.ghosts.push(mesh);
-      if (!mats[role] || mesh.isInstancedMesh) continue;
+      if (role !== ROLE.device || mesh.isInstancedMesh || drawn.has(mesh)) continue;
       let geo = cache.get(mesh.geometry.uuid);
       if (!geo) {
-        geo = new THREE.EdgesGeometry(mesh.geometry, role === ROLE.scenery ? 1 : 24);
+        geo = new THREE.EdgesGeometry(mesh.geometry, 24);
         cache.set(mesh.geometry.uuid, geo);
       }
-      const line = new THREE.LineSegments(geo, mats[role]);
-      line.visible = false;
-      line.renderOrder = 4;
-      mesh.add(line);
-      this.edges.push(line);
+      this._addLines(mesh, geo, deviceLine);
       yield;
+    }
+    const shades = new Map();
+    for (const { group, lines, main } of drawings) {
+      for (const { geometry, role } of lines) {
+        const table = main ? MODEL_LINES : FARM_LINES;
+        const [color, opacity] = table[role] || table[ROLE.structure];
+        const key = [color, opacity].join();
+        if (!shades.has(key)) shades.set(key, edgeMaterial(color, opacity, main ? 0.02 : 0.026));
+        this._addLines(group, geometry, shades.get(key));
+        yield;
+      }
     }
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.29, 0, 0.5, -0.29, 0, 0, 0.58, 0]), 3));
@@ -325,6 +343,14 @@ export class MinimalLayer {
     this.flash = document.createElement('div');
     this.flash.className = 'minimal-flash';
     this.host.container.appendChild(this.flash);
+  }
+
+  _addLines(parent, geometry, material) {
+    const line = new THREE.LineSegments(geometry, material);
+    line.visible = false;
+    line.renderOrder = 4;
+    parent.add(line);
+    this.edges.push(line);
   }
 
   set(on, { instant = false } = {}) {
@@ -346,7 +372,7 @@ export class MinimalLayer {
   _tag() { this.host.container.dataset.view = this.on ? 'minimal' : 'world'; }
 
   _show(v) {
-    for (const l of this.edges) l.visible = v && (Boolean(this.trans) || !l.material.uniforms.uGhost.value);
+    for (const l of this.edges) l.visible = v;
     for (const f of this.fields) f.visible = v && Boolean(this.trans);
     for (const g of this.ghosts) g.visible = !this.settledOn;
   }

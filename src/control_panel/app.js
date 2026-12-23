@@ -318,9 +318,40 @@
   // The page blocks fade up once, at the first load only (index.html sets the class before the first paint)
   setTimeout(() => document.body.classList.remove("first-load"), 700);
 
+  // Behind the other tabs: the World picture at 48 x 27, softened and darkened once. Dusk colours without one
+  function paintBackdrop() {
+    const canvas = document.getElementById("backdrop");
+    const ctx = canvas.getContext("2d");
+    const { width, height } = canvas;
+    const sharp = document.createElement("canvas");
+    sharp.width = width;
+    sharp.height = height;
+    const draw = sharp.getContext("2d");
+    const world = document.body.dataset.scene !== "minimal" && PREFS.widgets.scene3d;
+    if (!world || !window.Greenhouse3D?.snapshot?.(draw, width, height)) {
+      const dusk = draw.createLinearGradient(0, 0, 0, height);
+      [[0, "#1b2233"], [0.45, "#3a3346"], [0.6, "#5a4438"], [0.68, "#232a20"], [1, "#121510"]]
+        .forEach(([stop, colour]) => dusk.addColorStop(stop, colour));
+      draw.fillStyle = dusk;
+      draw.fillRect(0, 0, width, height);
+    }
+    ctx.filter = "blur(1.5px)";
+    // Drawn a little larger, so the blur does not fade out at the edges
+    ctx.drawImage(sharp, -3, -3, width + 6, height + 6);
+    ctx.filter = "none";
+    ctx.fillStyle = "rgba(10, 11, 13, 0.55)";
+    ctx.fillRect(0, 0, width, height);
+    // The scrollbar column cannot show the picture, so it takes the mean colour of the right edge
+    const edge = ctx.getImageData(width - 1, 0, 1, height).data;
+    const mean = [0, 1, 2].map(k => Math.round(edge.reduce((sum, v, i) => (i % 4 === k ? sum + v : sum), 0) / height));
+    document.documentElement.style.setProperty("--edge-colour", `rgb(${mean.join(", ")})`);
+  }
+
   // Always shows the latest tab, also when clicks came faster than the transitions
   function showView() {
     const tab = CURRENT_TAB;
+    // Before Live is hidden: its last picture can only be taken while it is still there
+    if (document.body.dataset.tab === "live" && tab !== "live") paintBackdrop();
     document.body.dataset.tab = tab;
     document.body.classList.remove("scene-fade", "is-scrolled");
     const shell = document.getElementById("app-shell");
@@ -424,10 +455,10 @@
     labels.style.opacity = shown;
     labels.style.visibility = shown ? "" : "hidden";
     const low = document.querySelector("#view-live .lower").getBoundingClientRect();
-    document.querySelectorAll("#view-live .rail").forEach(rail => {
-      const r = rail.getBoundingClientRect();
-      rail.classList.toggle("out", WIDE.matches && low.top < r.bottom + 12 && r.right > low.left && r.left < low.right);
-    });
+    // Both groups of the right column go together, once the lower content reaches the lower one
+    const bar = document.querySelector("#view-live .chart-bar").getBoundingClientRect();
+    const out = WIDE.matches && low.top < bar.bottom + 12 && bar.right > low.left && bar.left < low.right;
+    document.querySelectorAll("#view-live .rail").forEach(rail => rail.classList.toggle("out", out));
   }
 
   function scheduleLayout() {

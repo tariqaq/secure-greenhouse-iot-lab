@@ -67,7 +67,7 @@ The user likes the design. Changes:
 **Acrylic.** Recipe of the Fluent design system: blurred background, a luminosity layer, a tint, fine noise, a thin light edge ([Microsoft: Acrylic material](https://learn.microsoft.com/windows/apps/design/style/acrylic)).
 
 - On Live, only surfaces directly over the 3D view use `backdrop-filter`, at most 8 on the screen at once. Buttons inside a panel use tint and edge only.
-- The other tabs use no `backdrop-filter`. Behind them lies one very small picture (48 x 27 px) of the last World frame, scaled up, which is already blurred. Translucent panels over it look like acrylic at almost no cost.
+- The other tabs use no `backdrop-filter`, except one strip behind the header while the page is scrolled. Behind them lies one very small picture (48 x 27 px) of the last World frame, scaled up, which is already blurred. Translucent panels over it look like acrylic at almost no cost.
 - The noise is one small tiled picture. No blur is animated.
 
 **Site plan.** 1 unit = 1 m, y up, the greenhouse at the origin, its front towards +z. The camera circles at a radius of about 10 to 12 m, so nothing between radius 3.5 m and 16 m is higher than 0.7 m, except the lab devices.
@@ -93,9 +93,9 @@ The user likes the design. Changes:
 
 | File | Export | Extra fields |
 |---|---|---|
-| `greenhouse_model.js` | `buildGreenhouse()` | `anchors.soilLeft`, `anchors.soilRight` (Vector3, middle of the planter soil), `bounds` (Box3), `lights` |
+| `greenhouse_model.js` | `buildGreenhouse()` | `anchors.soilLeft`, `anchors.soilRight` (Vector3, middle of the planter soil), `lights` |
 | `farm_fields.js` | `buildFields()` | |
-| `farm_buildings.js` | `buildSurroundings()` | `sky` (the sky mesh) |
+| `farm_buildings.js` | `buildSurroundings()` | |
 
 The greenhouse has a scale of 0.125 m for 1 cm of the model: 3.75 x 3 m, 5.3 m high. Planter soil at x = -1.125 and 1.125, y = 1.49; the front window from y = 1.3 to 3.2.
 

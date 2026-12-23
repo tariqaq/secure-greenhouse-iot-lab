@@ -90,8 +90,12 @@ STATIC_FILES = {
     "/index.html": (BASE_DIR / "index.html", "text/html; charset=utf-8"),
     "/styles.css": (BASE_DIR / "styles.css", "text/css; charset=utf-8"),
     "/motion.css": (BASE_DIR / "motion.css", "text/css; charset=utf-8"),
+    "/acrylic.css": (BASE_DIR / "acrylic.css", "text/css; charset=utf-8"),
     "/scene3d.js": (BASE_DIR / "scene3d.js", "application/javascript; charset=utf-8"),
     "/minimal.js": (BASE_DIR / "minimal.js", "application/javascript; charset=utf-8"),
+    "/greenhouse_model.js": (BASE_DIR / "greenhouse_model.js", "application/javascript; charset=utf-8"),
+    "/farm_fields.js": (BASE_DIR / "farm_fields.js", "application/javascript; charset=utf-8"),
+    "/farm_buildings.js": (BASE_DIR / "farm_buildings.js", "application/javascript; charset=utf-8"),
     "/app.js": (BASE_DIR / "app.js", "application/javascript; charset=utf-8"),
     "/docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf": (REPO_ROOT / "docs" / "Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf", "application/pdf"),
 }
