@@ -126,6 +126,8 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - First version: branch `live-immersive`, commit `9dd0b80`. Measured in headless Chrome on the RTX 4060 at 1600x830: 160 to 165 fps. 105 Python tests pass on the branch.
 - Round 1 of the feedback, commit `47bf25d`: Events visible on landing, camera buttons on the right, smooth tab changes.
 - Round 2 of the feedback, commit `ace8924`: Events lists every reading, holds the accepted and denied counters and collapses to the left edge; three camera buttons in one row, no Inside button; the 3D view loads in small steps and fades in.
+- Commit `9b1fadd`: collapsing Events no longer moves the camera; the buttons stand right under the readings.
+- Round 3 is in progress: acrylic look for the whole web app, and a new 3D world with the cardboard greenhouse of `docs/enclosure/` on a farm.
 - 32 of 32 browser checks pass in the World view and in the Minimal view (headless Chrome, 1600x830). Not tested: a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
 
 ### VM settings (user instruction, 23 Dec 2026)
