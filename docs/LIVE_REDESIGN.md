@@ -101,6 +101,33 @@ The greenhouse has a scale of 0.125 m for 1 cm of the model: 3.75 x 3 m, 5.3 m h
 
 **Speed.** Whole World view: at most 140 draw calls and 450 000 triangles, textures at most 1024 px, no more than 2 new point lights, display refresh rate on the RTX 4060 as before.
 
+### Round 4 (user, 24 December 2026): every GPU
+
+The page has to run well on the GPU that the browser uses, integrated or dedicated.
+
+- Frames follow `requestAnimationFrame`, so the frame rate never exceeds the refresh rate of the display. A page cannot switch vsync off.
+- The scene measures its real frame time and sets one of three levels: `high`, `medium`, `low`. It writes the level to `body[data-gpu]`, so the interface can follow. The first level comes from the GPU name and a short measurement; the browser remembers the result for this GPU and window size.
+- The level goes down quickly when frames are slow and up only after a long calm time, so it never swings.
+- Levels change resolution, shadow size and rate, plant density, glow and film layers, and the blur of the acrylic surfaces. The place looks the same at every level.
+- Nothing is drawn while the browser tab is hidden, another tab of the app is open, or the 3D view is switched off.
+- Target: refresh rate on a dedicated GPU, at least 60 fps on an integrated GPU at 1600x830.
+
+### Small changes after round 3 (user, 24 December 2026)
+
+Published: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all button, GitHub icon, scroll cue "Checks & Metrics" at the bottom (scrolls down on a click, hidden after the first scroll).
+
+### Sensors in the model (user, 24 December 2026)
+
+The data starts at the real sensors of the cardboard model. There are no other sensor devices in the greenhouse.
+
+| Lane | Source in the 3D view |
+|---|---|
+| `sensor01`, Zone A | DHT22 (white) in the floor hole |
+| `sensor02b`, Zone B | DHT11 (blue) in the floor hole |
+
+- Status lights, pulses, labels, arcs and the Zone A / Zone B cameras use the positions of these two sensors (`anchors.dht22`, `anchors.dht11`).
+- The mapping is one table in `scene3d.js`, so it can change together with the hardware plan. Today both lanes carry simulated readings. The plan for `SR-13` lets the ESP32 with both sensors replace `sensor01` only.
+
 ## 3. Interface between the parts
 
 - `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. All new CSS is limited to `body[data-tab="live"]`.
