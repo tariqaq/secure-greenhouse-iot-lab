@@ -182,7 +182,7 @@ function makeSky(rand) {
     new THREE.SphereGeometry(125, 48, 40),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false, dithering: true }),
   );
-  sky.renderOrder = -2;
+  sky.renderOrder = 3; // after the opaque farm: only the sky that shows is shaded
 
   const pos = [];
   const col = [];
@@ -878,7 +878,7 @@ export function* buildSurroundings() {
   add(new THREE.Mesh(mergeGeometries(parts.far), flat()));
   yield;
   const props = add(new THREE.Mesh(mergeGeometries(parts.near),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide })));
+    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   props.castShadow = true;
   props.receiveShadow = true;
   yield;
@@ -892,6 +892,7 @@ export function* buildSurroundings() {
   film.renderOrder = 1;
   const wheel = add(new THREE.Mesh(pump.geometry, flat()));
   wheel.position.set(...pump.hub);
+  wheel.userData.moves = true;
   add(shadowPlanes(parts.shadows));
   add(halos(parts.halos)).renderOrder = 2;
   for (const list of [parts.far, parts.near, parts.film]) for (const g of list) g.dispose();

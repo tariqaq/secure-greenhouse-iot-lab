@@ -334,7 +334,9 @@ export function* buildFields() {
     group.add(mesh);
     return mesh;
   };
-  const surface = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, ...opts });
+  // Lambert, and no point lights (see patchMaterial): these surfaces fill much of the picture
+  const lambert = (opts) => Object.assign(new THREE.MeshLambertMaterial(opts), { userData: { noPoint: true } });
+  const surface = (opts) => lambert({ vertexColors: true, ...opts });
 
   // ---------- terrain ----------
   {
@@ -371,7 +373,8 @@ export function* buildFields() {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    add('terrain', g, surface({ map: grain }), ROLE.ground);
+    // Drawn after what stands on it, so hidden ground is not shaded
+    add('terrain', g, surface({ map: grain }), ROLE.ground).renderOrder = 2;
   }
   yield;
 
@@ -415,7 +418,7 @@ export function* buildFields() {
         }
       }
     }
-    add('far-fields', soup.geometry(), surface({ map: rowsTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), ROLE.ground);
+    add('far-fields', soup.geometry(), surface({ map: rowsTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), ROLE.ground).renderOrder = 1;
   }
   yield;
 
@@ -425,7 +428,7 @@ export function* buildFields() {
     const g = new THREE.PlaneGeometry(YARD.x1 - YARD.x0, YARD.z1 - YARD.z0);
     g.rotateX(-Math.PI / 2);
     g.translate((YARD.x0 + YARD.x1) / 2, 0.006, (YARD.z0 + YARD.z1) / 2);
-    add('yard', g, new THREE.MeshStandardMaterial({ map, roughness: 0.97, metalness: 0, alphaTest: 0.5 }), ROLE.ground);
+    add('yard', g, new THREE.MeshLambertMaterial({ map, alphaTest: 0.5 }), ROLE.ground).renderOrder = 1;
     const y = 0.02;
     const c = [[YARD.x0, YARD.z0], [YARD.x1, YARD.z0], [YARD.x1, YARD.z1], [YARD.x0, YARD.z1]];
     for (let k = 0; k < 4; k++) seg('scenery', c[k][0], y, c[k][1], c[(k + 1) % 4][0], y, c[(k + 1) % 4][1]);
@@ -448,7 +451,7 @@ export function* buildFields() {
     };
     strip('x', 8, -52, 56, 0.024);
     strip('z', 14, -40, 46, 0.02);
-    add('track', soup.geometry(), surface({ map: trackTexture(rnd) }), ROLE.ground);
+    add('track', soup.geometry(), surface({ map: trackTexture(rnd) }), ROLE.ground).renderOrder = 1;
   }
   yield;
 
@@ -500,7 +503,7 @@ export function* buildFields() {
       for (const z of [bed.z0, bed.z1]) seg('scenery', bed.x - half + 0.1, BED_H + 0.01, z, bed.x + half - 0.1, BED_H + 0.01, z);
     }
     add('beds', soil.geometry(), surface({ map: grain, emissive: 0x0c0704 }), ROLE.scenery);
-    add('drip-lines', drip.geometry(), surface({ roughness: 0.6 }), ROLE.scenery);
+    add('drip-lines', drip.geometry(), surface(), ROLE.scenery);
   }
   yield;
 
@@ -688,13 +691,24 @@ export function* buildFields() {
   }
 
   // ---------- instances ----------
-  const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, emissive: 0x0a1204 });
-  const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  const leafMat = lambert({ vertexColors: true, emissive: 0x0a1204 });
+  const solidMat = lambert({ vertexColors: true });
+  // Any first part of a shuffled list is spread over the whole farm, so a lower level thins evenly
+  const shuffle = (list) => {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = (rnd() * (i + 1)) | 0;
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  };
   const dummy = new THREE.Object3D();
   for (const [key, list] of buckets) {
     const solid = key === 'stone' || key === 'bush';
     const mesh = new THREE.InstancedMesh(geo[key], solid ? solidMat : leafMat, list.length);
     mesh.name = 'crop-' + key;
+    shuffle(list);
+    // Share of the instances drawn at the high, medium and low level
+    mesh.userData.keep = key === 'bush' ? [1, 1, 1] : solid || key === 'tuft' ? [1, 0.7, 0.45] : [1, 0.85, 0.65];
     for (let i = 0; i < list.length; i++) {
       const [x, y, z, s, a, color] = list[i];
       dummy.position.set(x, y, z);
@@ -712,8 +726,14 @@ export function* buildFields() {
     yield;
   }
 
-  const lines = Object.entries(lineSets).map(([name, p]) => {
+  const lines = Object.entries(lineSets).map(([name, all]) => {
+    let p = all;
     const geometry = new THREE.BufferGeometry();
+    if (name === 'plant') {
+      const segments = shuffle(Array.from({ length: p.length / 6 }, (_, i) => p.slice(i * 6, i * 6 + 6)));
+      p = segments.flat();
+      geometry.userData.keep = [1, 0.7, 0.45];
+    }
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     return { geometry, role: ROLE[name] };
   });

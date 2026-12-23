@@ -180,6 +180,25 @@ body[data-tab="live"].scene-fade {
 }
 
 /* ==========================================================================
+   Slower graphics: scene3d.js sets body[data-gpu]. Only the tint changes with it, never the layout
+   ========================================================================== */
+body[data-tab="live"] {
+  transition: --ac-tint 300ms ease;
+}
+body[data-gpu="medium"] {
+  --ac-filter: blur(14px) saturate(1.2);
+}
+body[data-gpu="low"] {
+  --ac-filter: none;
+}
+body[data-gpu="low"] .modal-backdrop {
+  backdrop-filter: none;
+}
+body[data-tab="live"][data-gpu="low"] {
+  --ac-tint: color-mix(in srgb, var(--ac-solid) 90%, transparent);
+}
+
+/* ==========================================================================
    No blur wanted or possible: nearly solid surfaces instead
    ========================================================================== */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

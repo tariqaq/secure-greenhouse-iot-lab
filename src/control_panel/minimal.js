@@ -151,7 +151,14 @@ if (uAnS > 0.5) {
 export function patchMaterial(mat, role) {
   if (!mat || mat.userData.anRole != null) return mat;
   mat.userData.anRole = role;
+  const noPoint = mat.userData.noPoint; // far farm surfaces: no point light reaches them
+  const own = mat.onBeforeCompile; // the screen-width cap of the data arcs
   mat.onBeforeCompile = (shader) => {
+    own.call(mat, shader);
+    if (noPoint) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
+        THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 )', '0'));
+    }
     Object.assign(shader.uniforms, shared, { uAnRole: { value: role } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_HEAD)
@@ -161,7 +168,8 @@ export function patchMaterial(mat, role) {
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + FRAG_EARLY)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + FRAG_TAIL);
   };
-  mat.customProgramCacheKey = () => 'minimal-v4';
+  const key = noPoint ? 'minimal-v4-far' : mat.userData.capped ? 'minimal-v4-capped' : 'minimal-v4';
+  mat.customProgramCacheKey = () => key;
   mat.needsUpdate = true;
   return mat;
 }
@@ -349,6 +357,7 @@ export class MinimalLayer {
     const line = new THREE.LineSegments(geometry, material);
     line.visible = false;
     line.renderOrder = 4;
+    line.matrixAutoUpdate = false;
     parent.add(line);
     this.edges.push(line);
   }

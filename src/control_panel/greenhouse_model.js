@@ -1,12 +1,13 @@
 // The cardboard greenhouse of docs/enclosure as a building of the 3D view
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROLE } from './minimal.js';
 
 /* Model units are cm (x right, y up, z front), baked to the scene at 1 cm = 0.125 m */
 const SCALE = 0.125;
 const T = 0.3, BAY = 8, WALL = 18, RISE = 13.6, LIP = 2;
 const FLOOR = T + BAY, TOP = FLOOR + T, EAVE = TOP + WALL, ROOF = EAVE + 2;
-const RAIL = 3.3, BOARD_Y = RAIL + 1.5, BOARD_Z = 3.3, P = 0.254;
+const RAIL = 3.3, LAYERS = 7, BOARD_Y = RAIL + LAYERS * T, BOARD_Z = 3.3, P = 0.254;
 const rowZ = (n) => -4.15 + 0.467 + (n - 1) * P;
 const colX = (c) => { const i = 'abcdefghij'.indexOf(c); return i < 5 ? -1.397 + i * P : 0.381 + (i - 5) * P; };
 const ESP_X = 0.127, ESP_Z0 = rowZ(9) - 0.15, ESP_LEN = rowZ(30) + 0.25 - ESP_Z0;
@@ -42,14 +43,15 @@ const WIRES = [
 /* Jumper curve in board coordinates: up out of the pin, round the loop, back down */
 function wireCurve(path) {
   const H = 2.25;
-  const q = path.map((v) => (v.length === 2 ? V(colX(v[0]) + (v[0] === 'j' ? 0.02 : 0), H, rowZ(v[1])) : V(...v)));
+  /* The loops stay under the floor */
+  const q = path.map((v) => (v.length === 2 ? V(colX(v[0]) + (v[0] === 'j' ? 0.02 : 0), H, rowZ(v[1])) : V(v[0], Math.min(v[1], 2.7), v[2])));
   const a = q[0], b = q[q.length - 1];
   return { a, b, curve: new THREE.CatmullRomCurve3([a, a.clone().setY(H + 0.45), ...q.slice(1, -1), b.clone().setY(H + 0.45), b], false, 'centripetal') };
 }
 
 /* Out through the door notch, down to the ground and into a flat loop left of the door */
 function cableCurve() {
-  const x = -0.49, y = 6.22;
+  const x = -0.49, y = BOARD_Y + 1.42;
   const pts = [V(x, y, 9.6), V(x, y, 12.6), V(x - 0.1, 5, 14), V(x - 0.5, 2, 15.1), V(x - 1.4, 0.45, 16.2), V(-3.6, 0.22, 17.6)];
   for (let i = 0; i <= 22; i++) {
     const a = Math.PI / 2 + (i / 14) * Math.PI * 2, r = 3.2 - i * 0.025;
@@ -120,7 +122,7 @@ function filmTexture() {
 }
 
 /* Everything printed shares one 1024 px sheet: [x, y, width, height] */
-const PRINT = { bread: [0, 0, 512, 772], esp: [520, 0, 390, 800], shield: [916, 0, 100, 110], dht22: [916, 130, 100, 134], dht11: [916, 290, 100, 134], sign: [0, 860, 1024, 150] };
+const PRINT = { bread: [0, 0, 400, 603], esp: [520, 0, 390, 800], shield: [916, 0, 100, 110], dht22: [0, 612, 180, 240], dht11: [190, 612, 180, 240], sign: [0, 860, 1024, 150] };
 
 function printTexture() {
   const c = canvas(1024, 1024), g = c.getContext('2d');
@@ -154,11 +156,13 @@ function printTexture() {
     g.font = '600 44px Arial'; g.fillText('S3-N16R8', w / 2, 150);
     g.font = '500 30px Arial'; g.fillText('WiFi+BT MODEL', w / 2, 205);
   });
-  for (const [name, bg, rows, cols] of [['dht22', '#f6f7f5', 6, 3], ['dht11', '#2a9ac4', 4, 3]]) {
-    area(name, 150, 200, (w, h) => {
+  /* Sensor shells: a moulded rim round a grille of open slots */
+  for (const [name, bg, rim, rows, cols] of [['dht22', '#f8f9f7', '#c6cac8', 7, 4], ['dht11', '#2a9ac4', '#1b6f90', 5, 4]]) {
+    area(name, 180, 240, (w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#1c2022';
-      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.fillRect(w * (0.17 + (k * 0.66) / cols), h * (0.12 + (r * 0.8) / rows), (w * 0.44) / cols, (h * 0.36) / rows);
+      g.strokeStyle = rim; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = '#14181a';
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.fillRect(24 + (k * 132) / cols, 26 + (r * 188) / rows, 132 / cols - 11, 188 / rows - 11);
     });
   }
   /* The sign uses the page's Google Sans; it is drawn again once that has loaded */
@@ -306,7 +310,7 @@ export function* buildGreenhouse() {
     card(q, [s * 3.15, T + 2.45, 3.75], 10.3, 4.9);
   }
   card(Q.front, [0, RAIL + 0.95, -1.25], 6, 1.9);
-  for (let i = 0; i < 5; i++) card(Q.flat, [0, RAIL + T / 2 + i * T, 3.95], 5.8, 9.6);
+  for (let i = 0; i < LAYERS; i++) card(Q.flat, [0, RAIL + T / 2 + i * T, 3.95], 5.8, 9.6);
 
   /* Closed door with its tape */
   const doorOutline = [[0, 0], [25.8, 0], [25.8, 7.8], [13.2, 7.8], [13.2, 5.2], [11.7, 5.2], [11.7, 7.8], [0, 7.8]];
@@ -392,27 +396,49 @@ export function* buildGreenhouse() {
     metal(new THREE.BoxGeometry(0.9, 0.32, 0.73), [ESP_X + x, 1.42, z1 - 0.31]);
     part(0.72, 0.17, 0.02, BLACK, [ESP_X + x, 1.42, z1 + 0.057]);
   }
-  part(0.5, 0.16, 0.5, WHITE, [ESP_X - 0.42, 1.34, 2.35]);
   part(0.5, 0.1, 0.5, BLACK, [ESP_X + 0.42, 1.31, 2.3]);
   part(0.65, 0.16, 0.35, BLACK, [ESP_X - 0.45, 1.34, 1.25]);
   part(0.33, 0.15, 0.18, 0xe0a11f, [ESP_X - 0.45, 1.34, 0.85]);
   for (const z of [1, 1.5]) metal(new THREE.BoxGeometry(0.42, 0.15, 0.35), [ESP_X + 0.45, 1.33, z]);
 
-  /* DHT22 (white) and DHT11 (blue), their tops at the hole in the floor */
+  /* DHT22 (white) and DHT11 (blue), standing up out of the hole in the floor. Slots on the face, the front and the top */
   const SZ = -3.3;
-  printed(0.77, 2.08, 1.51, 1, 'dht22', 0xf6f7f5, [-0.64, 3.04, SZ]);
+  const shell = (w, h, d, faces, name, color, m) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    for (const face of faces) add('print', g, m, { print: name, group: face });
+    add((i) => (faces.includes(i) ? null : 'plastic'), g, m, { color });
+  };
+  const m22 = at(B(-0.64, 3.14, SZ));
+  shell(0.77, 2.08, 1.51, [1, 2, 4], 'dht22', 0xf6f7f5, m22);
   const ear = poly([[-0.55, 0], [0.55, 0], [0.32, 0.42], [-0.32, 0.42]]);
   const eye = new THREE.Path();
   eye.absarc(0, 0.2, 0.12, 0, Math.PI * 2, true);
   ear.holes.push(eye);
-  add('plastic', new THREE.ExtrudeGeometry(ear, { depth: 0.2, bevelEnabled: false }), at(B(-0.25, 4.08, SZ), euler(0, -Math.PI / 2, 0)), { color: 0xf6f7f5 });
-  part(0.16, 2.75, 1.5, BLACK, [-0.15, 2.45, SZ]);
+  add('plastic', new THREE.ExtrudeGeometry(ear, { depth: 0.2, bevelEnabled: false }), at(B(-0.25, 4.18, SZ), euler(0, -Math.PI / 2, 0)), { color: 0xf6f7f5 });
+  part(0.16, 2.85, 1.5, BLACK, [-0.15, 2.5, SZ]);
   const tilt = at(B(0.05, 0, 0), euler(0, 0, -0.06));
-  const dht11 = new THREE.BoxGeometry(0.55, 1.55, 1.2), m11 = tilt.clone().multiply(at([0.62, 2.46, SZ]));
-  add('print', dht11, m11, { print: 'dht11', group: 0 });
-  add((i) => (i === 0 ? null : 'plastic'), dht11, m11, { color: 0x2a9ac4 });
-  add('plastic', new THREE.BoxGeometry(0.16, 2, 1.35), tilt.clone().multiply(at([0.24, 2.1, SZ])), { color: BLACK });
-  for (const x of [-0.3, 0.45]) for (const n of [2, 3, 4]) metal(new THREE.BoxGeometry(0.06, 0.5, 0.06), [x, 1.05, rowZ(n)]);
+  const m11 = tilt.clone().multiply(at([0.62, 3.42, SZ]));
+  shell(0.55, 1.55, 1.2, [0, 2, 4], 'dht11', 0x2a9ac4, m11);
+  add('plastic', new THREE.BoxGeometry(0.16, 2.9, 1.35), tilt.clone().multiply(at([0.24, 2.5, SZ])), { color: BLACK });
+  /* Three header pins each, in a black strip on the breadboard */
+  for (const x of [-0.2, 0.34]) {
+    part(0.22, 0.25, 0.8, BLACK, [x, 1, rowZ(3)]);
+    for (const n of [2, 3, 4]) metal(new THREE.BoxGeometry(0.07, 0.5, 0.07), [x, 1, rowZ(n)]);
+  }
+  /* Status lights: a frame round the foot of each shell (high enough to be seen over the floor) and the RGB LED */
+  const frame = (w, d, m) => mergeGeometries([[w, 0.14, 0, d / 2], [w, 0.14, 0, -d / 2], [0.14, d, w / 2, 0], [0.14, d, -w / 2, 0]]
+    .map(([a, b, x, z]) => new THREE.BoxGeometry(a, 0.24, b).translate(x, 0, z))).applyMatrix4(m).scale(SCALE, SCALE, SCALE);
+  const statusGeometry = {
+    dht22: frame(1.14, 1.74, at(B(-0.55, 2.15, SZ))),
+    dht11: frame(0.93, 1.46, tilt.clone().multiply(at([0.52, 2.72, SZ]))),
+    board: new THREE.BoxGeometry(0.5, 0.2, 0.5).applyMatrix4(at(B(ESP_X - 0.42, 1.36, 2.35))).scale(SCALE, SCALE, SCALE),
+  };
+  const top = (m, h) => V(0, h / 2, 0).applyMatrix4(m).multiplyScalar(SCALE);
+  const anchors = {
+    dht22: top(m22, 2.08),
+    dht11: top(m11, 1.55),
+    board: V(...B(ESP_X, 1.18, ESP_Z0 + ESP_LEN / 2)).multiplyScalar(SCALE),
+  };
   yield;
 
   /* Jumper wires and the USB cable */
@@ -500,8 +526,18 @@ export function* buildGreenhouse() {
   line.cube(device, 5.5, 0.85, 8.3, B(0, 0.425, 0));
   line.flatRect(device, ESP_X - 1.4, ESP_X + 1.4, BOARD_Z + ESP_Z0, BOARD_Z + z1, BOARD_Y + 1.26);
   line.flatRect(device, ESP_X - 0.79, ESP_X + 0.79, BOARD_Z + ESP_Z0 + 0.2, BOARD_Z + ESP_Z0 + 1.95, BOARD_Y + 1.58);
-  line.cube(device, 0.77, 2.08, 1.51, B(-0.64, 3.04, SZ));
-  line.cube(device, 0.55, 1.55, 1.2, B(0.7, 2.42, SZ));
+  line.cube(device, 0.77, 2.08, 1.51, B(-0.64, 3.14, SZ));
+  line.cube(device, 0.55, 1.55, 1.2, B(0.87, 3.4, SZ));
+  /* Grille slats on the faces turned to the front and outwards, and the pins */
+  for (const [x, w, y, h, d] of [[-0.64, 0.77, 3.14, 2.08, 1.51], [0.87, 0.55, 3.4, 1.55, 1.2]]) {
+    const face = x < 0 ? x - w / 2 : x + w / 2;
+    for (let k = 1; k < 5; k++) {
+      const yy = y - h / 2 + (h * k) / 5;
+      line.path(device, [B(face, yy, SZ - d * 0.35), B(face, yy, SZ + d * 0.35)]);
+      line.path(device, [B(x - w * 0.3, yy, SZ + d / 2), B(x + w * 0.3, yy, SZ + d / 2)]);
+    }
+  }
+  for (const x of [-0.2, 0.34]) for (const n of [2, 3, 4]) line.path(device, [B(x, 0.85, rowZ(n)), B(x, x < 0 ? 2.1 : 2.65, rowZ(n))]);
   yield;
 
   /* One mesh per material */
@@ -517,7 +553,7 @@ export function* buildGreenhouse() {
     ['tape', std({ color: 0xcfae78, roughness: 0.45, emissive: 0x1a1308 }), structure],
     ['soil', std({ color: 0x4a3222, roughness: 1 }), structure],
     ['print', glow(printMap, 0.3, { roughness: 0.55 }), structure],
-    ['plastic', std({ vertexColors: true, roughness: 0.5, emissive: 0x0e0e10 }), device],
+    ['plastic', std({ vertexColors: true, roughness: 0.5, emissive: 0x161618 }), device],
     ['metal', std({ vertexColors: true, metalness: 0.45, roughness: 0.32 }), device],
     ['paper0', paper(), plant],
     ['paper1', paper(), plant],
@@ -537,6 +573,15 @@ export function* buildGreenhouse() {
     yield;
   }
 
+  const status = {};
+  for (const [name, geometry] of Object.entries(statusGeometry)) {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x5b6066 }));
+    mesh.name = 'greenhouse-status-' + name;
+    mesh.userData.role = ROLE.signal;
+    group.add(mesh);
+    status[name] = mesh;
+  }
+
   /* Each flower set turns about the middle of its own soil */
   const soilY = (TOP + 3.3) * SCALE;
   const sets = [['paper0', -9 * SCALE], ['paper1', 9 * SCALE]].map(([name, x]) => {
@@ -544,6 +589,7 @@ export function* buildGreenhouse() {
     mesh.geometry.translate(-x, -soilY, 0);
     mesh.geometry.computeBoundingSphere();
     mesh.position.set(x, soilY, 0);
+    mesh.userData.moves = true;
     return mesh;
   });
 
@@ -567,7 +613,8 @@ export function* buildGreenhouse() {
     group,
     lines: line.done(),
     update,
-    anchors: { soilLeft: V(-9 * SCALE, soilY, 0), soilRight: V(9 * SCALE, soilY, 0) },
+    anchors: { ...anchors, soilLeft: V(-9 * SCALE, soilY, 0), soilRight: V(9 * SCALE, soilY, 0) },
+    status,
     lights,
   };
 }

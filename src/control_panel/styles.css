@@ -2435,6 +2435,8 @@ body[data-tab="live"].is-scrolled .hero::after {
 
 /* Rails */
 body[data-tab="live"] .rail {
+  position: relative; /* without a blur it would paint under the 3D view below 1100px */
+  z-index: 1;
   border-radius: 20px;
   transition: opacity 200ms ease, visibility 200ms;
 }
@@ -2716,7 +2718,44 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   }
 }
 
-/* Lower content on one soft sheet */
+/* GPU levels (body[data-gpu], none means high). Medium: the small capsules get tint only, the blur of the rest
+   is smaller. Low: no blur at all, more solid tints */
+body[data-tab="live"] .app {
+  transition: --sheet 300ms ease, --panel 300ms ease;
+}
+body[data-tab="live"][data-gpu="medium"] .app :is(.tabs, .rail, .ev-handle, .scroll-cue),
+body[data-tab="live"][data-gpu="medium"] .app .hero-actions::before {
+  background-color: color-mix(in srgb, var(--ac-solid) 82%, transparent);
+  backdrop-filter: none;
+}
+body[data-tab="live"][data-gpu="medium"] .app {
+  --sheet-filter: blur(14px) saturate(1.2);
+}
+body[data-tab="live"][data-gpu="medium"] .nav::after {
+  backdrop-filter: blur(12px);
+}
+body[data-tab="live"][data-gpu="medium"] .hero::after,
+body[data-tab="live"][data-gpu="low"] .hero::after,
+body[data-tab="live"][data-gpu="low"] .nav::after {
+  display: none;
+}
+body[data-tab="live"][data-gpu="low"] .app {
+  --sheet-filter: none;
+  --sheet: rgba(14, 16, 20, 0.82);
+}
+body[data-tab="live"][data-gpu="medium"][data-scene="minimal"]:not(.no-scene) .app {
+  --sheet-filter: blur(14px);
+}
+body[data-tab="live"][data-gpu="low"][data-scene="minimal"]:not(.no-scene) .app {
+  --sheet-filter: none;
+  --sheet: rgba(238, 240, 243, 0.9);
+}
+
+/* At the top the lower content is below the first screen: its blur would cover nothing */
+body[data-tab="live"]:not(.is-scrolled, .no-scene) .lower::before {
+  visibility: hidden;
+}
+
 /* Tells that there is more below; gone once the page scrolls */
 body.viewer .cue-checks,
 body:not(.viewer) .cue-metrics {
@@ -2775,7 +2814,7 @@ body[data-tab="live"].is-scrolled .scroll-cue {
   }
 }
 
-/* Starts under the first screen: Defense Checks comes up with the first scroll */
+/* Lower content on one soft sheet. Starts under the first screen: Defense Checks comes up with the first scroll */
 body[data-tab="live"] .lower {
   position: relative;
   width: min(1072px, 100% - 32px);
