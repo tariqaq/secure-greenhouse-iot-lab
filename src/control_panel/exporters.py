@@ -143,8 +143,8 @@ LAB_COMPLIANCE_ROWS = (
     ),
     (
         "SR-13",
-        "Physical ESP32-2432S028R + Dual-DHT22",
-        "Two Python simulators (sensor01, sensor02b) active in current testbed; Control Panel ESP32 switch ready pending physical hardware.",
+        "Physical ESP32-S3 + DHT22 + DHT11",
+        "Two Python simulators (sensor01, sensor02b) active in current testbed; Control Panel ESP32 switch ready pending integration.",
         "DEFERRED-HW",
     ),
 )

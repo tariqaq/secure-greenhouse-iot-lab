@@ -124,6 +124,6 @@ node tests/monitoring.test.cjs
 
 ## Status
 
-Labs 1 to 7 are complete with two simulated sensors. The physical ESP32 with DHT22 sensors is the remaining step (`SR-13`).
+Labs 1 to 7 are complete with two simulated sensors. The physical ESP32-S3 with a DHT22 and a DHT11 sensor is the remaining step (`SR-13`).
 
 Private keys, passwords, course material and raw captures are not in this repository.

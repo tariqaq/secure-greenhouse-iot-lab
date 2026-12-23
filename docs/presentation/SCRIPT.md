@@ -170,7 +170,7 @@ Step one, we revoked its certificate by adding it to the CRL. Step two, we confi
 
 On the broker, it took 6.35 seconds from the revocation until the replacement sensor was sending data. Our recovery target was 10 minutes.
 
-To conclude, Labs 1 to 7 are complete, and we tested them with simulated sensors. The next step is a physical ESP32 with two DHT22 sensors. With two sensors in the same place, we can compare their readings and detect a faulty sensor or one that was moved.
+To conclude, Labs 1 to 7 are complete, and we tested them with simulated sensors. The next step is a physical ESP32-S3 with a DHT22 and a DHT11 sensor. With two sensors in the same place, we can compare their readings and detect a faulty sensor or one that was moved.
 
 That is the end of our presentation. Thank you for listening. We are ready for your questions.
 
@@ -181,6 +181,6 @@ That is the end of our presentation. Thank you for listening. We are ready for y
 - **Why does the flood take 58 seconds?**
   The rule checks once every 60 seconds, after each full window. It alerts when the count is above the average plus three standard deviations. A fixed limit over a shorter window would be faster.
 - **Which attack could you miss?**
-  A stolen sensor that sends false but realistic values at the normal rate. The second DHT22 sensor helps here, because we can compare two readings.
+  A stolen sensor that sends false but realistic values at the normal rate. The second sensor helps here, because we can compare two readings.
 - **Is 6.35 seconds the full recovery time?**
   No. It covers the broker only. The CRL on nginx and the new Mobius resources were completed about four and a half minutes after the revocation. We did not time one full end-to-end recovery.

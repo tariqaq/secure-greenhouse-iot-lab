@@ -27,7 +27,7 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 | **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 | **Mitigated / Accepted** — InfluxDB 30-day (`720h0m0s`) retention enforced, Mobius `cin` 30-day expiry set, backup script created, disk usage monitored in Control Panel. |
 | **G11** | Bridge privilege escalation | 3×5 = 15 | 2×5 = 10 | **Mitigated / Accepted** — `Cbridge` restricted by `/telemetry-acp` (delete denied `403/4103`), no admin ACP rights; optional Linux unit hardened with `ProtectSystem=strict` / `ProtectHome=true`. |
 | **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 | **Mitigated / Accepted** — `Cdashboard` create/ACP-update denied (`403/4103`), Grafana `operator`/`auditor` Viewer-only (`403` on dashboard edit), Node-RED `adminAuth` (`401` unauth). |
-| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 3×4 = 12 | **Deferred (Hardware — `SR-13`)** — Physical ESP32-2432S028R + dual-DHT22 disagreement logic (`>2 °C` or `>10% RH`) is deferred until physical hardware is connected; Control Panel `ESP32 Hardware` swap mode is ready. |
+| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 3×4 = 12 | **Deferred (Hardware — `SR-13`)** — Physical ESP32-S3 + DHT22 + DHT11 disagreement logic (`>2 °C` or `>10% RH`) is deferred until physical hardware is connected; Control Panel `ESP32 Hardware` swap mode is ready. |
 | **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 | **Deferred (Hardware) / Compensated** — Layered CRL revocation (`sensor02`→`sensor02b`, 6.35 s broker recovery + nginx CRL `400`) limits blast radius; physical enclosure, ESP32 Flash Encryption, and hardware secure element remain required prior to field deployment. |
 
 **Explicitly Retained Lab Architectural Limitations:**
@@ -54,7 +54,7 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 | **M10** (Controls 15, 17) | Multi-layer monitoring (≥2 layers, ≥3 rules incl. statistical, TTD <60 s) | **Compliant** | `deploy/monitoring/`, `docs/LAB7_ANSWERS.md`, `.local/evidence/lab7-monitoring/attacks-a1-a7.json`, 10 screenshots |
 | **M11** (Controls 2, 20) | Incident playbook & rehearsed layered revocation | **Compliant** | `docs/INCIDENT_PLAYBOOK.md`, `revocation-drill.json`, `platform-revocation-recovery.json`, `08_revocation_and_recovery.png` |
 | **M12** (Control 7) | Privacy minimisation & retention policy | **Compliant** | `docs/PROPOSAL_SMART_GREENHOUSE.md` (§4), InfluxDB `720h0m0s` (30d), `docs/LAB2_RTM.md` |
-| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Deferred (HW)** | Physical ESP32-2432S028R + dual-DHT22 deferred pending hardware availability; `ESP32 Hardware` mode implemented in Control Panel |
+| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Deferred (HW)** | Physical ESP32-S3 + DHT22 + DHT11 on hand, integration pending; `ESP32 Hardware` mode implemented in Control Panel |
 | **Controls 22–29** | Functional safety (actuators / control loops) | **N/A (Out of Scope)** | Advisory monitoring only; no irrigation, HVAC, or relay actuators controlled |
 
 ---
@@ -63,7 +63,7 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 
 | Priority | Horizon | Action Item | Threat / Control Addressed |
 |---|---|---|---|
-| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-2432S028R + dual-DHT22** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
+| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-S3 + DHT22 + DHT11** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
 | **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
 | **P1** | Near-Term Hardening | Enable synchronized `chrony`/NTP across Windows host and Ubuntu VM to eliminate ~0.75 s cross-host timestamp skew observed in `A6` | `G05`, `M10` forensic accuracy |
 | **P1** | Near-Term Hardening | Add short-window Mosquitto/broker rate-limit (`max_inflight_messages` / connection rate controls) alongside Welford 60 s z-score detection | `G09` (flood mitigation) |
@@ -95,7 +95,7 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 
 **Academic Integrity & Secrets Confirmation:**
 - No test results, timestamps, packet captures, or screenshots were fabricated.
-- Deferred items (physical ESP32-2432S028R + dual-DHT22 hardware under `SR-13`) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
+- Deferred items (physical ESP32-S3 + DHT22 + DHT11 hardware under `SR-13`) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
 - All testing was strictly confined to the group's isolated local VirtualBox host-only network (`192.168.56.0/24`).
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 

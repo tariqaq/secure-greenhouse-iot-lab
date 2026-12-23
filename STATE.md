@@ -59,7 +59,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - **3D view:** static meshes merged, shadows at 12 Hz, no lighting in settled Minimal view. World went from 825 to about 230 draw calls and from about 2.0 to 0.6 ms for each frame at full load on the RTX 4060; Minimal from 847 to about 80 calls and from 1.8 to 0.4 ms. It draws at the display's refresh rate. The transition takes 2.1 s instead of 3.9 s. The idle orbit has the same speed at any refresh rate and no longer passes through trees.
 - **Node-RED flow:** laid out from left to right in five labelled groups: Inputs, Detection, Storage and two replies.
 - **Second-laptop package:** `D:\iot_secure_gh\Share_With_Friends` (outside git; contains private keys) with `iot_ubuntu_server.zip`, `iotproject.zip` and the files from `share/`. Tested on this laptop from an empty folder with a space in its name: unpack, register the VM copy, start, readings in Mobius, check, start again, stop. Not tested, because they already exist here: installing Mosquitto, Python and OpenSSH, creating a Host-Only adapter. `ca.key` is left out.
-- **First try on a different laptop (23 Dec):** setup worked up to the log shipper, which stopped with `PermissionError`. Mosquitto creates a new `mosquitto.log` for SYSTEM only; the original laptop had an extra read permission from earlier. Reproduced here with a new log. `greenhouse.ps1` and `scripts/configure-secure-broker.ps1` now grant the user read access, `4_Check.bat` checks it, and a program that stops at start shows its real error. The fixed script passed here from the same broken state; the retest on the other laptop is still open.
+- **First try on a different laptop (23 Dec):** setup worked up to the log shipper, which stopped with `PermissionError`. Mosquitto creates a new `mosquitto.log` for SYSTEM only; the original laptop had an extra read permission from earlier. Reproduced here with a new log. `greenhouse.ps1` and `scripts/configure-secure-broker.ps1` now grant the user read access, `4_Check.bat` checks it, and a program that stops at start shows its real error. The fixed script passed here from the same broken state, and it then worked on the other members' laptops.
 - **Lab 7:** the submitted report is `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README show it.
 
 ## Running State (checked 23 Dec 2026, 05:55 +08:00)
@@ -83,7 +83,8 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - After each start, check that `/proc/uptime` advances at the same rate as the host clock.
 
 ## Remaining Deferred / Upcoming Items
-- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-2432S028R + dual-DHT22** node remains pending hardware availability per user rule (two Python simulators active now; Control Panel `ESP32` switch ready).
+- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-S3 + DHT22 + DHT11** node is on hand and wired, but not integrated (two Python simulators active now; Control Panel `ESP32` switch ready). Earlier documents planned an ESP32-2432S028R with two DHT22 sensors. Before testing the disagreement check, review its `2 °C` limit: the DHT11 alone is specified at about `±2 °C`, so normal readings could trigger it.
+- **Demo enclosure:** cardboard greenhouse, 30 × 24 × 42.6 cm, with the ESP32-S3 in a compartment under the floor. The design and a 20-step 3D build guide are finished; the model is not built yet. Sizes come from photos, so measure the wired board first.
 - **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
 
 ## User Resource & Publication Constraints

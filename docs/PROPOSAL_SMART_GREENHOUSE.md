@@ -51,7 +51,7 @@ The system spans four MTSFB TC GXXX:2026 reference layers across a **Windows 11 
 ```mermaid
 flowchart LR
   subgraph SENSORS["Device Layer (Sensors)"]
-    S1["sensor01<br/>(Python Simulator -> Planned ESP32 + Dual DHT22)"]
+    S1["sensor01<br/>(Python Simulator -> Planned ESP32 + DHT22 + DHT11)"]
     S2["sensor02b<br/>(Python Simulator; replaces revoked sensor02)"]
   end
 
@@ -97,7 +97,7 @@ flowchart LR
 
 ### 3.2 Sensor Deployment Strategy (Simulators Now → Physical Hardware Next)
 - **Current Verified Setup:** Two Python random-data sensor simulators (`sensor01` and `sensor02b`, replacing revoked `sensor02`) publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates.
-- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-2432S028R** equipped with **two DHT22 sensors** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32 Hardware` mode that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects.
+- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32 Hardware` mode that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects.
 
 ---
 
@@ -129,7 +129,7 @@ flowchart LR
 | **A9** | Named human accounts, Grafana RBAC & API tokens | Platform Account | Ubuntu VM OS (`secadmin`, `operator`, `auditor`), Grafana `:3000`, Node-RED `:1880` | H | H | M | Prevent unauthorized dashboard/config changes and enforce accountability |
 | **A10** | Security logs, InfluxDB `security` bucket & alerts | Data / Monitoring | Host `mosquitto.log`, VM `onem2m.json`, `auth.log`, InfluxDB (30d) | H | H | H | Preserve forensic integrity, `<60 s` alerting, and 30-day retention |
 | **A11** | Greenhouse operators, auditors, and admins | People | UniKL MIIT lab team (`secadmin`, `operator`, `auditor`) | M | H | M | Protect staff account privacy and advisory decision quality |
-| **A12** | Planned physical ESP32-2432S028R + dual-DHT22 node | Device (Deferred HW) | Supervised lab bench (planned replacement for `sensor01`, `SR-13`) | M | H | M | Detect physical tampering and dual-sensor disagreement (`SR-13`) |
+| **A12** | Planned physical ESP32-S3 + DHT22 + DHT11 node | Device (Deferred HW) | Supervised lab bench (planned replacement for `sensor01`, `SR-13`) | M | H | M | Detect physical tampering and dual-sensor disagreement (`SR-13`) |
 
 ### 5.2 Applicable Threats (MTSFB Clause 5 — Lab 2 Part D) & Trust Boundaries
 Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:8883` + ACL + CRL), (2) **Bridge ↔ Platform nginx** (HTTPS mTLS `:8443` + CN-to-`X-M2M-Origin` binding), (3) **nginx ↔ Internal Mobius/MySQL** (loopback `:7579`/`:3306`, UFW-blocked externally), and (4) **Monitoring Stack** (internal Docker `private` network for InfluxDB; authenticated loopback UIs for Node-RED and Grafana).
@@ -162,7 +162,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **8** | Device | Secure configuration management | **Yes** | Anonymous MQTT disabled, SSH key-only, `fail2ban`, UFW allowlist, Lynis `59 → 63` | SR-01, SR-07, SR-08 |
 | **9** | Device | Software & firmware update security | **Yes** | ECDSA SHA-256 signed updates with atomic monotonic anti-rollback (`src/updater.py`) | SR-09 |
 | **10** | Device | Physical security | **No** *(deferred HW)* | Current rebuild uses simulators on a supervised laptop/VM; enclosure/physical controls apply upon physical ESP32 integration (`SR-13`) and prior to unattended deployment | SR-13 (planned) |
-| **11** | Device | Hardware-based security (TPM, SE, PUF) | **No** | Simulators & planned ESP32-2432S028R lack a discrete Secure Element; residual risk (`G14`) mitigated via CRL revocation | — |
+| **11** | Device | Hardware-based security (TPM, SE, PUF) | **No** | Simulators & planned ESP32-S3 lack a discrete Secure Element; residual risk (`G14`) mitigated via CRL revocation | — |
 | **12** | Network | Service provision security | **No** | Self-hosted single-tenant academic testbed; no external multi-tenant provisioning provider | — |
 | **13** | Network | Integration of security policies & techniques | **No** | Enterprise-wide multi-vendor orchestration out of prototype scope; covered via Controls 3, 8, 14, 17 | — |
 | **14** | Network | Network security & isolation | **Yes** | Host-only segmentation, UFW `22`/`8443` only, UFW-blocked `7579`, loopback `3306`, Docker `private` network | SR-08 |
@@ -193,7 +193,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **SR-10** (`M10`) | Monitoring SHALL ingest ≥2 layers and fire ≥3 alert rules (incl. Welford statistical rule) within `60 s` (`TTD < 60 s`). | SSP C15, C17 | T-Sec-1, T-Sec-3 | Monitoring | `monitoring.test.cjs`, live A1–A7 TTDs (`attacks-a1-a7.json`), Grafana screenshots | Lab 7 | **Verified** |
 | **SR-11** (`M9`) | Threat model SHALL document a DFD, ≥12 rated STRIDE threats, an attack tree, and ≥4 measured baseline-vs-current comparisons. | SSP Cl. 8.1–8.3 | All (`G01`–`G14`) | All | Audit `docs/LAB6_THREAT_MODEL.md` (14 threats, `G01` tree, 6 comparisons) | Lab 6 | **Verified** |
 | **SR-12** (`M11`) | A 1-page NIST SP 800-61 playbook SHALL guide layered `sensor02` revocation and `sensor02b` recovery within 10 min without interrupting `sensor01`. | SSP C2, C19, C20 | T-Sec-3, G01, G14 | All | `docs/INCIDENT_PLAYBOOK.md` + live CRL drill (`6.35 s` broker + nginx/Mobius) | Lab 7 | **Verified** |
-| **SR-13** | Physical ESP32-2432S028R + dual-DHT22 SHALL flag paired disagreement `> 2 °C` or `> 10 % RH` and stale readings. | SSP C5, C10 | G13 | Device | Bench test via Control Panel `ESP32 Hardware` mode | Post-Lab 7 | **DEFERRED-HW** |
+| **SR-13** | Physical ESP32-S3 + DHT22 + DHT11 SHALL flag paired disagreement `> 2 °C` or `> 10 % RH` and stale readings. | SSP C5, C10 | G13 | Device | Bench test via Control Panel `ESP32 Hardware` mode | Post-Lab 7 | **DEFERRED-HW** |
 
 *(Detailed evidence links for every row are maintained in [LAB2_RTM.md](LAB2_RTM.md).)*
 
@@ -228,7 +228,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **Week 7** | Lab 7 Monitoring stack (Node-RED 5, InfluxDB 2.7 `30d`, Grafana 11.4.0 RBAC, multi-layer logshippers) | Amjad (Docker/Node-RED), Dasuki (RBAC/logshipper) | `monitoring.test.cjs` PASS, live Grafana dashboards |
 | **Week 8** | Lab 7 Attack validation (A1–A7 `TTD < 60 s`), NIST SP 800-61 playbook & `sensor02`→`sensor02b` revocation drill | Fadhil (A1–A7), Dasuki (CRL drill), Tariq (playbook) | Wave 3 `attacks-a1-a7.json`, `revocation-drill.json`, 10 screenshots |
 | **Week 9** | Integration clinic 1: Control Panel (`netbug` UI + 3D twin), reproducible setup (`setup-all.ps1`), compliance audit | Amjad (UI/scripts), All (cross-check) | Clean public repo, `LAB_AUDIT_REPORT.md` |
-| **Week 10** | **Progress Review** walkthrough, RTM refresh, physical ESP32-2432S028R + dual-DHT22 bench integration (`SR-13`) | Amjad & Dasuki (ESP32), Tariq (RTM review) | Live walkthrough; close `SR-13` when hardware available |
+| **Week 10** | **Progress Review** walkthrough, RTM refresh, physical ESP32-S3 + DHT22 + DHT11 bench integration (`SR-13`) | Amjad & Dasuki (ESP32), Tariq (RTM review) | Live walkthrough; close `SR-13` when hardware available |
 | **Week 11** | Integration clinic 2: End-to-end stress test, backup/restore timing (10-min RTO), draft Mini Project Report | Fadhil (evidence/report), Tariq (governance/roadmap) | Complete draft report + Appendices A–E |
 | **Week 12** | Full live demo dress rehearsal (15 min + Q&A) & backup demo video recording | All members | Verified rehearsal video + Week 13 slides |
 | **Week 13** | **Week 13 Live Demo & Individual Q&A** (normal flow, ≥3 blocked, ≥2 detected `<60 s`, live revocation) | All members (individual Q&A) | Live demo delivery (prepares Week 14 Final Report & Individual Assessment) |
@@ -246,4 +246,4 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **Lab 5 & 5A** | oneM2M Platform Security | nginx `:8443` mTLS + CN-to-origin binding + structured `onem2m.json`; Mobius ACPs (`verify-platform.py` **12/12 PASS**); secure E2E verified. |
 | **Lab 6** | Threat Modelling | Greenhouse DFD, 14 rated STRIDE threats (`G01`–`G14`), `G01` attack tree, and 6 measured before/after comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md). |
 | **Lab 7** | Monitoring & Incident Response | Node-RED 5 / InfluxDB 2.7 (`30d`) / Grafana 11.4.0 (RBAC verified); Wave 3 all 4 alert rules fired `< 60 s`: **A5 `acp-changed` `0.243 s`**, **A2 `brute-force` `0.552 s`**, **A6 `implausible-value` `< 1 s`**, **A4 `brute-force` `2.035 s`** (`+ cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` `58.001 s`** (`n=11`), plus **A1 `tls_failure` `0.383 s`** & **A7 `fail2ban_ban` `0.277 s`**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation & recovery verified across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `HTTP 400`, Mobius `201/2001`). |
-| **Hardware** | Physical Node Integration | Pending physical ESP32-2432S028R + dual-DHT22 assembly (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32` switch ready. |
+| **Hardware** | Physical Node Integration | Pending physical ESP32-S3 + DHT22 + DHT11 assembly (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32` switch ready. |

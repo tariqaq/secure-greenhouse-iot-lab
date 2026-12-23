@@ -83,7 +83,7 @@
             "data": {
               "type": "tm.Process",
               "name": "1.0 Sensor Nodes\n(sensor01, sensor02b)",
-              "description": "Two Python sensor simulators (physical ESP32 + dual-DHT22 planned under SR-13) publishing JSON temperature/humidity telemetry.",
+              "description": "Two Python sensor simulators (physical ESP32 + DHT22 + DHT11 planned under SR-13) publishing JSON temperature/humidity telemetry.",
               "outOfScope": false,
               "hasOpenThreats": false,
               "threats": [
@@ -103,7 +103,7 @@
                   "severity": "Medium",
                   "type": "Tampering",
                   "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained Residual 2x4=8 Low; Risk Owner Sign-Off: Tariq).",
-                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and planned dual-DHT22 disagreement check (SR-13)."
+                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and planned DHT22 + DHT11 disagreement check (SR-13)."
                 }
               ]
             }

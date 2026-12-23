@@ -28,8 +28,10 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [ ] Try the second-laptop package on a different laptop, and let Malay speakers review the Malay video.
-- [ ] Physical **ESP32-2432S028R + dual-DHT22** integration (`SR-13` — deferred pending hardware availability; `ESP32` switch ready, MQTT subscriber in the panel still to add).
+- [x] Try the second-laptop package on the other members' laptops.
+- [ ] Let Malay speakers review the Malay video.
+- [ ] Build the cardboard greenhouse enclosure for the demo (design and 3D build guide ready).
+- [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; `ESP32` switch ready, MQTT subscriber in the panel still to add).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

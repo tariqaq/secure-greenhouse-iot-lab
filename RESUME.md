@@ -13,7 +13,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 - **Use Case:** Advisory Smart Greenhouse Temperature & Humidity Monitoring System (no actuators).
 - **VM Allocation (Fixed):** `iot_ubuntu_server` **MUST remain 3072 MB RAM and 4 vCPUs** (`paravirtprovider=default`, set by the user on 23 Dec 2026; IOAPIC/x2APIC/HPET on). Do not alter allocation.
-- **Sensor Hardware (`SR-13`):** Two Python random-data simulators (`sensor01`, `sensor02b`) are authorized now; physical ESP32-2432S028R + dual-DHT22 integration is deferred pending hardware availability.
+- **Sensor Hardware (`SR-13`):** Two Python random-data simulators (`sensor01`, `sensor02b`) are authorized now; physical ESP32-S3 + DHT22 + DHT11 is on hand, but not integrated yet.
 - **Publication Boundary:** Public repo `https://github.com/tariqaq/secure-greenhouse-iot-lab` (`main`). Publish only authored code, tests, and sanitized docs. Never stage `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, `*.zip`, or raw captures. Never print passwords, private keys, or API tokens.
 
 ---
@@ -85,7 +85,7 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 
 ## 5. Next Operational Steps
 
-1. **Physical ESP32 Hardware (`SR-13`, when available):** First add an MQTT subscriber to the Control Panel, because it now reads only simulator output. Flash `sensor01` credentials + dual-DHT22 sketch onto ESP32-2432S028R, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
+1. **Physical ESP32 Hardware (`SR-13`, hardware on hand):** First add an MQTT subscriber to the Control Panel, because it now reads only simulator output. Flash the `sensor01` credentials and the DHT22/DHT11 sketch onto the ESP32-S3, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
 2. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

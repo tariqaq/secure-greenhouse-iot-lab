@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Live Testbed Health
 
-The software and simulated Smart Greenhouse Temperature & Humidity Monitoring System rebuild across **Labs 1 through 7 and Lab 5A** is **complete and live-verified**, with **12 of 12 mandatory controls (`M1`–`M12`)** and **12 of 13 group security requirements (`SR-01`–`SR-12`)** backed by reproducible local testbed evidence under `.local/evidence/`, 10 high-resolution monitoring screenshots under `.local/evidence/lab7-screenshots/`, and a secret-scanned evidence package (`.local/Lab7_Complete_Evidence_Package.zip`). Remaining honest items are documented in Section 5: physical **ESP32-2432S028R + dual-DHT22** hardware integration (`SR-13` / Brief §3 minimum physical node — deferred per user rule pending hardware availability) and final Week 13/14 team presentation/PDF assembly.
+The software and simulated Smart Greenhouse Temperature & Humidity Monitoring System rebuild across **Labs 1 through 7 and Lab 5A** is **complete and live-verified**, with **12 of 12 mandatory controls (`M1`–`M12`)** and **12 of 13 group security requirements (`SR-01`–`SR-12`)** backed by reproducible local testbed evidence under `.local/evidence/`, 10 high-resolution monitoring screenshots under `.local/evidence/lab7-screenshots/`, and a secret-scanned evidence package (`.local/Lab7_Complete_Evidence_Package.zip`). Remaining honest items are documented in Section 5: physical **ESP32-S3 + DHT22 + DHT11** hardware integration (`SR-13` / Brief §3 minimum physical node — deferred per user rule pending integration (hardware on hand)) and final Week 13/14 team presentation/PDF assembly.
 
 ### Live Ubuntu VM & Host Health Verification
 
@@ -54,7 +54,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 | `M11` / `SR-12` | Incident response playbook & layered revocation | **VERIFIED** — 6-phase NIST SP 800-61 playbook (`docs/INCIDENT_PLAYBOOK.md`); `sensor02` revoked (90-day CRL) & `sensor02b` recovered across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `400` + Mobius `201/2001`). |
 | `M12` / `SR-06` | Data minimisation & retention | **VERIFIED** — No personal identifiers in telemetry; InfluxDB `security` bucket retention `720h0m0s` (30 days); Mobius `cin` 30-day expiry. |
 | `SR-07` | Secrets handling & zero repo leaks | **VERIFIED** — Private keys/passwords restricted to git-ignored `.local/` and VM `/etc/greenhouse/` (`0600`/`0640`); `ca.key` never copied to VM/containers; 0 secrets in `git ls-files` or history. |
-| `SR-13` | Physical dual-DHT22 disagreement detection | **DEFERRED (HARDWARE)** — Two Python simulators authorized for current rebuild; physical ESP32-2432S028R + dual-DHT22 integration planned when hardware is connected. |
+| `SR-13` | Physical DHT22 + DHT11 disagreement detection | **DEFERRED (HARDWARE)** — Two Python simulators authorized for current rebuild; physical ESP32-S3 + DHT22 + DHT11 integration planned when hardware is connected. |
 
 ---
 
@@ -73,7 +73,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 
 ## 5. Honest Remaining Items (Deferred Hardware & Upcoming Milestones)
 
-1. **Physical Hardware (`SR-13` / Brief §3 Minimum Architecture — `DEFERRED-HW`):** The current testbed uses two authorized Python sensor simulators (`sensor01`, `sensor02b`). Integrating the physical ESP32-2432S028R + dual-DHT22 node (and turning on the Control Panel `ESP32` switch) remains required to close `SR-13` once hardware is connected.
+1. **Physical Hardware (`SR-13` / Brief §3 Minimum Architecture — `DEFERRED-HW`):** The current testbed uses two authorized Python sensor simulators (`sensor01`, `sensor02b`). Integrating the physical ESP32-S3 + DHT22 + DHT11 node (and turning on the Control Panel `ESP32` switch) remains required to close `SR-13` once hardware is connected.
 2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), rehearse the Week 13 demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

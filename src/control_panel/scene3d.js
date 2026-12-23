@@ -1126,7 +1126,7 @@ class GreenhouseScene {
     stdDht.castShadow = true;
     root.add(stdDht);
 
-    // Optional ESP32-CYD display board + dual DHT22 probes (visible in esp32 mode on sensor01)
+    // ESP32-S3 board with a status light, a white DHT22 and a blue DHT11 (visible in esp32 mode on sensor01)
     let esp32Group = null;
     let esp32TftMat = null;
     if (supportsEsp32) {
@@ -1145,12 +1145,13 @@ class GreenhouseScene {
         emissive: COLORS.amber,
         emissiveIntensity: 0.35,
       });
-      const tft = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.016), esp32TftMat);
+      const tft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.016), esp32TftMat);
       tft.position.set(-0.01, 0, 0.02);
       esp32Group.add(tft);
 
-      for (const dx of [-0.09, 0.09]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.045), dhtMat);
+      const dht11Mat = new THREE.MeshStandardMaterial({ color: 0x2a9ac4, roughness: 0.45 });
+      for (const [dx, mat] of [[-0.09, dhtMat], [0.09, dht11Mat]]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.045), mat);
         p.position.set(dx, 0.18, -0.02);
         esp32Group.add(p);
       }
