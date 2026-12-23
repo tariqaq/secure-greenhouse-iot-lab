@@ -22,6 +22,12 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README | `done` |
 | **P — Speaker Slides and Scripts** | `root` | Slides reordered to two for each member, new traceability slide, `docs/presentation/SCRIPT.md` | `done` |
 | **Q — Demo Enclosure Design** | `root` | Cardboard greenhouse for the ESP32-S3: 27 numbered part types, cutting drawings, 20-step 3D guide in `docs/enclosure/`, published with GitHub Pages | `done` |
+| **R1 — Launcher App** | `W1` | `Greenhouse.exe`: window, tray icon, status lights, supervision | `in progress` |
+| **R2 — Lab Script** | `W2` | `launcher/greenhouse.ps1`: base folder, import from Drive files, Mosquitto permission, update | `in progress` |
+| **R3 — Event Engine** | `W3` | Real accepted and denied events from all layers, `GET /api/events` | `in progress` |
+| **R4 — Live 3D Packets** | `W4` | Packets only from real events, red packets that shatter where they are blocked, alerts | `in progress` |
+| **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `in progress` |
+| **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `waiting` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).

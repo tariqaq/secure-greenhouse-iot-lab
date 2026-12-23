@@ -62,7 +62,11 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - **First try on a different laptop (23 Dec):** setup worked up to the log shipper, which stopped with `PermissionError`. Mosquitto creates a new `mosquitto.log` for SYSTEM only; the original laptop had an extra read permission from earlier. Reproduced here with a new log. `greenhouse.ps1` and `scripts/configure-secure-broker.ps1` now grant the user read access, `4_Check.bat` checks it, and a program that stops at start shows its real error. The fixed script passed here from the same broken state, and it then worked on the other members' laptops.
 - **Lab 7:** the submitted report is `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README show it.
 
-## Running State (checked 23 Dec 2026, 05:55 +08:00)
+## In Progress: Launcher and Live 3D Events (from 23 Dec 2026, 22:00 +08:00)
+
+- Plan, decisions and acceptance tests: `docs/LAUNCHER_3D_SPEC.md`. Progress: `docs/TASKS.md`, rows R1 to R6.
+
+## Running State (checked 23 Dec 2026, 05:55 +08:00; everything was shut down cleanly at 21:10)
 
 - All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
 - Broker config, ACL, CRL, Compose file, Node-RED flow and backup script on the live system match the repository. The Mosquitto service now restarts after a failure.
