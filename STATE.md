@@ -127,7 +127,9 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Round 1 of the feedback, commit `47bf25d`: Events visible on landing, camera buttons on the right, smooth tab changes.
 - Round 2 of the feedback, commit `ace8924`: Events lists every reading, holds the accepted and denied counters and collapses to the left edge; three camera buttons in one row, no Inside button; the 3D view loads in small steps and fades in.
 - Commit `9b1fadd`: collapsing Events no longer moves the camera; the buttons stand right under the readings.
-- Round 3 is in progress: acrylic look for the whole web app, and a new 3D world with the cardboard greenhouse of `docs/enclosure/` on a farm.
+- Round 3, commit `91cfd89`: acrylic look for the whole web app, and a new 3D world with the cardboard greenhouse of `docs/enclosure/` on a farm at dusk; Minimal draws the same place. 105 Python tests pass. Measured in headless Chrome on the RTX 4060 at 1600x830: 161 to 165 fps, 107 draw calls and 363 000 triangles with the shadow pass, at most 7 blurred surfaces.
+- Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
+- Round 4 is in progress: quality levels for integrated and dedicated GPUs. Not measured on the Intel GPU yet.
 - 32 of 32 browser checks pass in the World view and in the Minimal view (headless Chrome, 1600x830). Not tested: a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
 
 ### VM settings (user instruction, 23 Dec 2026)
