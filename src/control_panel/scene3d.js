@@ -294,6 +294,7 @@ class EventFx {
       sensor01: path(curves.sensor01, 0.8),
       sensor02b: path(curves.sensor02b, 0.8),
       uplink: path(curves.uplink, 0.85),
+      downlink: path(new THREE.CatmullRomCurve3([...curves.uplink.points].reverse()), 0.85),
       extBroker: path(external(v(6.9, 3.5, -3.9), v(5.1, 3.6, -2.7), gatewayAnchor), 0.7),
       extVm: path(external(v(-3.0, 4.7, -7.0), v(-1.5, 4.3, -5.0), platformAnchor), 0.7),
     };
@@ -373,7 +374,7 @@ class EventFx {
     }
     if (verdict !== 'denied' || !['broker', 'bridge', 'platform', 'host'].includes(stage)) return;
     const atVm = stage === 'platform' || stage === 'host';
-    const key = sensor && !atVm ? lane : atVm && (sensor || lane === 'uplink') ? 'uplink' : atVm ? 'extVm' : 'extBroker';
+    const key = sensor && !atVm ? lane : atVm && (sensor || lane === 'uplink') ? 'uplink' : atVm ? 'extVm' : lane === 'uplink' ? 'downlink' : 'extBroker';
     const target = atVm ? 'vm' : stage;
     const reason = String(ev.reason || 'Denied');
     if (reduced) {
@@ -581,6 +582,7 @@ class GreenhouseScene {
     this._overlaysAt = 0;
     this._alertUntil = 0;
     this._clockSkew = Infinity;
+    this._staleSince = 0;
     this._laneLive = {};
     this.sensorNodes = {};
     this.curves = {};
@@ -2333,7 +2335,14 @@ class GreenhouseScene {
     const lag = Date.now() / 1000 - Number(ev.ts);
     if (Number.isFinite(lag)) {
       this._clockSkew = Math.min(this._clockSkew, lag);
-      if (lag - this._clockSkew > 2) return;
+      if (lag - this._clockSkew > 2) {
+        // A short run of old events is a replay; if it lasts, the viewer's clock was corrected
+        const now = performance.now();
+        this._staleSince ||= now;
+        if (now - this._staleSince < 3000) return;
+        this._clockSkew = lag;
+      }
+      this._staleSince = 0;
     }
     if (ev.verdict === 'alert') {
       this._alertUntil = performance.now() + ALERT_MS;

@@ -587,7 +587,7 @@
       if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
       if (tSensS) {
         const tot = liveTotals(d);
-        tSensS.textContent = `${br.forwarded} forwarded · ${tot ? tot.denied : br.rejected} denied`;
+        tSensS.textContent = `${br.forwarded} forwarded · ${tot?.stages.bridge?.denied ?? br.rejected} denied`;
       }
       const sensTone = (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
       setDot("tile-sensors-dot", sensTone);

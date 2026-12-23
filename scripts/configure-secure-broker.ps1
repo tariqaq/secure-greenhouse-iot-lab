@@ -11,6 +11,14 @@ foreach($name in @('ca.crt','broker.crt','broker.key','revoked.crl')){
     if(!(Test-Path -LiteralPath $source)){throw ('Missing broker PKI file: '+$name)}
     Copy-Item -LiteralPath $source -Destination (Join-Path $pkiDir $name)
 }
+# Keep the files that are about to be replaced
+$backup=Join-Path $dataDir ('backup\'+(Get-Date -Format 'yyyyMMdd-HHmmss'))
+foreach($pair in @(@('deploy\broker\acl',(Join-Path $dataDir 'acl')),@('deploy\broker\secure.conf','C:\Program Files\mosquitto\mosquitto.conf'))){
+    if((Test-Path -LiteralPath $pair[1]) -and (Get-FileHash -LiteralPath $pair[1]).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root $pair[0])).Hash){
+        New-Item -ItemType Directory -Path $backup -Force | Out-Null
+        Copy-Item -LiteralPath $pair[1] -Destination $backup
+    }
+}
 Copy-Item -LiteralPath (Join-Path $root 'deploy\broker\acl') -Destination (Join-Path $dataDir 'acl')
 $serviceAccount=(Get-CimInstance Win32_Service -Filter "Name='mosquitto'").StartName
 if($serviceAccount -notin @('LocalSystem','NT AUTHORITY\SYSTEM')){

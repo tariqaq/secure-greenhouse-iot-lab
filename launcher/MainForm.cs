@@ -274,7 +274,7 @@ namespace Greenhouse
             else
             {
                 bool hardware = !"virtual".Equals(Snapshot.Get(s.State, "mode") ?? "virtual");
-                int running = 0, expected = hardware ? 1 : processes.Count;
+                int running = 0, expected = hardware ? 2 : processes.Count; // the bridge and sensor02b
                 foreach (object value in processes.Values) if (true.Equals(Snapshot.Get(value, "running"))) running++;
                 string text = running + " of " + expected;
                 Set(6, running >= expected, running > 0 && running < expected, text, running == 0 ? "off" : text);

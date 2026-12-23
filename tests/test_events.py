@@ -156,6 +156,14 @@ class HubTests(unittest.TestCase):
         self.assertEqual(len(self.hub.after(0)), events.BUFFER_SIZE)
         self.assertEqual([e["id"] for e in self.hub.after(598)], [599, 600])
 
+    def test_a_refusal_reported_by_platform_and_bridge_counts_once(self):
+        self.hub.emit(events.event("platform", "denied", "bridge", "uplink", "Access denied"))
+        self.hub.emit(events.parse_bridge("rejected or failed: 403 Client Error: Forbidden for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry"))
+        totals = self.hub.totals({})
+        self.assertEqual((totals["denied"], totals["denied_rate"], totals["stages"]["bridge"]["denied"]), (1, 0.1, 1))
+        self.hub.emit(events.parse_bridge("rejected or failed: 500 Server Error: x for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry"))
+        self.assertEqual(self.hub.totals({})["denied"], 2)
+
     def test_one_reading_is_accepted_once_and_rate_covers_10_s(self):
         for stage in ("broker", "bridge", "platform"):
             self.hub.emit(events.event(stage, "accepted", "sensor01", "sensor01"))

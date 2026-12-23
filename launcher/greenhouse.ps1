@@ -163,6 +163,14 @@ function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
     $true
 }
 
+# Start keeps running programs, except those that listen on the wrong side of the LAN switch
+function MatchLan {
+    $all = Procs
+    $open = @(Panel $all | Where-Object { [bool]($_.CommandLine -match '--lan') -ne [bool]$Lan })
+    if ($open) { StopPanel; Good 'Control Panel stopped to change LAN access' }
+    $open = @(Tunnel $all | Where-Object { [bool]($_.CommandLine -match '0\.0\.0\.0:3000') -ne [bool]$Lan })
+    if ($open) { EndProcesses $open; Good 'SSH tunnel stopped to change LAN access' }
+}
 function LfText([string]$Path) { [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path)).Replace("$([char]13)", '') }
 
 function SameFile([string]$A, [string]$B) {
@@ -392,6 +400,17 @@ function UnpackVm {
     Good "$Vm unpacked"
 }
 
+# Remembers which requirements.txt is installed, so that Start repeats an installation that failed
+function PackagesCurrent {
+    try { (LfText (Join-Path $Repo 'requirements.txt')) -ceq (LfText (Join-Path $Repo '.local\requirements.installed')) } catch { $false }
+}
+function InstallPackages {
+    Info 'Installing Python packages'
+    & $Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Repo 'requirements.txt') | Out-Null
+    if ($LASTEXITCODE) { throw 'Could not install the Python packages. Check the internet connection.' }
+    Copy-Item -LiteralPath (Join-Path $Repo 'requirements.txt') -Destination (Join-Path $Repo '.local\requirements.installed') -Force
+    Good 'Python packages installed'
+}
 function SetupPython {
     Step '3. Python'
     if (PythonWorks $Python 'import paho.mqtt, requests, cryptography') { Good 'Python environment works'; return }
@@ -406,8 +425,7 @@ function SetupPython {
     }
     & $system -m venv (Join-Path $Repo '.local')
     if ($LASTEXITCODE) { throw 'Could not create the Python environment' }
-    & $Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Repo 'requirements.txt')
-    if ($LASTEXITCODE) { throw 'Could not install the Python packages. Check the internet connection.' }
+    InstallPackages
     Good 'Python environment created'
 }
 
@@ -557,7 +575,8 @@ function StartBroker {
         }
         for ($i = 0; $i -lt 10 -and -not ((Listening $HostIp 8883) -and (LogReadable)); $i++) { Start-Sleep 1 }
     }
-    if (-not (Listening $HostIp 8883) -or -not (LogReadable)) { RunAdmin }
+    # Outdated files stay behind when the administrator prompt of an update was declined
+    if (-not (Listening $HostIp 8883) -or -not (LogReadable) -or -not (BrokerFilesCurrent)) { RunAdmin }
     Good "Mosquitto on ${HostIp}:8883"
 }
 
@@ -583,19 +602,19 @@ function DiskTraffic([string]$Xml) {
 function BootStuck($Seen) {
     try {
         $log = Join-Path (VmInfo 'LogFldr') 'VBox.log'
-        if (Select-String -LiteralPath $log -SimpleMatch "'Restoring'" -Quiet) { return $false }
+        if (Select-String -LiteralPath $log -Pattern "'Restoring'|'LOADING'" -Quiet) { return $false }
         $now = DiskTraffic ((VBox debugvm $Vm statistics --pattern '/Public/Storage/*') -join ' ')
     } catch { return $false }
     if ($now.Read -eq 0 -or $now.Written -gt 64KB -or $now.Read -ne $Seen.Read) { $Seen.Read = $now.Read; $Seen.Since = Get-Date; return $false }
     ((Get-Date) - $Seen.Since).TotalSeconds -ge 60
 }
-function WaitSsh {
+function WaitSsh([bool]$Fresh = $true) {
     $limit = (Get-Date).AddMinutes(8)
     $seen = @{ Read = [long]-1; Since = Get-Date }
     $restarts = 0
     while ("$(InVm 'echo ready')" -ne 'ready') {
         if ((Get-Date) -gt $limit) { throw "No SSH login to $VmIp after 8 minutes. Look at the VM window." }
-        if ($restarts -lt 2 -and (BootStuck $seen)) {
+        if ($Fresh -and $restarts -lt 2 -and (BootStuck $seen)) {
             $restarts++
             Warn 'The VM is stuck in early boot, before it uses its disk. Restarting it.'
             VBox controlvm $Vm poweroff | Out-Null
@@ -616,13 +635,15 @@ function StartLab {
     $state = VmInfo 'VMState'
     if ($state -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
     elseif ($state -ne 'running') { Info 'Starting the VM. The first start takes a few minutes.'; VBox startvm $Vm --type gui | Out-Null }
-    WaitSsh
+    WaitSsh ($state -notin 'saved', 'paused')
     Good "SSH to labadmin@$VmIp"
     WaitVm ((Get-Date).AddMinutes(8))
     try { SyncVm; WaitVm ((Get-Date).AddMinutes(3)) } catch { Warn $_.Exception.Message }
     $drift = [math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]"$(InVm 'date +%s')")
     if ($drift -gt 30) { Warn "The VM clock is $drift s away from Windows. Certificates and graphs can fail." }
 
+    if (-not (PackagesCurrent)) { try { InstallPackages } catch { Warn $_.Exception.Message } }
+    MatchLan
     StartServices | Out-Null
     PanelControl 'start'
     for ($i = 0; $i -lt 30; $i++) {
@@ -784,12 +805,7 @@ function ApplyUpdate([string[]]$Changed) {
     if ($shipper) { EndProcesses (Shipper) }
     if ($tunnel) { EndProcesses (Tunnel) }
     try {
-        if ($packages -and (Test-Path -LiteralPath $Python)) {
-            Info 'Installing Python packages'
-            & $Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Repo 'requirements.txt')
-            if ($LASTEXITCODE) { throw 'Could not install the Python packages. Check the internet connection.' }
-            Good 'Python packages installed'
-        }
+        if ($packages -and (Test-Path -LiteralPath $Python)) { InstallPackages }
     } finally {
         $stopped = @(@{ tunnel = $tunnel; shipper = $shipper; panel = $panel }.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { $_.Key })
         if ($stopped) {

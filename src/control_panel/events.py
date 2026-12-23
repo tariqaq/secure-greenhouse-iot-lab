@@ -43,6 +43,7 @@ class EventHub:
         self.cond = threading.Condition()
         self.buffer = deque(maxlen=BUFFER_SIZE)
         self.last_id = 0
+        self.repeated = 0  # refusals by the platform that the bridge reports again
         self.counts = {stage: {"accepted": 0, "denied": 0} for stage in STAGES}
         self.recent = deque()
         self.windows = {}
@@ -56,7 +57,10 @@ class EventHub:
             if verdict in ("accepted", "denied"):
                 self.counts[stage][verdict] += count
                 # A reading passes three stages; only the broker counts it as accepted.
-                if verdict == "denied" or stage == "broker":
+                # The platform has already counted a request that it refused.
+                again = stage == "bridge" and item["detail"] in ("HTTP 400", "HTTP 403")
+                self.repeated += count if again else 0
+                if (verdict == "denied" and not again) or (verdict == "accepted" and stage == "broker"):
                     self.recent.append((now, verdict, count))
                     self._trim(now)
             self._flush(now)
@@ -110,7 +114,7 @@ class EventHub:
             return {
                 "stages": {s: {**self.counts[s], "online": bool(online.get(s))} for s in STAGES},
                 "accepted": self.counts["broker"]["accepted"],
-                "denied": sum(c["denied"] for c in self.counts.values()),
+                "denied": sum(c["denied"] for c in self.counts.values()) - self.repeated,
                 "accepted_rate": rate["accepted"],
                 "denied_rate": rate["denied"],
             }

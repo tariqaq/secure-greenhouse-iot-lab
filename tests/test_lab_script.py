@@ -113,6 +113,23 @@ class ScriptTests(unittest.TestCase):
                               "EndProcesses @(@{ProcessId=$p.Id});$p.WaitForExit(5000)")
         self.assertEqual((code, out.strip()), (0, "True"), out)
 
+    def test_start_applies_the_lan_switch(self):
+        def run(lan, panel, tunnel):
+            code, out = functions("function Procs{1};function Good{};function StopPanel{'panel'|Write-Host};function EndProcesses($P){'tunnel'|Write-Host};"
+                                  f"function Panel($A){{@{{CommandLine='{panel}'}}}};function Tunnel($A){{@{{CommandLine='{tunnel}'}}}};$Lan={lan};MatchLan")
+            self.assertEqual(code, 0, out)
+            return out.split()
+        local, lan = ("server.py", "-L 127.0.0.1:3000:x"), ("server.py --lan", "-L 0.0.0.0:3000:x")
+        self.assertEqual(run("$false", *lan), ["panel", "tunnel"])
+        self.assertEqual(run("$true", *local), ["panel", "tunnel"])
+        self.assertEqual(run("$true", *lan) + run("$false", *local), [])
+
+    def test_start_applies_broker_files_left_by_a_declined_prompt(self):
+        mocks = ("function Get-Service{@{Status='Running'}};function Listening{$true};function LogReadable{$true};function Good{};"
+                 "function RunAdmin{'admin'|Write-Host};function BrokerFilesCurrent{$%s};StartBroker")
+        self.assertEqual(functions(mocks % "false")[1].strip(), "admin")
+        self.assertEqual(functions(mocks % "true")[1].strip(), "")
+
     def stuck(self, written, read="103140352", log="fresh start", waited=90):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "VBox.log").write_text(log)
