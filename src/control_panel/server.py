@@ -1127,6 +1127,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
 
 class PanelServer(ThreadingHTTPServer):
     allow_reuse_address = False
+    request_queue_size = 64  # the default of 5 refuses connections when a page asks for all its files at once
 
     def __init__(self, *args, **kwargs):
         self.event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
