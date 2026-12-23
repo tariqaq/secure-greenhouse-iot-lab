@@ -441,7 +441,7 @@
       const gap = parseFloat(getComputedStyle(document.querySelector("#view-live .chart-bar")).marginBottom);
       under = Math.max(box(".chart-bar").bottom + gap, events.getBoundingClientRect().bottom - head - EV_FEED);
     }
-    const bottom = Math.max(24, window.innerHeight - under - y);
+    const bottom = Math.max(64, window.innerHeight - under - y); // free of the scroll cue
     window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
   }
 
@@ -475,6 +475,11 @@
     WIDE.addEventListener("change", syncEvents);
     document.getElementById("ev-collapse").addEventListener("click", () => setEventsCollapsed(!EV_COLLAPSED));
     document.getElementById("ev-expand").addEventListener("click", () => setEventsCollapsed(false));
+    document.getElementById("scroll-cue").addEventListener("click", () => {
+      const top = document.querySelector("#view-live .lower").getBoundingClientRect().top + window.scrollY;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: top - window.innerHeight * 0.4, behavior: still ? "instant" : "smooth" });
+    });
     document.fonts.ready.then(scheduleLayout);
   }
 

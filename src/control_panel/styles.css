@@ -2717,6 +2717,64 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
 }
 
 /* Lower content on one soft sheet */
+/* Tells that there is more below; gone once the page scrolls */
+body.viewer .cue-checks,
+body:not(.viewer) .cue-metrics {
+  display: none;
+}
+body[data-tab="live"] .scroll-cue {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 16px;
+  border: 1px solid var(--ac-edge);
+  border-radius: 9999px;
+  background-color: var(--ac-tint);
+  background-image: var(--ac-sheen);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+  backdrop-filter: var(--ac-filter);
+  color: var(--ink);
+  font: 500 13px/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: opacity 240ms ease, transform 240ms ease, visibility 0s, border-color 140ms ease;
+}
+body[data-tab="live"].no-scene .scroll-cue {
+  display: none;
+}
+body[data-tab="live"] .scroll-cue:hover {
+  border-color: var(--ac-hi);
+}
+body[data-tab="live"].is-scrolled .scroll-cue {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 8px);
+  transition-delay: 0s, 0s, 240ms, 0s;
+}
+.scroll-cue svg {
+  animation: cue-nod 2.4s ease-in-out infinite;
+}
+@keyframes cue-nod {
+  0%, 60%, 100% { transform: translateY(-1px); }
+  30% { transform: translateY(3px); }
+}
+@media (max-width: 1099.98px) {
+  body[data-tab="live"]:not(.no-scene) .ev-dock {
+    margin-bottom: 62px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue svg {
+    animation: none;
+  }
+}
+
 /* Starts under the first screen: Defense Checks comes up with the first scroll */
 body[data-tab="live"] .lower {
   position: relative;
