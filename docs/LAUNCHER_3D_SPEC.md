@@ -89,7 +89,7 @@ The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for 
 
 ### 4.3 Contract (frozen; all agents build against this)
 
-`GET /api/events` is a Server-Sent Events stream. It resumes with `Last-Event-ID` from a buffer of 500 events and allows 16 clients.
+`GET /api/events` is a Server-Sent Events stream. It resumes with `Last-Event-ID` from a buffer of 500 events. It allows 16 clients on the host and 16 on the LAN, counted separately.
 
 ```json
 {"id": 1042, "ts": 1798040000.12, "stage": "broker", "verdict": "denied",

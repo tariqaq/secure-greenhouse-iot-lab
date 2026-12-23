@@ -1012,7 +1012,9 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             return True
 
     def _stream_events(self):
-        if not self.server.event_slots.acquire(blocking=False):
+        # Separate limits, so LAN viewers cannot use up the slots of the host
+        slots = self.server.event_slots if self._is_local() else self.server.lan_event_slots
+        if not slots.acquire(blocking=False):
             self._send_json(503, {"error": "Too many event clients"})
             return
         try:
@@ -1044,7 +1046,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
         except OSError:
             pass
         finally:
-            self.server.event_slots.release()
+            slots.release()
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -1106,6 +1108,7 @@ class PanelServer(ThreadingHTTPServer):
 
     def __init__(self, *args, **kwargs):
         self.event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
+        self.lan_event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
         super().__init__(*args, **kwargs)
 
     def server_bind(self):

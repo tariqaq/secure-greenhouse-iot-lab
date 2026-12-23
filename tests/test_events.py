@@ -247,6 +247,7 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual((lines[2], lines[5]), (b"id: 2\n", b"id: 3\n"))
                 second.request("GET", "/api/events")
                 self.assertEqual(second.getresponse().status, 503)
+                self.assertTrue(panel.lan_event_slots.acquire(blocking=False))  # LAN viewers have their own
                 response.close()
                 first.close()
                 self.assertTrue(panel.event_slots.acquire(timeout=5))  # the closed client gave its slot back
