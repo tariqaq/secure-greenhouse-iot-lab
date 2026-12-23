@@ -25,6 +25,7 @@ $PanelUrl = 'http://127.0.0.1:8788'
 $Repo = Split-Path $PSScriptRoot -Parent
 if (-not $Base) { $Base = Split-Path $Repo -Parent }
 $VmDir = Join-Path $Base 'iot_ubuntu_server'
+$VmFile = $null
 $Python = Join-Path $Repo '.local\Scripts\python.exe'
 $BrokerData = 'C:\ProgramData\greenhouse-lab'
 $BrokerLog = "$BrokerData\mosquitto.log"
@@ -339,18 +340,53 @@ function KeysPresent {
     $true
 }
 
-function FindZip([string]$Name) {
+# Where the files from Drive can be: next to the chosen file, one folder up (inside an unpacked VM), or next to the project
+function DriveFolders {
     if ($File) {
         if (-not (Test-Path -LiteralPath $File)) { throw "$File does not exist" }
-        return Get-Item -LiteralPath $File
+        $folder = if (Test-Path -LiteralPath $File -PathType Container) { (Get-Item -LiteralPath $File).FullName } else { Split-Path (Get-Item -LiteralPath $File).FullName -Parent }
+        $folder
+        $parent = Split-Path $folder -Parent
+        if ($parent -and (Test-Path -LiteralPath (Join-Path $folder "$Vm.vbox"))) { $parent }
     }
-    $zip = Get-ChildItem -LiteralPath $Base -Filter "$Name*.zip" | Select-Object -First 1
-    if (-not $zip) { throw "$Name.zip is missing. Put it in $Base" }
-    $zip
+    $Base
+}
+function FindZip([string]$Name) {
+    $leaf = if ($File -and (Test-Path -LiteralPath $File -PathType Leaf)) { Split-Path $File -Leaf }
+    # The keys may be in a ZIP file with another name, but never in the one of the VM
+    if ($leaf -like "$Name*.zip" -or ($leaf -like '*.zip' -and $Name -ne $Vm -and $leaf -notlike "$Vm*")) { return Get-Item -LiteralPath $File }
+    foreach ($folder in DriveFolders) {
+        $zip = Get-ChildItem -LiteralPath $folder -Filter "$Name*.zip" -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($zip) { return $zip }
+    }
+    throw "$Name.zip is missing. Put it in the same folder as the VM file."
+}
+function FindVm {
+    foreach ($folder in DriveFolders) {
+        foreach ($path in @("$folder\$Vm.vbox", "$folder\$Vm\$Vm.vbox")) { if (Test-Path -LiteralPath $path) { return $path } }
+    }
+}
+# An older package that is already unpacked has the keys in a folder instead of a ZIP file
+function CopyKeys {
+    foreach ($folder in DriveFolders) {
+        $from = Join-Path $folder 'iotproject\.local'
+        if (-not (Test-Path -LiteralPath (Join-Path $from 'lab-admin')) -or $from -eq (Join-Path $Repo '.local')) { continue }
+        $new = 0
+        foreach ($item in @(Get-ChildItem -LiteralPath $from -File) + @(Get-ChildItem -LiteralPath (Join-Path $from 'pki') -File)) {
+            $target = Join-Path (Join-Path $Repo '.local') $item.FullName.Substring($from.Length + 1)
+            if ($item.Name -eq 'pyvenv.cfg' -or $item.Name -eq 'requirements.installed' -or (Test-Path -LiteralPath $target)) { continue }
+            [IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
+            Copy-Item -LiteralPath $item.FullName -Destination $target
+            $new++
+        }
+        if (KeysPresent) { Good "$new key files copied from $from"; return $true }
+    }
+    $false
 }
 
 # Takes only the .local files of the Drive package. Nothing that exists is replaced.
 function ImportKeys {
+    if (CopyKeys) { return }
     $zip = FindZip 'iotproject'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $local = [IO.Path]::GetFullPath((Join-Path $Repo '.local'))
@@ -382,8 +418,9 @@ function ImportKeys {
 }
 
 function UnpackVm {
+    $script:VmFile = FindVm
+    if ($VmFile) { Good "VM found: $VmFile"; return }
     $marker = Join-Path $VmDir "$Vm.vbox"
-    if (Test-Path -LiteralPath $marker) { Good "$Vm is already unpacked"; return }
     $zip = FindZip $Vm
     $free = (Get-Item -LiteralPath $Base).PSDrive.Free / 1GB
     if ($free -lt 14) { throw "Not enough space: 14 GB needed, $([math]::Round($free)) GB free" }
@@ -397,6 +434,7 @@ function UnpackVm {
     Info "Unpacking $($zip.Name)"
     & "$env:SystemRoot\System32\tar.exe" -xf $zip.FullName -C $Base
     if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $marker)) { throw "Unpacking $($zip.Name) failed" }
+    $script:VmFile = $marker
     Good "$Vm unpacked"
 }
 
@@ -450,7 +488,7 @@ function SetupNetwork {
 
 function SetupVm {
     Step '5. Virtual machine'
-    if (-not (VmRegistered)) { VBox registervm (Join-Path $VmDir "$Vm.vbox") | Out-Null; Good 'VM added to VirtualBox' }
+    if (-not (VmRegistered)) { VBox registervm $VmFile | Out-Null; Good 'VM added to VirtualBox' }
     $adapter = AdapterName
     if ((VmInfo 'nic2') -ne 'hostonly' -or (VmInfo 'hostonlyadapter2') -ne $adapter) {
         if ((VmInfo 'VMState') -ne 'poweroff') { throw 'The VM is on another Host-Only adapter. Shut it down and run Setup again.' }

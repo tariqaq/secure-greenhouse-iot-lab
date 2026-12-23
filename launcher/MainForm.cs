@@ -287,9 +287,8 @@ namespace Greenhouse
             string message = null, action = null, button = null;
             if (s != null)
             {
-                if (!s.Keys) { message = "Keys are missing"; action = "import-keys"; button = "Import keys"; }
-                else if (s.Vm == "novbox") { message = "VirtualBox is not installed"; action = "setup"; button = "Setup"; }
-                else if (s.Vm == "missing" && !s.VmFiles) { message = "VM files are missing"; action = "import-vm"; button = "Import VM"; }
+                if (s.Vm == "novbox") { message = "VirtualBox is not installed"; action = "virtualbox"; button = "Download"; }
+                else if (!s.Keys || s.Vm == "missing" && !s.VmFiles) { message = "VM and keys are missing"; action = "choose"; button = "Choose file"; }
                 else if (!s.Python || s.Vm == "missing" || s.Mosquitto == "missing") { message = "Setup is not finished"; action = "setup"; button = "Setup"; }
                 else if (!s.Permission) { message = "Mosquitto permission is missing"; action = "grant"; button = "Allow"; }
             }
@@ -399,12 +398,13 @@ namespace Greenhouse
         {
             string action = needAction;
             if (action == null) return;
-            if (action.StartsWith("import-"))
+            if (action == "virtualbox") Open("https://www.virtualbox.org/wiki/Downloads");
+            else if (action == "choose")
             {
-                string name = action == "import-keys" ? "iotproject.zip" : "iot_ubuntu_server.zip";
-                using (var dialog = new OpenFileDialog { Title = name, Filter = "Zip files|*.zip", FileName = "" })
+                // The keys come from the same folder
+                using (var dialog = new OpenFileDialog { Title = "iot_ubuntu_server.zip or iot_ubuntu_server.vbox", Filter = "Greenhouse VM|iot_ubuntu_server*.zip;iot_ubuntu_server.vbox", FileName = "" })
                 {
-                    if (dialog.ShowDialog(this) == DialogResult.OK) Run(action, dialog.FileName, null);
+                    if (dialog.ShowDialog(this) == DialogResult.OK) Run("setup", dialog.FileName, null);
                 }
             }
             else Run(action, null, null);

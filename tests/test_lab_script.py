@@ -300,6 +300,31 @@ class ImportTests(Base):
         self.assertFalse((local / "Include" / "x.h").exists())
         self.assertFalse((local / "Scripts" / "python.exe").read_bytes() == b"no")
 
+    def test_choosing_the_vm_file_finds_the_keys_next_to_it(self):
+        drive = self.tmp / "from drive"
+        (drive / "iot_ubuntu_server").mkdir(parents=True)
+        shutil.move(self.zip("iotproject.zip", self.KEYS), drive)
+        vm_zip = shutil.move(self.zip("iot_ubuntu_server.zip", {"iot_ubuntu_server/iot_ubuntu_server.vbox": "vm"}), drive)
+        vbox = drive / "iot_ubuntu_server" / "iot_ubuntu_server.vbox"
+        vbox.write_text("vm")
+        for chosen in (vm_zip, vbox, drive):
+            code, out = self.run_action(self.repo, "import-keys", "-File", str(chosen))
+            self.assertIn("4 key files added", out)
+            shutil.rmtree(self.repo / ".local")
+        code, out = self.run_action(self.repo, "import-vm", "-File", str(vbox))
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"VM found: {vbox}", out)
+
+    def test_keys_from_an_unpacked_package(self):
+        old = self.tmp / "old" / "iotproject" / ".local"
+        for name in ("lab-admin", "known_hosts", "pki/ca.crt", "pki/bridge.key", "pyvenv.cfg", "Lib/x.py"):
+            (old / name).parent.mkdir(parents=True, exist_ok=True)
+            (old / name).write_text("old package")
+        code, out = self.run_action(self.repo, "import-keys", "-File", str(self.tmp / "old"))
+        self.assertIn("4 key files copied", out)
+        self.assertEqual((self.repo / ".local" / "pki" / "bridge.key").read_text(), "old package")
+        self.assertFalse((self.repo / ".local" / "Lib" / "x.py").exists())
+
     def test_path_that_leaves_the_folder_is_refused(self):
         for entry in ("iotproject/.local/../../escape.txt", "iotproject/.local/pki/..\\..\\..\\escape.txt",
                       "iotproject/.local/C:/escape.txt"):
