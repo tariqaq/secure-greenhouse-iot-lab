@@ -90,6 +90,21 @@ body[data-tab="live"].scene-fade {
   box-shadow: var(--ac-rim);
 }
 
+/* Stops the services: red at rest, a full red under the mouse */
+.pill-btn.danger {
+  background-color: rgba(255, 69, 58, 0.16);
+  border-color: rgba(255, 90, 80, 0.45);
+  color: var(--down);
+}
+.pill-btn.danger:hover:not(:disabled) {
+  background-color: #d92d20;
+  border-color: #f0574b;
+  color: #fff;
+}
+.pill-btn.danger:active:not(:disabled) {
+  background-color: #b42318;
+}
+
 .pill-btn.ghost:hover:not(:disabled),
 .link-btn:hover:not(:disabled) {
   background-color: var(--ac-btn);
