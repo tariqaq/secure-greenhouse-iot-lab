@@ -48,6 +48,13 @@ The user likes the design. Changes:
 3. Defense Checks, the metrics and the four cards stay below. Defense Checks takes the full width of the column.
 4. **Changing tabs is too abrupt.** It becomes one smooth transition: the header stays in the same place on every tab, the light pill glides to the new tab, the page content cross-fades. Grafana and Node-RED appear only when they have loaded, without a white flash. The 3D view fades in when it is ready.
 
+### Feedback round 2 (user, 24 December 2026)
+
+1. Events lists every reading as its own row, like a live log.
+2. A button at the top right of the Events panel collapses it to the left edge. The 3D view then uses the free space. The browser remembers the choice.
+3. The accepted and denied counters move into the Events panel.
+4. Overview, Zone A and Zone B stand in one row, World / Minimal below. The Inside button is removed.
+
 ## 3. Interface between the parts
 
 - `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. All new CSS is limited to `body[data-tab="live"]`.

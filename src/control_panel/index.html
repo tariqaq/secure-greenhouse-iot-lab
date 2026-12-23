@@ -22,7 +22,7 @@
   <script defer src="/app.js"></script>
 </head>
 <body data-tab="live" data-scene="world">
-  <script>document.body.classList.add("first-load"); try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; } catch {}</script>
+  <script>document.body.classList.add("first-load"); try { if (localStorage.getItem("gh_scene_view") === "minimal") document.body.dataset.scene = "minimal"; if (localStorage.getItem("gh_events_collapsed") === "1") document.body.classList.add("events-collapsed"); } catch {}</script>
   <div class="app" id="app-shell">
     <!-- 3-Column netbug Navigation -->
     <header class="nav">
@@ -108,27 +108,29 @@
             <button class="s-pill active" type="button" data-cam="overview">Overview</button>
             <button class="s-pill" type="button" data-cam="sensor01">Zone A</button>
             <button class="s-pill" type="button" data-cam="sensor02b">Zone B</button>
-            <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
           <div class="rail rail-r" data-widget="scene3d">
             <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
               <button type="button" role="radio" data-view="world" aria-checked="true">World</button>
               <button type="button" role="radio" data-view="minimal" aria-checked="false">Minimal</button>
             </div>
-            <div class="ev-counts" data-widget="liveevents">
-              <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
-              <span class="ev-sep" aria-hidden="true">·</span>
-              <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
-              <span class="ev-off" id="ev-off"></span>
-            </div>
           </div>
         </div>
 
-        <div class="dock-panel ev-panel" data-widget="liveevents">
-          <div class="dock-head">
-            <span class="dock-title">Events</span>
+        <div class="ev-dock" data-widget="liveevents">
+          <div class="dock-panel ev-panel" id="ev-panel">
+            <div class="dock-head">
+              <span class="dock-title">Events</span>
+              <button class="ev-toggle" id="ev-collapse" type="button" aria-label="Collapse events" aria-expanded="true" aria-controls="ev-panel"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+            </div>
+            <div class="ev-counts">
+              <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
+              <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
+              <span class="ev-off" id="ev-off"></span>
+            </div>
+            <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
           </div>
-          <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
+          <button class="ev-handle" id="ev-expand" type="button" aria-label="Expand events" aria-expanded="false" aria-controls="ev-panel"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><span>Events</span><b id="ev-handle-den"></b></button>
         </div>
       </div>
 

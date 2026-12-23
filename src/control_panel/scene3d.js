@@ -51,7 +51,6 @@ const CAMERA_PRESETS = {
   overview: { pos: [6.8, 3.85, 7.5], target: [0.15, 1.4, 0.0] },
   sensor01: { pos: [0.38, 1.85, 1.38], target: [-1.38, 1.38, 0.05] },
   sensor02b: { pos: [-0.38, 1.85, 1.38], target: [1.38, 1.38, 0.05] },
-  inside: { pos: [0.0, 1.62, 1.85], target: [0.0, 1.22, -1.25] },
   gateway: { pos: [5.4, 3.15, 2.2], target: [2.6, 2.25, -1.75] },
   platform: { pos: [3.9, 4.15, 2.1], target: [0.9, 2.85, -2.7] },
   external: { pos: [-1.1, 2.35, 3.9], target: [-3.4, 1.25, 1.4] },
@@ -64,6 +63,9 @@ function ensureOverlayStyles() {
   const style = document.createElement('style');
   style.id = OVERLAY_STYLE_ID;
   style.textContent = `
+body[data-scene="minimal"] #three-canvas-wrap {
+  background: #f2f3f4;
+}
 #three-labels .sensor-callout {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -629,8 +631,11 @@ class GreenhouseScene {
     this._worldDrawn = false;
     this._warming = false;
     this._warmObject = null;
-    this._queuedWorld = false;
+    this._warmShadows = false;
+    this._queued = null;
+    this._pendingEvents = [];
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this._noRoom = false;
     this.frame = null; // free area of the canvas in CSS pixels, plus the camera zoom
     this._frameTween = null;
     this._sizeKey = '';
@@ -642,98 +647,141 @@ class GreenhouseScene {
   }
 
   init(containerEl) {
-    if (!containerEl) return;
+    if (!containerEl || this.container) return;
     this.container = containerEl;
+    ensureOverlayStyles();
+    this._load().catch((err) => {
+      console.error('[Greenhouse3D] init error:', err);
+      this._renderFallback(this.renderer ? 'WebGL initialization failed.' : 'WebGL unavailable.');
+    });
+  }
 
-    if (!this._hasWebGL()) {
-      this._renderFallback('WebGL unavailable.');
-      return;
+  /** Builds, compiles and uploads the scene in small steps, so the page stays usable; the canvas fades in when a frame is complete. */
+  async _load() {
+    await this._nextTask();
+    const textures = {
+      sky: makeSkyTexture,
+      grass: makeGrassTexture,
+      brick: makeBrickTexture,
+      cedar: makeCedarTexture,
+      soil: makeSoilTexture,
+      stone: makeFlagstoneTexture,
+    };
+    const steps = [
+      ...Object.entries(textures).map(([name, make]) => () => { (this.textures ||= {})[name] = make(); }),
+      () => this._buildRenderer(),
+      () => this._buildScene(),
+      () => this._buildLighting(),
+      () => this._buildGardenEnvironment(),
+      () => this._buildGlasshouse(),
+      () => this._buildPlantersAndBotanicals(),
+      () => this._mergeStaticMeshes(),
+      () => this._buildSensorNodes(),
+      () => this._buildPoleGateway(),
+      () => this._buildPlatformRelay(),
+      () => this._buildExternalNode(),
+      () => this._buildTrajectoryCurves(),
+      () => { this.fx = new EventFx(this); },
+      () => this._buildFireflies(),
+      () => this._buildMinimal(),
+      () => {
+        this._buildControls();
+        this._buildPointerRules();
+        this._gpuTimer = this.renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
+        this._initCallouts();
+        this._hideUntilReady();
+      },
+    ];
+    let start = performance.now();
+    const rest = async () => {
+      if (performance.now() - start <= 8) return;
+      await this._nextTask();
+      start = performance.now();
+    };
+    for (const step of steps) {
+      const parts = step(); // the long steps are generators that stop between their pieces
+      if (parts?.next) while (!parts.next().done) await rest();
+      await rest();
     }
 
-    try {
-      this.textures = {
-        sky: makeSkyTexture(),
-        grass: makeGrassTexture(),
-        brick: makeBrickTexture(),
-        cedar: makeCedarTexture(),
-        soil: makeSoilTexture(),
-        stone: makeFlagstoneTexture(),
-      };
+    // Prepare the view the page asks for, again if the switch was used meanwhile
+    let view;
+    do {
+      view = this._pendingView || 'world';
+      this.minimal.set(view === 'minimal', { instant: true });
+      await this._prepare(view !== 'minimal');
+    } while (view !== (this._pendingView || 'world'));
+    this._worldDrawn = view !== 'minimal';
 
-      this._buildRenderer();
-      this._buildScene();
-      this._buildLighting();
-      this._buildGardenEnvironment();
-      this._buildGlasshouse();
-      this._buildPlantersAndBotanicals();
-      this._mergeStaticMeshes();
-      this._buildSensorNodes();
-      this._buildPoleGateway();
-      this._buildPlatformRelay();
-      this._buildExternalNode();
-      this._buildTrajectoryCurves();
-      this.fx = new EventFx(this);
-      this._buildFireflies();
-      this._buildMinimal();
-      this._buildControls();
-      this._buildPointerRules();
-      this._gpuTimer = this.renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
-      ensureOverlayStyles();
-      this._initCallouts();
-
-      this.resizeObserver = new ResizeObserver(() => {
-        this.resize();
-        this._checkResumeLoop();
-      });
-      this.resizeObserver.observe(this.container);
-      this._onVisibilityChange = () => {
-        if (document.hidden) this.fx.clear();
-        this._checkResumeLoop();
-      };
-      document.addEventListener('visibilitychange', this._onVisibilityChange);
-      // Stop drawing while the canvas is scrolled out of view
-      this.intersectionObserver = new IntersectionObserver((entries) => {
-        this._onScreen = entries[entries.length - 1].isIntersecting;
-        this._checkResumeLoop();
-      });
-      this.intersectionObserver.observe(this.container);
+    this.resizeObserver = new ResizeObserver(() => {
       this.resize();
+      this._checkResumeLoop();
+    });
+    this.resizeObserver.observe(this.container);
+    this._onVisibilityChange = () => {
+      if (document.hidden) this.fx.clear();
+      this._checkResumeLoop();
+    };
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    // Stop drawing while the canvas is scrolled out of view
+    this.intersectionObserver = new IntersectionObserver((entries) => {
+      this._onScreen = entries[entries.length - 1].isIntersecting;
+      this._checkResumeLoop();
+    });
+    this.intersectionObserver.observe(this.container);
 
-      this.ready = true;
-      this._applyStateVisuals();
-      if (this._pendingView) this.setView(this._pendingView, { instant: true });
+    this.ready = true;
+    this._applyStateVisuals();
+    if (this._pendingPreset) {
+      this.setCamera(this._pendingPreset);
+      this._pendingPreset = null;
+      // Nothing is on screen yet: start there, without a flight
+      this.camera.position.copy(this._camLerp.pos);
+      this.controls.target.copy(this._camLerp.target);
+      this._camLerp = null;
+    }
+    this.resize();
+    this._reframe(true);
+    this._startLoop();
+    for (const ev of this._pendingEvents.splice(0)) this.event(ev);
+    await this._nextFrame();
+    await this._nextFrame();
+    this.renderer.domElement.style.opacity = '1';
+    if (this.labelsEl) Object.assign(this.labelsEl.style, { opacity: '1', visibility: 'visible' });
+    console.info('[Greenhouse3D] initialized');
 
-      if (this._pendingPreset) {
-        this.setCamera(this._pendingPreset);
-        this._pendingPreset = null;
-      }
-
-      this._startLoop();
-      // Loaded in the World: have the shaders that only the switch to Minimal uses ready too
-      if (!this.minimal.on) {
-        for (const object of [...this.minimal.fields, this.minimal.edges[0]]) this.renderer.compileAsync(object, this.camera, this.scene);
-      }
-      console.info('[Greenhouse3D] initialized');
-    } catch (err) {
-      console.error('[Greenhouse3D] init error:', err);
-      this._renderFallback('WebGL initialization failed.');
+    if (this.minimal.settledOn) {
+      this._warmWorld(); // loaded in Minimal: nothing of the World has been compiled or uploaded yet
+    } else {
+      // Have the shaders that only the switch to Minimal uses ready too
+      for (const object of [...this.minimal.fields, this.minimal.edges[0]]) this.renderer.compileAsync(object, this.camera, this.scene);
     }
   }
 
-  _hasWebGL() {
-    try {
-      const c = document.createElement('canvas');
-      return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-    } catch {
-      return false;
+  _nextFrame() {
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  /** Lets the page paint and handle input before the next piece of work. */
+  _nextTask() {
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  }
+
+  _hideUntilReady() {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (const el of [this.renderer.domElement, this.labelsEl]) {
+      if (!el) continue;
+      el.style.opacity = '0';
+      if (!reduced) el.style.transition = 'opacity 600ms ease';
     }
+    if (this.labelsEl) this.labelsEl.style.visibility = 'hidden';
   }
 
   _renderFallback(message) {
     if (!this.container) return;
     const box = document.createElement('div');
-    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#b8b8b2;background:#0c0c0c;font-family:var(--sans);';
-    box.innerHTML = `<div style="font-size:13px;font-weight:600;color:#f5f5f3;">3D Greenhouse</div><div style="font-size:12px;color:#b8b8b2;">${message}</div>`;
+    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:var(--ink-2,#b8b8b2);background:var(--bg,#0c0c0c);font-family:var(--sans);';
+    box.innerHTML = `<div style="font-size:13px;font-weight:600;color:var(--ink,#f5f5f3);">3D Greenhouse</div><div style="font-size:12px;">${message}</div>`;
     this.container.prepend(box);
   }
 
@@ -1368,14 +1416,14 @@ class GreenhouseScene {
    * Joins meshes that never move on their own into one mesh per material.
    * Each plant and tree keeps its own group so it can still sway.
    */
-  _mergeStaticMeshes() {
+  *_mergeStaticMeshes() {
     const swaying = [...this.plants, ...this.trees].map((p) => p.group);
     const inSwaying = (o) => { for (; o; o = o.parent) if (swaying.includes(o)) return true; return false; };
-    for (const group of swaying) this._mergeByMaterial(group, () => true);
-    this._mergeByMaterial(this.scene, (o) => !inSwaying(o));
+    for (const group of swaying) yield* this._mergeByMaterial(group, () => true);
+    yield* this._mergeByMaterial(this.scene, (o) => !inSwaying(o));
   }
 
-  _mergeByMaterial(root, accept) {
+  *_mergeByMaterial(root, accept) {
     root.updateWorldMatrix(true, true);
     const toRoot = root.matrixWorld.clone().invert();
     const buckets = new Map();
@@ -1403,6 +1451,7 @@ class GreenhouseScene {
       merged.userData.role = role;
       for (const m of meshes) m.removeFromParent();
       root.add(merged);
+      yield;
     }
   }
 
@@ -1884,7 +1933,7 @@ class GreenhouseScene {
     return ROLE.scenery;
   }
 
-  _buildMinimal() {
+  *_buildMinimal() {
     const tag = (o, role) => { if (o) o.userData.role = role; };
     for (const p of this.plants) tag(p.group, ROLE.plant);
     for (const id of ['sensor01', 'sensor02b']) tag(this.sensorNodes[id]?.root, ROLE.device);
@@ -1918,59 +1967,83 @@ class GreenhouseScene {
       if (o.isMesh && o.material.isMeshBasicMaterial && this._roleFor(o) === ROLE.device) o.userData.role = ROLE.signal;
     });
     this.minimal = new MinimalLayer(this);
-    this.minimal.build((m) => this._roleFor(m));
+    yield* this.minimal.build((m) => this._roleFor(m));
     this._fireflyOpacity = this.fireflies.material.opacity;
   }
 
+  /**
+   * Resolves with true at the moment the switch starts: at once, except while the World is still being
+   * prepared behind the Minimal view. Resolves with false if a later call replaced this one.
+   */
   setView(view, opts = {}) {
-    if (!this.ready || !this.minimal) {
+    if (!this.ready) {
       this._pendingView = view;
-      return;
+      return Promise.resolve(true);
     }
     if (this._warming) {
-      this._queuedWorld = view !== 'minimal'; // switches when the World shaders are ready
-      return;
+      this._queued?.resolve(false);
+      this._queued = null;
+      if (view === 'minimal') return Promise.resolve(true); // still showing it
+      return new Promise((resolve) => { this._queued = { view, opts, resolve }; });
     }
     this.minimal.set(view === 'minimal', opts);
     if ((this._activePreset || 'overview') === 'overview') this.setCamera('overview');
-    // Loaded straight into Minimal: nothing of the World has been compiled or uploaded yet
     if (this.minimal.settledOn && !this._worldDrawn) this._warmWorld();
+    return Promise.resolve(true);
   }
 
   /** Compiles and uploads the World and the transition in small steps, so the first switch does not freeze. */
   async _warmWorld() {
     this._warming = true;
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     try {
-      await frame(); // let the Minimal view appear first
-      await frame();
-      const objects = new Map();
-      this.scene.traverse((o) => { if (o.material) objects.set([o.material.uuid, o.castShadow, o.isInstancedMesh].join(), o); });
-      for (const texture of Object.values(this.textures)) {
-        await frame();
-        this.renderer.initTexture(texture);
-      }
-      const compiled = [];
-      let start = 0;
-      for (const object of objects.values()) {
-        if (performance.now() - start > 8) {
-          await frame();
-          start = performance.now();
-        }
-        compiled.push(this.renderer.compileAsync(object, this.camera, this.scene));
-      }
-      await Promise.all(compiled);
-      // The shadow pass and the driver finish their shaders only when something is drawn
-      for (const object of objects.values()) {
-        this._warmObject = object;
-        while (this._warmObject) await frame();
-      }
+      await this._nextFrame(); // let the Minimal view appear first
+      await this._nextFrame();
+      await this._prepare(true);
     } catch (err) {
       console.warn('[Greenhouse3D] warm-up failed:', err);
     }
     this._warming = false;
     this._worldDrawn = true;
-    if (this._queuedWorld) this.setView('world');
+    const queued = this._queued;
+    this._queued = null;
+    if (!queued) return;
+    this.setView(queued.view, queued.opts);
+    queued.resolve(true);
+  }
+
+  /** Uploads the textures, compiles the shaders and draws each material once: all of the World, or only what shows now. */
+  async _prepare(all) {
+    const objects = new Map();
+    const add = (o) => { if (o.material) objects.set([o.material.uuid, o.castShadow, o.isInstancedMesh].join(), o); };
+    if (all) this.scene.traverse(add);
+    else this.scene.traverseVisible(add);
+    for (const texture of Object.values(this.textures)) {
+      await this._nextFrame();
+      this.renderer.initTexture(texture);
+    }
+    const compiled = [];
+    let start = 0;
+    for (const object of objects.values()) {
+      if (performance.now() - start > 8) {
+        await this._nextFrame();
+        start = performance.now();
+      }
+      compiled.push(this.renderer.compileAsync(object, this.camera, this.scene));
+    }
+    await Promise.all(compiled);
+    // The shadow pass and the driver finish their shaders only when something is drawn
+    this._warmShadows = all;
+    start = 0;
+    for (const object of objects.values()) {
+      // Before the first frame several fit in one task; later the loop draws one just before its own frame covers it
+      if (this.rafId != null || performance.now() - start > 8) {
+        await this._nextFrame();
+        start = performance.now();
+      }
+      this._warmObject = object;
+      if (this.rafId == null) this._drawWarmObject();
+      while (this._warmObject) await this._nextFrame();
+    }
   }
 
   /** Draws one object into a single pixel; the frame rendered right after covers it. */
@@ -1987,7 +2060,7 @@ class GreenhouseScene {
     set(object, 'frustumCulled', false);
     this.renderer.setScissor(0, 0, 1, 1);
     this.renderer.setScissorTest(true);
-    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = this._warmShadows;
     this.renderer.render(this.scene, this.camera);
     this.renderer.setScissorTest(false);
     for (let i = restore.length - 1; i >= 0; i--) restore[i][0][restore[i][1]] = restore[i][2];
@@ -2377,6 +2450,17 @@ class GreenhouseScene {
       }
     }
 
+    // In a low strip (phones) the labels that do not fit are left out rather than stacked
+    const low = free.h < 200;
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i];
+      const fits = !this._noRoom && (!low || (p.h + 24 <= free.h && p.w + 16 <= free.w
+        && !placed.slice(0, i).some((q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - p.h / 2 - q.y + q.h / 2) < (p.h + q.h) / 2)));
+      if (fits) continue;
+      p.ui.root.style.display = 'none';
+      placed.splice(i--, 1);
+    }
+
     for (const p of placed) {
       p.ui.root.style.left = `${p.x.toFixed(1)}px`;
       p.ui.root.style.top = `${p.y.toFixed(1)}px`;
@@ -2405,7 +2489,7 @@ class GreenhouseScene {
     for (const id in this.eventLabels) {
       const ui = this.eventLabels[id];
       const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' ? this.fx.bridgePoint : this.platformAnchor;
-      if (now >= ui.until || !this._toScreen(world)) {
+      if (now >= ui.until || this._noRoom || !this._toScreen(world)) {
         if (ui.root.style.display !== 'none') ui.root.style.display = 'none';
         if (now >= ui.until) ui.count = 0;
         continue;
@@ -2452,6 +2536,10 @@ class GreenhouseScene {
           by = cy;
           ui.spot = i;
         }
+      }
+      if (free.h < 200 && least >= 1e5) {
+        ui.root.style.display = 'none';
+        continue;
       }
       placed.push({ x: bx, y: by, w, h });
       ui.root.style.left = `${bx.toFixed(1)}px`;
@@ -2505,7 +2593,13 @@ class GreenhouseScene {
   }
 
   event(ev) {
-    if (!this.ready || !ev) return;
+    if (!ev) return;
+    if (!this.ready) {
+      // Kept until the scene is there
+      this._pendingEvents.push(ev);
+      if (this._pendingEvents.length > MAX_PACKETS) this._pendingEvents.shift();
+      return;
+    }
     // Age is measured against the freshest event seen, so a viewer's wrong clock drops nothing
     const lag = Date.now() / 1000 - Number(ev.ts);
     if (Number.isFinite(lag)) {
@@ -2882,8 +2976,8 @@ class GreenhouseScene {
       this._pendingPreset = preset;
       return;
     }
-    const alias = preset === 'iso' || preset === 'reset' || preset === 'top' ? 'overview' : preset;
-    const spec = CAMERA_PRESETS[alias] || CAMERA_PRESETS.overview;
+    const alias = CAMERA_PRESETS[preset] ? preset : 'overview';
+    const spec = CAMERA_PRESETS[alias];
     this._activePreset = alias;
 
     this._camLerp = {
@@ -2911,7 +3005,9 @@ class GreenhouseScene {
     let y = top;
     let w = W - left - right;
     let h = H - top - bottom;
-    if (w < 320 || h < 200) {
+    // Too little room: the whole window frames the scene, and no label goes over the interface
+    this._noRoom = w < 280 || h < 100;
+    if (this._noRoom) {
       x = y = 0;
       w = W;
       h = H;
@@ -2949,6 +3045,8 @@ class GreenhouseScene {
   _reframe(instant = false) {
     if (!this.camera || !this._lastW) return;
     const goal = this._frameGoal();
+    // Asked again for what is already on the way: let that ease finish
+    if (!instant && this._frameTween && Object.keys(goal).every((key) => goal[key] === this._frameTween.goal[key])) return;
     if (instant || !this.frame || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       this._frameTween = null;
       this._applyFrame(goal);
@@ -2997,7 +3095,7 @@ class GreenhouseScene {
   }
 
   resize() {
-    if (!this.container || !this.renderer || !this.camera) return;
+    if (!this.ready || !this.container) return;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h || w < 10 || h < 10) return;
@@ -3007,15 +3105,23 @@ class GreenhouseScene {
     this.camera.aspect = w / h;
     // A lowered ratio stays until the size changes
     const sizeKey = `${w}x${h}@${window.devicePixelRatio}`;
-    if (sizeKey !== this._sizeKey) {
+    const resized = sizeKey !== this._sizeKey;
+    if (resized) {
       this._sizeKey = sizeKey;
       this._ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (w * h)));
       this._slowFor = 0;
       this._reframe(true);
+      // Setting the size clears the canvas, so it is only done when the size changes
+      this.renderer.setPixelRatio(this._ratio);
+      this.renderer.setSize(w, h, false);
+      this._shadowAge = Infinity;
     }
-    this.renderer.setPixelRatio(this._ratio);
-    this.renderer.setSize(w, h, false);
-    this._shadowAge = Infinity;
+    // Cleared, or back from another tab: draw before the next paint
+    if (resized || this.rafId == null) {
+      this._onScreen = true;
+      this._render(0);
+      this._updateCallouts();
+    }
     this._checkResumeLoop();
   }
 
@@ -3060,6 +3166,7 @@ class GreenhouseScene {
       this._ratio = Math.max(1, this._ratio - 0.25);
       this._slowFor = 0;
       this.renderer.setPixelRatio(this._ratio);
+      this.renderer.render(this.scene, this.camera); // the new size cleared the canvas
     }
   }
 
@@ -3295,6 +3402,7 @@ class GreenhouseScene {
 }
 
 const instance = new GreenhouseScene();
+ensureOverlayStyles(); // the wrapper has the view's colour before the scene exists
 
 window.Greenhouse3D = {
   init(containerEl) {
@@ -3310,7 +3418,7 @@ window.Greenhouse3D = {
     instance.setCamera(preset);
   },
   setView(view, opts) {
-    instance.setView(view, opts);
+    return instance.setView(view, opts);
   },
   resize() {
     instance.resize();

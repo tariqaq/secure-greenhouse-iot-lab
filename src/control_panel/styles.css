@@ -2317,34 +2317,64 @@ body[data-tab="live"] .cam-pills .s-pill.active {
 }
 body[data-tab="live"] .rail-r {
   display: flex;
-  gap: 10px;
-  padding: 6px;
+  padding: 4px;
 }
 body[data-tab="live"] .view-switch {
   height: 32px;
-  flex-shrink: 0;
+  flex: 1 0 auto;
 }
-body[data-tab="live"] .rail-r .ev-counts {
-  color: var(--ink-3);
-}
-body[data-tab="live"] .rail-r .ev-sep {
-  display: none;
-}
-body[data-tab="live"] .rail-r .ev-rate {
-  color: var(--ink-3);
+body[data-tab="live"] .cam-pills .s-pill {
+  flex: 1;
+  padding: 0 4px;
 }
 
 /* Events: on the first screen, scrolls away with the hero */
-body[data-tab="live"] .ev-panel {
+body[data-tab="live"] .ev-dock {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0;
   min-height: 160px;
   margin: 0 var(--edge) 16px;
+}
+body[data-tab="live"].no-scene .ev-dock {
+  flex: 0 0 360px;
+}
+body[data-tab="live"] .ev-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   backdrop-filter: blur(20px);
 }
-body[data-tab="live"].no-scene .ev-panel {
-  flex: 0 0 360px;
+body[data-tab="live"] .ev-panel .ev-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+body[data-tab="live"] .ev-toggle,
+body[data-tab="live"] .ev-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hair);
+  color: var(--ink);
+  cursor: pointer;
+}
+body[data-tab="live"] .ev-toggle {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: transparent;
+}
+body[data-tab="live"] .ev-toggle:hover {
+  border-color: var(--hair-hi);
+}
+body[data-tab="live"] .ev-handle {
+  display: none;
 }
 body[data-tab="live"] .ev-feed {
   flex: 1 1 0;
@@ -2380,9 +2410,50 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   body[data-tab="live"] .hero {
     padding-bottom: 24px;
   }
-  body[data-tab="live"] .ev-panel {
+  body[data-tab="live"] .ev-dock {
     align-self: flex-start;
     width: 320px;
+  }
+  /* Collapsed: the panel glides past the left edge and leaves a handle there */
+  body[data-tab="live"] .ev-panel {
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  body[data-tab="live"].events-collapsed .ev-panel {
+    transform: translateX(calc(-100% - var(--edge)));
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 320ms;
+  }
+  body[data-tab="live"] .ev-handle {
+    position: absolute;
+    top: 5px;
+    left: calc(-1 * var(--edge));
+    display: inline-flex;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px 0 10px;
+    border-left: none;
+    border-radius: 0 9999px 9999px 0;
+    background: var(--glass);
+    backdrop-filter: blur(20px);
+    font: 600 12px var(--sans);
+    opacity: 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 320ms;
+  }
+  body[data-tab="live"] .ev-handle b {
+    font-family: var(--mono);
+    color: var(--down);
+  }
+  body[data-tab="live"] .ev-handle b:empty {
+    display: none;
+  }
+  body[data-tab="live"].events-collapsed .ev-handle {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
   }
   /* One column at the right edge; app.js keeps its top below the readings */
   body[data-tab="live"] .chart-bar {
@@ -2393,35 +2464,14 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 184px;
+    width: 240px;
   }
   body[data-tab="live"] .rail.out:not(:has(:focus-visible)) {
     opacity: 0;
     visibility: hidden;
   }
-  body[data-tab="live"] .cam-pills {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  body[data-tab="live"] .cam-pills .s-pill {
-    padding: 0 4px;
-  }
   body[data-tab="live"] .rail-r {
     flex-direction: column;
-  }
-  body[data-tab="live"] .rail-r .ev-counts {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    padding: 0 8px 4px;
-  }
-  body[data-tab="live"] .rail-r .ev-stat b {
-    margin-left: auto;
-  }
-  body[data-tab="live"] .rail-r .ev-rate {
-    min-width: 7ch;
-    text-align: right;
   }
 }
 
@@ -2441,38 +2491,42 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   body[data-tab="live"]:not(.no-scene) .chart-bar {
     margin-bottom: clamp(100px, 16vh, 220px);
   }
-  body[data-tab="live"] .ev-panel {
-    flex: 0 0 170px;
+  body[data-tab="live"] .ev-dock {
+    flex: 0 0 auto;
+    min-height: 0;
     margin-top: auto;
+  }
+  /* Collapsed: only the head and the counters stay; app.js knows the 96px */
+  body[data-tab="live"] .ev-feed {
+    flex: none;
+    height: 96px;
+    transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  body[data-tab="live"].events-collapsed .ev-feed {
+    height: 0;
+    visibility: hidden;
+    transition-delay: 0s, 320ms;
+  }
+  body[data-tab="live"] .ev-toggle svg {
+    transform: rotate(-90deg);
+  }
+  body[data-tab="live"].events-collapsed .ev-toggle svg {
+    transform: rotate(90deg);
   }
   body[data-tab="live"] .ev-row {
     grid-template-columns: 8ch 15ch minmax(0, 1fr) auto;
   }
-  body[data-tab="live"] .rail-r {
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 3px;
+  body[data-tab="live"] .chart-bar {
+    justify-content: flex-start;
   }
-  body[data-tab="live"] .rail-r .ev-counts {
-    padding-right: 10px;
+  body[data-tab="live"] .rail {
+    width: 240px;
   }
 }
 
 @media (max-width: 560px) {
   body[data-tab="live"] .rail {
     width: 100%;
-  }
-  body[data-tab="live"] .cam-pills .s-pill {
-    flex: 1;
-  }
-  body[data-tab="live"] .rail-r {
-    justify-content: space-between;
-  }
-  body[data-tab="live"] .rail-r .ev-counts {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    line-height: 16px;
   }
   body[data-tab="live"] .ev-row {
     grid-template-columns: 8ch 14ch minmax(0, 1fr) auto;
@@ -2498,6 +2552,16 @@ body[data-tab="live"] .ev-row span:nth-child(3) {
   }
   body[data-tab="live"] .hero-r .metric-sep {
     height: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-tab="live"] .ev-dock :is(.ev-panel, .ev-handle) {
+    transform: none;
+    transition-property: opacity, visibility;
+  }
+  body[data-tab="live"] .ev-feed {
+    transition: none;
   }
 }
 
@@ -2606,6 +2670,7 @@ body[data-tab="live"] .sensor-callout {
   body[data-tab="live"] .app :is(.nav, .hero, .lower)::before,
   body[data-tab="live"] .app :is(.nav, .hero)::after,
   body[data-tab="live"] .ev-panel,
+  body[data-tab="live"] .ev-handle,
   body[data-tab="live"] .rail {
     backdrop-filter: none;
   }

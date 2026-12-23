@@ -287,7 +287,7 @@ export class MinimalLayer {
     this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   }
 
-  build(roleOf) {
+  *build(roleOf) {
     const mats = {
       [ROLE.scenery]: edgeMaterial(0xa9b2ba, 0.4, true),
       [ROLE.structure]: edgeMaterial(0x7b858e, 0.85, true),
@@ -312,6 +312,7 @@ export class MinimalLayer {
       line.renderOrder = 4;
       mesh.add(line);
       this.edges.push(line);
+      yield;
     }
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.29, 0, 0.5, -0.29, 0, 0, 0.58, 0]), 3));

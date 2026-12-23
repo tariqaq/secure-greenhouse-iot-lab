@@ -67,8 +67,10 @@
   let LAST_STREAMS = {};
 
   /* Live event stream and feed */
-  const FEED_ROWS = 40;
+  // Readings and refusals have their own limits, so about 24 readings a minute never push a denial out
+  const FEED_ROWS = { accepted: 150, other: 100 };
   const FEED = [];
+  const ACCEPTED_STAGES = ["broker", "bridge", "platform"];
   const ACCEPTED_TEXT = { broker: "published", bridge: "forwarded", platform: "stored" };
   let STREAM = null;
   let STREAM_UP = false;
@@ -327,10 +329,7 @@
       v.classList.toggle("active", v.id === `view-${tab}`);
     });
 
-    if (tab === "live") {
-      requestAnimationFrame(() => window.Greenhouse3D?.resize?.());
-      scheduleLayout();
-    }
+    if (tab === "live") scheduleLayout();
     if (tab === "logs") {
       LOG_AUTO_FOLLOW = true;
       LOG_PAUSED = false;
@@ -351,6 +350,8 @@
     if (tab === "live") {
       updateInsets();
       syncScroll();
+      // Draws one frame now, so the page change shows the scene and not an old picture
+      window.Greenhouse3D?.resize?.();
     }
   }
 
@@ -359,6 +360,26 @@
      ======================================================================== */
   const WIDE = window.matchMedia("(min-width: 1100px)");
   let LAYOUT_TIMER = 0;
+  const EV_FEED = 96; // px, the feed below 1100px (styles.css)
+  let EV_COLLAPSED = document.body.classList.contains("events-collapsed");
+
+  // What is out of sight takes no focus
+  function syncEvents() {
+    document.getElementById("ev-panel").inert = EV_COLLAPSED && WIDE.matches;
+    document.getElementById("ev-feed").inert = EV_COLLAPSED;
+    const btn = document.getElementById("ev-collapse");
+    btn.setAttribute("aria-expanded", String(!EV_COLLAPSED));
+    btn.setAttribute("aria-label", EV_COLLAPSED ? "Expand events" : "Collapse events");
+  }
+
+  function setEventsCollapsed(collapsed) {
+    EV_COLLAPSED = collapsed;
+    document.body.classList.toggle("events-collapsed", collapsed);
+    try { localStorage.setItem("gh_events_collapsed", collapsed ? "1" : "0"); } catch {}
+    syncEvents();
+    updateInsets(); // the end state, so the scene glides along
+    if (WIDE.matches) document.getElementById(collapsed ? "ev-expand" : "ev-collapse").focus({ preventScroll: true });
+  }
 
   // The part of the window the interface covers at scroll position 0
   function updateInsets() {
@@ -369,7 +390,7 @@
     let top = box(".nav").bottom;
     let left = 0;
     let right = 0;
-    const events = document.querySelector("#view-live .ev-panel:not(.hidden)");
+    const events = document.querySelector("#view-live .ev-dock:not(.hidden)");
     if (WIDE.matches) {
       // The camera column sits at half height, but never over the readings
       const bar = document.querySelector("#view-live .chart-bar");
@@ -379,13 +400,20 @@
       const l = box(".hero-l");
       const r = box(".hero-r");
       if (r.left - l.right < 1100) top = Math.max(top, l.bottom + y, r.bottom + y);
-      left = events ? events.getBoundingClientRect().right : 0;
+      if (events) {
+        left = EV_COLLAPSED ? document.getElementById("ev-expand").offsetWidth : events.getBoundingClientRect().right;
+      }
       right = width - box("#view-live .chart-bar").left;
     } else {
       top = box(".chart-bar").bottom + y;
     }
-    const under = !WIDE.matches && events ? events : document.querySelector("#view-live .lower");
-    const bottom = Math.max(0, window.innerHeight - under.getBoundingClientRect().top - y);
+    let under = document.querySelector("#view-live .lower").getBoundingClientRect().top;
+    if (!WIDE.matches && events) {
+      // Events lies at the bottom: its top once the feed has opened or closed
+      const head = document.getElementById("ev-panel").offsetHeight - document.getElementById("ev-feed").offsetHeight;
+      under = events.getBoundingClientRect().bottom - head - (EV_COLLAPSED ? 0 : EV_FEED);
+    }
+    const bottom = Math.max(0, window.innerHeight - under - y);
     window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
   }
 
@@ -412,9 +440,13 @@
 
   function watchLayout() {
     const sizes = new ResizeObserver(scheduleLayout);
-    document.querySelectorAll(".nav, .hero, .hero-r, .chart-bar, .live-first, .rail-r, .ev-panel").forEach(el => sizes.observe(el));
+    document.querySelectorAll(".nav, .hero, .hero-r, .chart-bar, .live-first, .rail-r, .ev-dock, .ev-panel").forEach(el => sizes.observe(el));
     window.addEventListener("resize", scheduleLayout);
     window.addEventListener("scroll", syncScroll, { passive: true });
+    syncEvents();
+    WIDE.addEventListener("change", syncEvents);
+    document.getElementById("ev-collapse").addEventListener("click", () => setEventsCollapsed(!EV_COLLAPSED));
+    document.getElementById("ev-expand").addEventListener("click", () => setEventsCollapsed(false));
     document.fonts.ready.then(scheduleLayout);
   }
 
@@ -991,32 +1023,55 @@
       set(`ev-${short}-rate`, live ? `${Number(tot[`${key}_rate`]).toFixed(1)}/s` : "offline");
     }
     const off = Object.entries(tot?.stages || {}).filter(([, s]) => s.online === false).map(([name]) => name);
+    set("ev-handle-den", tot?.denied > 0 ? Number(tot.denied).toLocaleString("en-US") : "");
     set("ev-off", off.length ? `offline: ${off.join(", ")}` : "");
   }
 
-  function addToFeed(ev) {
-    const accepted = ev.verdict === "accepted";
-    // A reading has one row that follows it through the stages, so readings never push denials out
-    const source = accepted && ev.stage === "platform" ? ev.detail : ev.source;
-    const key = accepted ? source : [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
-    let row; // the node of a reading moves with it
-    if (accepted) {
-      const old = FEED.findIndex(item => item.verdict === "accepted" && item.key === key);
-      if (old >= 0) [{ row }] = FEED.splice(old, 1);
+  // Every reading is its own row: the broker starts it, the later stages only change its text
+  function addReading(ev) {
+    const source = ev.stage === "platform" ? ev.detail : ev.source;
+    const stage = ACCEPTED_STAGES.indexOf(ev.stage);
+    const count = ev.count || 1;
+    // FEED is newest first. A broker event only joins a row that a faster later stage has just started
+    const item = stage >= 0 && FEED.find(it => it.verdict === "accepted" && it.source === source &&
+      Math.abs(ev.ts - it.ts) <= (stage ? 10 : 2) && (stage ? it.stage < stage : !it.published));
+    if (!item) {
+      FEED.unshift({ verdict: "accepted", ts: ev.ts, source, stage, published: stage === 0,
+        what: ACCEPTED_TEXT[ev.stage] || "accepted", count, dirty: true });
+      return;
     }
-    const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
-    const last = lastIdx >= 0 ? FEED[lastIdx] : null;
-    if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
-      last.ts = Math.max(last.ts, ev.ts);
-      last.count += ev.count || 1;
-      FEED.splice(lastIdx, 1);
-      FEED.unshift(last);
+    if (!stage) item.published = true;
+    if (stage > item.stage) {
+      item.stage = stage;
+      item.what = ACCEPTED_TEXT[ev.stage];
+    }
+    item.count = Math.max(item.count, count);
+    item.dirty = true;
+  }
+
+  function addToFeed(ev) {
+    if (ev.verdict === "accepted") {
+      addReading(ev);
     } else {
-      const what = accepted ? (ACCEPTED_TEXT[ev.stage] || "accepted") : ev.reason;
-      FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1, row });
+      const key = [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
+      const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
+      const last = lastIdx >= 0 ? FEED[lastIdx] : null;
+      if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
+        last.ts = Math.max(last.ts, ev.ts);
+        last.count += ev.count || 1;
+        last.dirty = true;
+        FEED.splice(lastIdx, 1);
+        FEED.unshift(last);
+      } else {
+        FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source: ev.source, what: ev.reason, count: ev.count || 1, dirty: true });
+      }
     }
     FEED.sort((a, b) => b.ts - a.ts);
-    if (FEED.length > FEED_ROWS) FEED.length = FEED_ROWS;
+    const kept = { accepted: 0, other: 0 };
+    for (let i = 0; i < FEED.length; i++) {
+      const kind = FEED[i].verdict === "accepted" ? "accepted" : "other";
+      if (++kept[kind] > FEED_ROWS[kind]) FEED.splice(i--, 1);
+    }
     // At most 5 redraws a second, however fast events arrive
     if (!FEED_TIMER) FEED_TIMER = setTimeout(renderFeed, Math.max(0, 200 - (performance.now() - FEED_DRAWN)));
   }
@@ -1041,6 +1096,11 @@
         item.row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
       }
       const row = item.row;
+      // Rows that stay are not moved in the document, so nothing restarts or jumps
+      if (row === next) next = next.nextElementSibling;
+      else box.insertBefore(row, next);
+      if (!item.dirty) continue;
+      item.dirty = false;
       row.className = `ev-row ${item.verdict}`;
       row.dataset.ts = item.ts;
       const cells = [
@@ -1049,13 +1109,12 @@
         item.what,
         item.count > 1 ? `×${item.count}` : "",
       ];
-      cells.forEach((text, k) => { row.children[k].textContent = text ?? ""; });
+      cells.forEach((text, k) => {
+        if (row.children[k].textContent !== String(text ?? "")) row.children[k].textContent = text ?? "";
+      });
       row.title = cells.filter(Boolean).join(" ");
       // A narrow panel gives a long reason its own line
       row.classList.toggle("long", String(item.what).length > 12);
-      // Rows that stay are not moved in the document, so nothing restarts or jumps
-      if (row === next) next = next.nextElementSibling;
-      else box.insertBefore(row, next);
       if (fresh && !still) {
         row.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
           { duration: 220, easing: "ease-out" });
@@ -1736,16 +1795,21 @@
     // 3D view: real world or wireframe construct
     const viewSwitch = document.querySelector(".view-switch");
     let fadeTimer = 0;
-    const setView = (view, opts) => {
+    const paintView = (view, opts) => {
       // Colours cross-fade only after a click, not at start or on a tab change
       clearTimeout(fadeTimer);
       document.body.classList.toggle("scene-fade", !opts?.instant);
       fadeTimer = setTimeout(() => document.body.classList.remove("scene-fade"), 1600);
       document.body.dataset.scene = view;
+    };
+    const setView = (view, opts) => {
       viewSwitch.dataset.view = view;
       viewSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.view === view)));
-      window.Greenhouse3D?.setView?.(view, opts);
       try { localStorage.setItem("gh_scene_view", view); } catch {}
+      // The switch answers at once; the colours turn together with the scene, which may still be loading
+      const started = window.Greenhouse3D?.setView?.(view, opts);
+      if (started && !opts?.instant) started.then(ok => { if (ok) paintView(view, opts); });
+      else paintView(view, opts);
     };
     viewSwitch?.addEventListener("click", e => {
       const btn = e.target.closest("button[data-view]");
