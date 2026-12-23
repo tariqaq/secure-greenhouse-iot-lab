@@ -108,9 +108,11 @@ The page has to run well on the GPU that the browser uses, integrated or dedicat
 - Frames follow `requestAnimationFrame`, so the frame rate never exceeds the refresh rate of the display. A page cannot switch vsync off.
 - The scene measures its real frame time and sets one of three levels: `high`, `medium`, `low`. It writes the level to `body[data-gpu]`, so the interface can follow. The first level comes from the GPU name and a short measurement; the browser remembers the result for this GPU and window size.
 - The level goes down quickly when frames are slow and up only after a long calm time, so it never swings.
-- Levels change resolution, shadow size and rate, plant density, glow and film layers, and the blur of the acrylic surfaces. The place looks the same at every level.
+- Levels change resolution, shadow size and rate, plant density and the blur of the acrylic surfaces (7, 1 and 0 blurred surfaces at the top). The place looks the same at every level.
+- `?gpu=high`, `?gpu=medium` and `?gpu=low` fix the level for tests. Software rendering always uses the lowest level.
 - Nothing is drawn while the browser tab is hidden, another tab of the app is open, or the 3D view is switched off.
-- Target: refresh rate on a dedicated GPU, at least 60 fps on an integrated GPU at 1600x830.
+- Target: refresh rate on a dedicated GPU, at least 60 fps on an integrated GPU at 1600x830. The target for integrated GPUs is not measured: the laptop runs in NVIDIA-only mode.
+- Status: published as `45f9ae5`.
 
 ### Small changes after round 3 (user, 24 December 2026)
 
@@ -126,6 +128,8 @@ The data starts at the real sensors of the cardboard model. There are no other s
 | `sensor02b`, Zone B | DHT11 (blue) in the floor hole |
 
 - Status lights, pulses, labels, arcs and the Zone A / Zone B cameras use the positions of these two sensors (`anchors.dht22`, `anchors.dht11`).
+- Each arc rises straight up from its sensor. The floating posts above the planters are gone. A thin line leads from each Zone label to its sensor, and no label covers the sign "Smart Greenhouse".
+- The board stands 0.6 cm higher than before in the model, so that both sensors show above the floor.
 - The mapping is one table in `scene3d.js`, so it can change together with the hardware plan. Today both lanes carry simulated readings. The plan for `SR-13` lets the ESP32 with both sensors replace `sensor01` only.
 
 ## 3. Interface between the parts
@@ -138,8 +142,8 @@ The data starts at the real sensors of the cardboard model. There are no other s
 
 | Part | Files |
 |---|---|
-| Scene | `src/control_panel/scene3d.js`, `src/control_panel/minimal.js` |
-| Page | `src/control_panel/index.html`, `src/control_panel/styles.css`, `src/control_panel/motion.css`, `src/control_panel/app.js`, `src/control_panel/server.py` (serves `motion.css`) |
+| Scene | `src/control_panel/scene3d.js`, `src/control_panel/minimal.js`, `src/control_panel/greenhouse_model.js`, `src/control_panel/farm_fields.js`, `src/control_panel/farm_buildings.js` |
+| Page | `src/control_panel/index.html`, `src/control_panel/styles.css`, `src/control_panel/acrylic.css`, `src/control_panel/motion.css`, `src/control_panel/app.js`, `src/control_panel/server.py` (serves `motion.css`) |
 | Preview server | `D:\iot_secure_gh\build\live_preview_server\`, outside git, deleted after the decision |
 
 The preview server sends the page files of the branch and passes `/api/` on to the running Control Panel on port 8788, so the preview shows the real lab. It listens on `127.0.0.1` only.
@@ -152,8 +156,15 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 |---|---|
 | Frame rate at the top, while scrolling and at the bottom | 160 to 165 fps (first version); 165 fps at the top after round 2 |
 | Interaction checks after round 2, commit `ace8924`, in World and in Minimal | 32 of 32 passed in each view |
+| Interaction checks after round 4, in World and Minimal at `high`, in Minimal at `medium` and `low` | 59 of 59 passed in each run; all checks passed again on the published commit `45f9ae5` in World and Minimal |
+| Frame rate at 1534x958, pixel ratio 1.25, levels high / medium / low | World 165 / 164 / 165 fps, Minimal 163 / 165 / 165 fps; the frame rate of the display is the limit |
+| Draw calls and triangles at high / medium / low | World 74 / 72 / 73 calls, 330 000 / 300 000 / 267 000 triangles; Minimal 56 to 57 calls, 45 000 triangles |
+| Artificial load on the scene for 20 s (drawn 24 times per frame) | Level goes down to `low`; after the load it is back at `high` in 75 s and stays there |
+| Artificial load for 90 s | Level only goes down, no try upwards |
+| Software renderer, 1280x720 | Lowest level from the start, 5 to 6 fps |
+| 20 changes World / Minimal and 20 changes Live / Logs | No growth of geometries, textures and programs; JavaScript memory 16.8 to 17.1 MB |
 | Ten fast tab clicks | Correct tab at the end. It failed once in an early run; 40 more click rounds did not fail. Cause unknown |
-| Python tests on the branch | all passed |
+| Python tests on the branch | 105 of 105 passed |
 | Longest blocked time while loading, empty shader cache | World 553 ms before, 208 ms now; Minimal 407 ms before, 113 ms now |
 | Worst frame while loading, empty shader cache | World 4117 ms before, 210 ms now; Minimal 1859 ms before, 115 ms now |
 | 3D view fully visible after loading | Empty cache: World 2.0 s, Minimal 1.7 s. Warm cache: World 2.0 s, Minimal 1.2 s (0.6 s and 0.5 s before) |
@@ -164,6 +175,8 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 
 ## 6. Not tested
 
+- Integrated GPUs (the laptop runs in NVIDIA-only mode)
+- The board in ESP32 mode with real readings
 - A real touch screen
 - Brave in a visible window
 - Reduced motion for collapsing Events
