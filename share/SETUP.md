@@ -116,6 +116,7 @@ If you use another firewall, such as one from an antivirus program, add the same
 | Configuration | `C:\Program Files\mosquitto\mosquitto.conf`, from `deploy\broker\secure.conf` |
 | Certificates | `C:\ProgramData\greenhouse-lab\pki`: `ca.crt`, `broker.crt`, `broker.key`, `revoked.crl` |
 | ACL and log | `C:\ProgramData\greenhouse-lab\acl` and `mosquitto.log` |
+| Log access | Your Windows account must be able to read `mosquitto.log`. Mosquitto creates it for SYSTEM only |
 | Listener | `192.168.56.1:8883`, mutual TLS. Port 1883 stays closed |
 
 Already have Mosquitto? Your configuration is saved first as `mosquitto.conf.before-greenhouse`. Copy it back to undo.
@@ -148,6 +149,7 @@ Run **4_Check.bat** first.
 | `No SSH login` | Wait until the VM window shows `login:`, then run 2_Start.bat again |
 | Kernel `soft lockup` messages in the VM window | Shut down, then `VBoxManage modifyvm iot_ubuntu_server --paravirtprovider hyperv` |
 | Mosquitto is not listening after a restart | Run 2_Start.bat. The service can start before the adapter has its address |
+| `logshipper stopped right after starting` | Use the newest `greenhouse.ps1` and run 1_Setup.bat again. By hand, in an administrator PowerShell: `icacls C:\ProgramData\greenhouse-lab\mosquitto.log /grant "${env:USERNAME}:R"` |
 | Another network uses `192.168.56.x` | Disconnect it, often another VM tool or a VPN |
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run 1_Setup.bat again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |

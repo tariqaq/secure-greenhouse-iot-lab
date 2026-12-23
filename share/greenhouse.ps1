@@ -2,7 +2,8 @@
 # Run it through 1_Setup.bat, 2_Start.bat, 3_Stop.bat or 4_Check.bat. SETUP.md explains every step.
 param(
     [ValidateSet('setup', 'start', 'stop', 'check', 'admin')][string]$Action = 'setup',
-    [switch]$Lan
+    [switch]$Lan,
+    [string]$LabUser = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 )
 $ErrorActionPreference = 'Stop'
 # Started from PowerShell 7, Windows PowerShell inherits a module path it cannot use
@@ -22,6 +23,7 @@ $Repo = Join-Path $Base 'iotproject'
 $VmDir = Join-Path $Base 'iot_ubuntu_server'
 $Python = Join-Path $Repo '.local\Scripts\python.exe'
 $BrokerData = 'C:\ProgramData\greenhouse-lab'
+$BrokerLog = "$BrokerData\mosquitto.log"
 $BrokerDir = 'C:\Program Files\mosquitto'
 $VBoxDir = if ($env:VBOX_MSI_INSTALL_PATH) { $env:VBOX_MSI_INSTALL_PATH } else { 'C:\Program Files\Oracle\VirtualBox\' }
 $VBoxManage = Join-Path $VBoxDir 'VBoxManage.exe'
@@ -84,7 +86,19 @@ function Tunnel { LabProcess 'ssh' '1880:127\.0\.0\.1:1880' }
 # Arguments must not contain spaces: Start-Process does not quote them
 function StartHidden([string]$Exe, [string[]]$Arguments) {
     $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru
-    if ($proc.WaitForExit(4000)) { throw "$($Arguments -join ' ') stopped right after starting" }
+    if (-not $proc.WaitForExit(4000)) { return }
+    # Run it once more only to read the error. A normal start keeps its own hidden window.
+    $name = if ($Arguments[0] -like '*.py') { [IO.Path]::GetFileNameWithoutExtension($Arguments[0]) } else { 'SSH tunnel' }
+    $errors = Join-Path $env:TEMP 'greenhouse-error.log'
+    $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru -RedirectStandardError $errors -RedirectStandardOutput "$errors.out"
+    if (-not $proc.WaitForExit(8000)) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    $reason = Get-Content -LiteralPath $errors -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 1
+    throw "$name stopped right after starting. $reason Details: $errors"
+}
+
+# Mosquitto creates its log so that only SYSTEM can read it. The log shipper and the panel need it too.
+function LogReadable {
+    try { [IO.File]::Open($BrokerLog, 'Open', 'Read', 'ReadWrite, Delete').Close(); $true } catch { $false }
 }
 
 function SameFile([string]$A, [string]$B) {
@@ -110,6 +124,7 @@ function AdminNeeds {
     foreach ($file in @('ca.crt', 'broker.crt', 'broker.key', 'revoked.crl')) { $same = $same -and (SameFile "$Repo\.local\pki\$file" "$BrokerData\pki\$file") }
     if (-not $same) { $needs += 'Mosquitto configuration' }
     if (-not (PortOpen $HostIp 8883)) { $needs += 'Mosquitto listening on 8883' }
+    if (-not (LogReadable)) { $needs += 'Mosquitto log access' }
     $needs
 }
 
@@ -117,7 +132,7 @@ function RunAdmin {
     $needs = @(AdminNeeds)
     if (-not $needs) { Good 'Mosquitto, firewall rule and hosts entry already match'; return }
     Info "Administrator rights are needed for: $($needs -join ', ')"
-    $proc = Start-Process powershell -Verb RunAs -PassThru -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ""$PSCommandPath"" -Action admin"
+    $proc = Start-Process powershell -Verb RunAs -PassThru -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ""$PSCommandPath"" -Action admin -LabUser $LabUser"
     if ($proc.ExitCode) { throw "The administrator step failed. Details: $Base\admin.log" }
     $left = @(AdminNeeds)
     if ($left) { throw "Still not right after the administrator step: $($left -join ', '). Details: $Base\admin.log" }
@@ -159,7 +174,9 @@ function DoAdmin {
     & sc.exe failureflag mosquitto 1 | Out-Null
     & (Join-Path $Repo 'scripts\configure-secure-broker.ps1')
     for ($i = 0; $i -lt 10 -and -not (PortOpen $HostIp 8883); $i++) { Start-Sleep 1 }
-    if (-not (PortOpen $HostIp 8883)) { throw "Mosquitto runs but does not listen on ${HostIp}:8883. See $BrokerData\mosquitto.log" }
+    if (-not (PortOpen $HostIp 8883)) { throw "Mosquitto runs but does not listen on ${HostIp}:8883. See $BrokerLog" }
+    & icacls $BrokerLog /grant "*${LabUser}:R" | Out-Null
+    if ($LASTEXITCODE) { throw "Could not give your account read access to $BrokerLog" }
     Good "Mosquitto listens on ${HostIp}:8883 with mutual TLS"
 }
 
@@ -252,7 +269,7 @@ function SetupVm {
 function StartLab {
     Step 'Starting'
     if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run 1_Setup.bat." }
-    if (-not (PortOpen $HostIp 8883)) { RunAdmin }
+    if (-not (PortOpen $HostIp 8883) -or -not (LogReadable)) { RunAdmin }
     Good "Mosquitto on ${HostIp}:8883"
     if ((VmInfo 'VMState') -ne 'running') { Info 'Starting the VM. The first start takes a few minutes.'; VBox startvm $Vm --type gui | Out-Null }
     $limit = (Get-Date).AddMinutes(8)
@@ -319,7 +336,7 @@ function CheckLab {
         $rows += , @('VM state', 'running', "$(VmInfo 'VMState')")
     }
     $needs = @(AdminNeeds)
-    foreach ($item in @("Firewall rule $RuleName", "hosts entry $HostsName", 'Mosquitto', 'Mosquitto configuration', 'Mosquitto listening on 8883')) {
+    foreach ($item in @("Firewall rule $RuleName", "hosts entry $HostsName", 'Mosquitto', 'Mosquitto configuration', 'Mosquitto listening on 8883', 'Mosquitto log access')) {
         $rows += , @($item, 'right', "$(if ($needs -contains $item) { 'wrong' } else { 'right' })")
     }
     $rows += , @('Plain MQTT 1883', 'closed', "$(if (PortOpen $HostIp 1883) { 'open' } else { 'closed' })")
