@@ -75,11 +75,12 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
 - **Stop in the launcher (24 Dec, 00:49):** the first real click turned off the VM, Mosquitto and tunnel, but the panel, sensors and log shipper kept running and the window said "Done". They had been started from an administrator terminal, and Windows does not let a normal program see or end those. `Greenhouse.exe` now always runs as administrator, and Stop reports an error if any program is left. Stop from an administrator terminal then ended everything: 0 processes and 0 ports left.
 - **Start in the administrator launcher (24 Dec, 00:57):** clicked by the user; everything came up and readings reached Mobius.
-- **Not tested:** Stop, Update and Check clicked in the administrator launcher, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
+- **Stop in the administrator launcher (24 Dec, about 01:00):** clicked by the user; everything ended. The window then showed the log shipper as "unknown", because only the stopped Control Panel reported it. The launcher now looks in the process list when the panel is off.
+- **Not tested:** Update and Check clicked in the administrator launcher, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
 
 ## Running State (checked 24 Dec 2026, 00:58 +08:00)
 
-- The user started the lab with `Greenhouse.exe`, running as administrator, with LAN on. Mosquitto, the VM, tunnel, log shipper, Control Panel, both sensors and the bridge run. 30 readings forwarded, 0 rejected, all five event sources online.
+- The user stopped everything with the launcher at about 01:00 and it was off at 01:01. Before that: the user started the lab with `Greenhouse.exe`, running as administrator, with LAN on. Mosquitto, the VM, tunnel, log shipper, Control Panel, both sensors and the bridge run. 30 readings forwarded, 0 rejected, all five event sources online.
 - The panel runs with `--lan` and the tunnel binds `0.0.0.0`. Other devices are view-only.
 - The Mosquitto service restarts after a failure.
 - Tests: 81 Python tests and `node tests/monitoring.test.cjs` pass.

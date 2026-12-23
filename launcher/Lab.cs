@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
@@ -23,6 +24,7 @@ namespace Greenhouse
         public string Vm = "unknown";        // VirtualBox VMState, or missing, novbox, unknown
         public bool Grafana, NodeRed, PanelPort, Lan;
         public Dictionary<string, object> State; // /api/state, null when the panel does not answer
+        public bool? ShipperFound;               // from the process list, only read without the panel
 
         public bool MosquittoUp { get { return Mosquitto == "running" && Listening; } }
         public bool TunnelUp { get { return Grafana && NodeRed; } }
@@ -31,7 +33,7 @@ namespace Greenhouse
             get
             {
                 object v = Get(State, "host_stats", "logshipper_running");
-                return v is bool ? (bool?)v : null;
+                return v is bool ? (bool?)v : ShipperFound;
             }
         }
         public bool AllUp
@@ -77,7 +79,28 @@ namespace Greenhouse
             ReadListeners(s, listeners);
             s.Vm = VmState();
             if (s.PanelPort) s.State = PanelState();
+            if (s.State == null) s.ShipperFound = FindShipper();
             return s;
+        }
+
+        // The same match as in greenhouse.ps1: the log shipper of this repository
+        bool? FindShipper()
+        {
+            try
+            {
+                using (var search = new ManagementObjectSearcher("SELECT CommandLine, ExecutablePath FROM Win32_Process WHERE Name LIKE 'python%'"))
+                using (var found = search.Get())
+                    foreach (ManagementBaseObject process in found)
+                    {
+                        string command = (process["CommandLine"] + "").Replace('/', '\\');
+                        string all = process["ExecutablePath"] + " " + command;
+                        if (command.IndexOf(@"src\logshipper.py", StringComparison.OrdinalIgnoreCase) >= 0
+                            && all.IndexOf(repo.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                    }
+                return false;
+            }
+            catch (ManagementException) { return null; }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
         }
 
         void ReadFake(Snapshot s)

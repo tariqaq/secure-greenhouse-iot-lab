@@ -45,7 +45,7 @@ try {
 '@
     $sources = @($names | Where-Object { $_ -like '*.cs' } | ForEach-Object { Join-Path $PSScriptRoot $_ })
     & $csc /nologo /target:winexe /optimize+ /warn:4 /warnaserror+ "/out:$Out" "/win32icon:$PSScriptRoot\app.ico" "/win32manifest:$temp\app.manifest" `
-        /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll @sources "$temp\hash.cs"
+        /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Management.dll /r:System.Web.Extensions.dll @sources "$temp\hash.cs"
     if ($LASTEXITCODE) { throw 'csc failed' }
     Write-Host "Built $Out"
     Write-Host "Source hash $hash"
