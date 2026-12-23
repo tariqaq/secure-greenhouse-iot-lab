@@ -691,7 +691,7 @@ function StartLab {
     }
     if ($forwarded -lt 2) { throw 'The panel runs, but no reading reached Mobius. Run Check.' }
     Good "Readings reach Mobius ($forwarded so far)"
-    if (-not $NoBrowser) { Start-Process $PanelUrl }
+    if (-not $NoBrowser) { Start-Process explorer.exe $PanelUrl } # opens the browser without administrator rights
     Good "Running at $PanelUrl"
 }
 
@@ -702,14 +702,28 @@ function RunServices {
     Good 'Tunnel, log shipper and Control Panel checked'
 }
 
+$LabPrograms = @('Sensors and bridge', 'Control Panel', 'Log shipper', 'SSH tunnel')
+# Windows hides the command line of a program that runs as administrator from one that does not.
+# Such a program is still recognised by the lab port that it holds.
+function HiddenOwner($All, [int[]]$Ports) {
+    $owners = @(Get-NetTCPConnection -State Listen -LocalPort $Ports -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess })
+    @($All | Where-Object { -not $_.CommandLine -and $owners -contains $_.ProcessId })
+}
+function StillRunning {
+    $all = Procs
+    if (Feeders $all) { 'Sensors and bridge' }
+    if ((Panel $all) -or (HiddenOwner $all 8788)) { 'Control Panel' }
+    if (Shipper $all) { 'Log shipper' }
+    if ((Tunnel $all) -or (HiddenOwner $all 3000, 1880)) { 'SSH tunnel' }
+}
 function StopLab {
     Step 'Stopping'
     StopPanel
-    Good 'Sensors, bridge and Control Panel stopped'
     EndProcesses (Shipper)
-    Good 'Log shipper stopped'
     EndProcesses (Tunnel)
-    Good 'SSH tunnel stopped'
+    for ($i = 0; $i -lt 10 -and (StillRunning); $i++) { Start-Sleep 1 }
+    $left = @(StillRunning)
+    foreach ($name in $LabPrograms) { if ($left -contains $name) { Warn "$name still running" } else { Good "$name stopped" } }
     if ((Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and @('running', 'paused') -contains (VmInfo 'VMState')) {
         if ((VmInfo 'VMState') -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
         InVm 'sudo systemctl poweroff' | Out-Null
@@ -728,9 +742,10 @@ function StopLab {
                 Grant
                 Stop-Service mosquitto
             }
-        } catch { Warn "Mosquitto still runs: $($_.Exception.Message)"; return }
+        } catch { throw "Mosquitto still runs: $($_.Exception.Message)" }
     }
     Good 'Mosquitto stopped'
+    if ($left) { throw "Still running: $($left -join ', ').$(if (-not (IsAdmin)) { ' Started as administrator, so only an administrator can stop it. Use Greenhouse.exe.' })" }
 }
 
 function CheckLab {

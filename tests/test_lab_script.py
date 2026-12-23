@@ -113,6 +113,21 @@ class ScriptTests(unittest.TestCase):
                               "EndProcesses @(@{ProcessId=$p.Id});$p.WaitForExit(5000)")
         self.assertEqual((code, out.strip()), (0, "True"), out)
 
+    def test_stop_fails_when_a_program_survives(self):
+        mocks = ("$LabPrograms='Control Panel','Log shipper';$VBoxManage='Z:/none';function Step{};function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};"
+                 "function StopPanel{};function EndProcesses{};function Shipper{};function Tunnel{};function Start-Sleep{};function Get-Service{};"
+                 "function IsAdmin{$true};function StillRunning{%s};try{StopLab}catch{'STOP '+$_.Exception.Message}")
+        out = functions(mocks % "'Log shipper'")[1]
+        self.assertIn("Control Panel stopped", out)
+        self.assertIn("STOP Still running: Log shipper.", out)
+        self.assertNotIn("STOP", functions(mocks % "")[1])
+
+    def test_program_with_a_hidden_command_line_is_found_by_its_port(self):
+        code, out = functions("function Get-NetTCPConnection{@{OwningProcess=7}};"
+                              "(HiddenOwner @(@{ProcessId=7;CommandLine=$null},@{ProcessId=8;CommandLine=$null}) 8788).ProcessId;"
+                              "@(HiddenOwner @(@{ProcessId=7;CommandLine='node app'}) 3000).Count")
+        self.assertEqual(out.split(), ["7", "0"], out)
+
     def test_start_applies_the_lan_switch(self):
         def run(lan, panel, tunnel):
             code, out = functions("function Procs{1};function Good{};function StopPanel{'panel'|Write-Host};function EndProcesses($P){'tunnel'|Write-Host};"

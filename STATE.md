@@ -66,18 +66,19 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 
 Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observed on this laptop:
 
-- **Start and stop:** stop 8 to 9 s, full start 63 to 89 s until readings reach Mobius, no administrator prompt.
+- **Start and stop:** stop 8 to 9 s, full start 63 to 89 s until readings reach Mobius, without extra administrator prompts.
 - **New laptop, rehearsed here:** GitHub clone in a new folder with a space in its name, then setup from one chosen file: 86 s. 26 keys imported, Python environment built, lab running from the clone. The VM and Mosquitto already existed. Unpacking the 3.8 GB VM file was tested separately: 54 s.
 - **Update:** the clone was one commit behind. It pulled and restarted only what changed in 7 s.
 - **LAN switch:** changing it on a running lab and pressing Start moves the panel and tunnel between `127.0.0.1` and `0.0.0.0`. Other devices get `403` for controls (unit test).
 - **Real denials:** 9 of 9 kinds shown once, right layer and reason, in under 1 s. 1,000 bad messages in 10 s gave exactly 1,000 denials and a `brute-force` alert in 0.97 s.
 - **Independent review:** 8 findings, all fixed. 79 Python tests and `node tests/monitoring.test.cjs` pass.
 - **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
-- **Not tested:** clicks in the launcher window on the real lab, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
+- **Stop in the launcher (24 Dec, 00:49):** the first real click turned off the VM, Mosquitto and tunnel, but the panel, sensors and log shipper kept running and the window said "Done". They had been started from an administrator terminal, and Windows does not let a normal program see or end those. `Greenhouse.exe` now always runs as administrator, and Stop reports an error if any program is left. Stop from an administrator terminal then ended everything: 0 processes and 0 ports left.
+- **Not tested:** the administrator version of the launcher window, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
 
 ## Running State (checked 23 Dec 2026, 23:08 +08:00)
 
-- The lab is up, started with `launcher/greenhouse.ps1` for this laptop only (no `--lan`).
+- The lab was shut down on 24 Dec at 00:52. Before that it was up, started with `launcher/greenhouse.ps1` for this laptop only (no `--lan`).
 - The points below are from the check at 05:55 on the same day.
 
 - All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.

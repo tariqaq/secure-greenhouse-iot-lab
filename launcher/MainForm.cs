@@ -422,7 +422,8 @@ namespace Greenhouse
 
         void Open(string url)
         {
-            try { Process.Start(url); }
+            // Through the desktop, so that the browser does not get administrator rights
+            try { Process.Start("explorer.exe", "\"" + url + "\""); }
             catch (System.ComponentModel.Win32Exception e) { SetMessages(null, e.Message); }
         }
 

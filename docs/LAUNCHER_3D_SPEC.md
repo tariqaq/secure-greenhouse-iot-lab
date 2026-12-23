@@ -9,6 +9,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 | VM and keys on a friend's laptop | Use the files they already have from Drive. A new person needs the Drive files once. Everything else comes from `git pull` |
 | Launcher | Small window with a tray icon. Closing the window keeps it running |
 | Mosquitto | One administrator prompt, then the launcher can start and stop the service |
+| Administrator rights | `Greenhouse.exe` always runs as administrator and asks when it opens (user, 24 December 2026). Pages open in the browser with normal rights |
 | Updates | An Update button. Nothing is pulled without a click |
 | Rejected packets | Show only what really happens. No attack buttons |
 | 3D look | Red packets only. No attacker object |

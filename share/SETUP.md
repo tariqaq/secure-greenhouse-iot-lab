@@ -24,9 +24,9 @@ Mosquitto and Python are installed for you.
    ```
 
 3. Download `iot_ubuntu_server.zip` and `iotproject.zip` from the shared Drive folder. Keep both in one folder. Do not unzip them.
-4. Open `iotproject\Greenhouse.exe`.
-5. Click **Choose file** and select `iot_ubuntu_server.zip`. The keys are taken from `iotproject.zip` next to it.6. Accept the administrator prompts. There are one or two: one if VirtualBox needs a new network adapter, and one for Mosquitto, the firewall rule and the `hosts` file.
-7. Wait. Unpacking and the first VM start take several minutes. The browser opens `http://127.0.0.1:8788` when readings arrive.
+4. Open `iotproject\Greenhouse.exe` and accept the administrator prompt. It appears each time you open the launcher.
+5. Click **Choose file** and select `iot_ubuntu_server.zip`. The keys are taken from `iotproject.zip` next to it.
+6. Wait. Unpacking and the first VM start take several minutes. The browser opens `http://127.0.0.1:8788` when readings arrive.
 
 If setup stops, the window shows the reason. Fix it and click the button again. It continues where it stopped.
 
@@ -146,6 +146,7 @@ Already have Mosquitto? Your configuration is saved first as `mosquitto.conf.bef
 ### Without the window
 
 ```powershell
+# In an administrator PowerShell, like the launcher
 powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action setup -File "C:\Downloads\iot_ubuntu_server.zip"
 powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start
 powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action stop
@@ -168,6 +169,7 @@ Click **Check** first.
 | Update says that files were changed | Run `git status` in `iotproject` and undo or commit your changes |
 | Another network uses `192.168.56.x` | Disconnect it, often another VM tool or a VPN |
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
+| Stop says that a program is still running | It was started as administrator. Use `Greenhouse.exe`, not a normal terminal |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
 | Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027 |
 

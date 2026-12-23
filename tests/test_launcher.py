@@ -28,10 +28,10 @@ class LauncherTest(unittest.TestCase):
         self.assertTrue(EXE.is_file(), "run launcher/build.ps1")
         self.assertIn(source_hash().encode(), EXE.read_bytes(), "Greenhouse.exe is stale: run launcher/build.ps1")
 
-    def test_exe_is_small_and_does_not_ask_for_elevation(self):
+    def test_exe_is_small_and_runs_as_administrator(self):
         data = EXE.read_bytes()
         self.assertLess(len(data), 300_000)
-        self.assertIn(b'level="asInvoker"', data)
+        self.assertIn(b'level="requireAdministrator"', data)
         self.assertIn(b"PerMonitorV2", data)
 
     def test_no_forbidden_calls(self):
