@@ -103,7 +103,8 @@ function Tunnel($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -
 # The panel's own SSH session to the VM
 function Monitors($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -and "$($_.CommandLine)".Replace('/', '\').Contains("$Repo\.local\lab-admin") }) }
 
-function EndProcesses($Processes) { foreach ($proc in @($Processes)) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue } }
+# An empty result arrives as $null, and @($null) still has one element
+function EndProcesses($Processes) { foreach ($proc in @($Processes | Where-Object { $_ })) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue } }
 
 function PanelControl([string]$Do) {
     Invoke-RestMethod -Method Post -Uri "$PanelUrl/api/control" -ContentType 'application/json' -Body "{""target"":""all"",""action"":""$Do""}" -TimeoutSec 20 | Out-Null
@@ -476,6 +477,7 @@ function VmFiles {
         }
     }
     $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
+    $map += , @('deploy\platform\grub-greenhouse.cfg', '/etc/default/grub.d/99-greenhouse.cfg')
     $map += , @('src\logshipper.py', '/opt/greenhouse-logshipper/logshipper.py')
     $map += , @('deploy\platform\greenhouse-logshipper.service', '/etc/systemd/system/greenhouse-logshipper.service')
     foreach ($pair in $map) {
@@ -525,6 +527,7 @@ function VmApplyScript($Files, [string]$Stamp) {
         }
     }
     $names = @($Files | ForEach-Object { $_.Local })
+    if ($names -match 'grub-greenhouse\.cfg$') { "update-grub >/dev/null 2>&1 || { echo 'FAIL update-grub failed'; fail=1; }" }
     if ($names -match 'greenhouse-logshipper\.service$') { 'systemctl daemon-reload || fail=1' }
     if ($names -match 'logshipper') { "systemctl restart greenhouse-logshipper || { echo 'FAIL the log shipper did not restart'; fail=1; }" }
     if ($names -match 'compose\.yaml$') { "(cd /home/labadmin/monitoring && docker compose up -d) >/dev/null 2>&1 || { echo 'FAIL docker compose up failed'; fail=1; }" }
@@ -569,6 +572,42 @@ function WaitVm([datetime]$Limit) {
     Good "$active VM services and $containers containers"
 }
 
+# Bytes the VM has read from and written to its disk since it was switched on
+function DiskTraffic([string]$Xml) {
+    $sum = @{ Read = [long]0; Written = [long]0 }
+    foreach ($match in [regex]::Matches($Xml, 'c="(\d+)"[^>]*/Port\d+/Bytes(Read|Written)"')) { $sum[$match.Groups[2].Value] += [long]$match.Groups[1].Value }
+    $sum
+}
+# Sometimes the VM hangs early in boot, before Linux mounts its disk. Only GRUB has written then (1 KB), so
+# switching the VM off cannot damage anything. A VM that wrote more, or came from a saved state, is left alone.
+function BootStuck($Seen) {
+    try {
+        $log = Join-Path (VmInfo 'LogFldr') 'VBox.log'
+        if (Select-String -LiteralPath $log -SimpleMatch "'Restoring'" -Quiet) { return $false }
+        $now = DiskTraffic ((VBox debugvm $Vm statistics --pattern '/Public/Storage/*') -join ' ')
+    } catch { return $false }
+    if ($now.Read -eq 0 -or $now.Written -gt 64KB -or $now.Read -ne $Seen.Read) { $Seen.Read = $now.Read; $Seen.Since = Get-Date; return $false }
+    ((Get-Date) - $Seen.Since).TotalSeconds -ge 60
+}
+function WaitSsh {
+    $limit = (Get-Date).AddMinutes(8)
+    $seen = @{ Read = [long]-1; Since = Get-Date }
+    $restarts = 0
+    while ("$(InVm 'echo ready')" -ne 'ready') {
+        if ((Get-Date) -gt $limit) { throw "No SSH login to $VmIp after 8 minutes. Look at the VM window." }
+        if ($restarts -lt 2 -and (BootStuck $seen)) {
+            $restarts++
+            Warn 'The VM is stuck in early boot, before it uses its disk. Restarting it.'
+            VBox controlvm $Vm poweroff | Out-Null
+            for ($i = 0; $i -lt 20 -and (VmInfo 'VMState') -ne 'poweroff'; $i++) { Start-Sleep 1 }
+            Start-Sleep 2
+            VBox startvm $Vm --type gui | Out-Null
+            $limit = (Get-Date).AddMinutes(8)
+            $seen = @{ Read = [long]-1; Since = Get-Date }
+        }
+        Start-Sleep 5
+    }
+}
 function StartLab {
     Step 'Starting'
     if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run Setup." }
@@ -577,13 +616,9 @@ function StartLab {
     $state = VmInfo 'VMState'
     if ($state -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
     elseif ($state -ne 'running') { Info 'Starting the VM. The first start takes a few minutes.'; VBox startvm $Vm --type gui | Out-Null }
-    $limit = (Get-Date).AddMinutes(8)
-    while ("$(InVm 'echo ready')" -ne 'ready') {
-        if ((Get-Date) -gt $limit) { throw "No SSH login to $VmIp after 8 minutes. Look at the VM window." }
-        Start-Sleep 5
-    }
+    WaitSsh
     Good "SSH to labadmin@$VmIp"
-    WaitVm $limit
+    WaitVm ((Get-Date).AddMinutes(8))
     try { SyncVm; WaitVm ((Get-Date).AddMinutes(3)) } catch { Warn $_.Exception.Message }
     $drift = [math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]"$(InVm 'date +%s')")
     if ($drift -gt 30) { Warn "The VM clock is $drift s away from Windows. Certificates and graphs can fail." }

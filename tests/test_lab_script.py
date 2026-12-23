@@ -106,17 +106,44 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.apply("src/logshipper.py"), ["end process", "start shipper"])
         self.assertEqual(self.apply("launcher/greenhouse.ps1"), ["end process", "start tunnel"])
 
+    def test_ending_processes_accepts_an_empty_list(self):
+        # Pattern that matches nothing, as when a program is already stopped
+        code, out = functions("$Repo='Z:/none';EndProcesses (Feeders @());EndProcesses $null;"
+                              "$p=Start-Process ping -ArgumentList '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru;"
+                              "EndProcesses @(@{ProcessId=$p.Id});$p.WaitForExit(5000)")
+        self.assertEqual((code, out.strip()), (0, "True"), out)
+
+    def stuck(self, written, read="103140352", log="fresh start", waited=90):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "VBox.log").write_text(log)
+            stats = (f'<Counter c="{read}" unit="bytes" vis="used" name="/Public/Storage/AHCI0/Port0/BytesRead"/>'
+                     f'<Counter c="{written}" unit="bytes" vis="used" name="/Public/Storage/AHCI0/Port0/BytesWritten"/>'
+                     '<Counter c="9" unit="count" name="/Public/Storage/AHCI0/Port0/ReqsRead"/>')
+            code, out = functions(f"function VmInfo{{'{folder}'}};function VBox{{'{stats}'}};$Vm='x';"
+                                  f"BootStuck @{{Read=[long]103140352;Since=(Get-Date).AddSeconds(-{waited})}}")
+        self.assertEqual(code, 0, out)
+        return out.strip() == "True"
+
+    def test_only_an_untouched_vm_counts_as_stuck(self):
+        self.assertTrue(self.stuck(1024))
+        self.assertFalse(self.stuck(1024, waited=20))
+        self.assertFalse(self.stuck(5_000_000))
+        self.assertFalse(self.stuck(1024, read="103999999"))
+        self.assertFalse(self.stuck(0, read="0"))
+        self.assertFalse(self.stuck(1024, log="Console: Machine state changed to 'Restoring'"))
+
     def test_vm_script_is_valid_bash(self):
         files = "@(" + ",".join(
             f"@{{Local='{local}';Remote='{remote}';Text=\"a$([char]10)\";Hash='0'}}" for local, remote in (
                 ("deploy/monitoring/compose.yaml", "/home/labadmin/monitoring/compose.yaml"),
                 ("deploy/monitoring/flows.json", "/home/labadmin/monitoring/flows.json"),
                 ("deploy/platform/nginx.conf", "/etc/nginx/conf.d/greenhouse.conf"),
+                ("deploy/platform/grub-greenhouse.cfg", "/etc/default/grub.d/99-greenhouse.cfg"),
                 ("deploy/platform/greenhouse-logshipper.service", "/etc/systemd/system/greenhouse-logshipper.service"),
             )) + ")"
         code, out = functions(f"(VmApplyScript {files} 'stamp') -join [char]10")
         self.assertEqual(code, 0, out)
-        for part in ("nginx -t", "docker compose restart nodered", "systemctl daemon-reload",
+        for part in ("nginx -t", "update-grub", "docker compose restart nodered", "systemctl daemon-reload",
                      "/var/backups/greenhouse-sync/etc_nginx_conf.d_greenhouse.conf.bak-stamp"):
             self.assertIn(part, out)
         self.assertNotIn("restart grafana", out)
