@@ -120,6 +120,12 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
 - The Control Panel runs the new Defense Checks code: `GET /api/checks` lists `acp-denied` with `GET`.
 
+### Live page redesign (preview, 24 Dec 2026, 04:05 +08:00)
+
+- A preview of the full-page 3D view runs at `http://127.0.0.1:8790` on this laptop only. It shows the data of the running panel, and its buttons act on the real lab. The panel on port 8788 and `main` are unchanged.
+- First version: branch `live-immersive`, commit `9dd0b80`. Measured in headless Chrome on the RTX 4060 at 1600x830: 160 to 165 fps. 105 Python tests pass on the branch.
+- The feedback of the user is being built: Events visible on landing, camera buttons on the right, smooth tab changes. Details: `docs/LIVE_REDESIGN.md` on the branch.
+
 ### VM settings (user instruction, 23 Dec 2026)
 
 - The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU stay at 3072 MB and 4 cores. Leave these settings as they are.
