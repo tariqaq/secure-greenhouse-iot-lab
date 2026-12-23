@@ -65,6 +65,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 ## In Progress: Launcher and Live 3D Events (from 23 Dec 2026, 22:00 +08:00)
 
 - Plan, decisions and acceptance tests: `docs/LAUNCHER_3D_SPEC.md`. Progress: `docs/TASKS.md`, rows R1 to R6.
+- The lab runs again since 22:38, started with `launcher/greenhouse.ps1` (host only, no `--lan`). Mosquitto no longer needs an administrator prompt: the user's account may start and stop it.
 
 ## Running State (checked 23 Dec 2026, 05:55 +08:00; everything was shut down cleanly at 21:10)
 
@@ -79,7 +80,14 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - First boot with `Default`: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host, no kernel lockups. The load average rose to about 8 in the first 7 minutes with the CPU about 90% idle, then fell below 3. VirtualBox logged four pauses of 4 to 5 seconds.
 - If the VM becomes slow, check `sudo dmesg | grep -i lockup`. KVM mode showed soft lockups during the first MySQL setup on 16 Dec.
 
-### Boot problems with the earlier Hyper-V setting (cause not fully known)
+### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
+
+- Three boots in a row stopped at this line. Ubuntu loads its RAID and btrfs drivers there, and `raid6_pq` measures the CPU by waiting for a timer tick. A lost tick means it waits forever. Earlier boots ran the same measurement and passed. Kernel and VM settings had not changed. That the tick is lost because VirtualBox runs on Hyper-V is likely, not proven.
+- The VM uses neither RAID nor btrfs, so `deploy/platform/grub-greenhouse.cfg` keeps those drivers from loading. It also shortens the GRUB menu after an unfinished boot from 30 to 5 seconds. A normal boot shows no menu. VirtualBox settings were not touched.
+- After the fix: 3 of 3 reboots (23 to 29 s) and 2 of 2 full stops and starts (63 s until readings reach Mobius).
+- The launcher also restarts a VM that hangs this early, at most twice, and only if it has written no more than 64 KB to its disk. The automatic restart worked on the hung VM, but the next boot hung again until the drivers were off.
+
+### Boot problems with the earlier Hyper-V setting (04:26 probably the same hang)
 
 - 04:03, headless: clock correct, load 10 to 14.
 - 04:21, window: guest clock ran about 29 times too fast on `tsc-early`. This command corrected it: `echo hpet | sudo tee /sys/devices/system/clocksource/clocksource0/current_clocksource`. Event timestamps from about 04:21 to 04:25 may be wrong.
