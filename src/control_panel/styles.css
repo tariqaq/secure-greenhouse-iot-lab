@@ -555,76 +555,101 @@ body {
   outline: none;
 }
 
-/* Live event counters and feed, over the 3D stage */
+/* Live event counters in chart-bar & dock below 3D stage */
 .stage-box {
   position: relative;
 }
-.ev-overlay {
-  --ev-bg: rgba(15, 15, 15, 0.93);
-  --ev-line: var(--hair-hi);
-  --ev-ink: var(--ink);
-  --ev-quiet: var(--ink-3);
-  --ev-red: var(--down);
-  --ev-amber: var(--lag);
-  position: absolute;
-  inset: 0;
-  z-index: 5;
+.ev-counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.ev-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ev-stat b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ev-stat.denied b {
+  color: var(--down);
+}
+.ev-rate {
+  color: var(--ink-3);
+}
+.ev-sep {
+  color: var(--hair-hi);
+}
+.ev-off {
+  color: var(--lag);
+}
+.ev-off:empty {
+  display: none;
+}
+
+.stage-dock {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.stage-dock:has(> .hidden) {
+  grid-template-columns: 1fr;
+}
+.stage-dock:not(:has(> :not(.hidden))) {
+  display: none;
+}
+
+.dock-panel {
+  background: var(--surf);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 10px;
-  overflow: hidden;
-  pointer-events: none;
+  gap: 8px;
 }
-#three-canvas-wrap[data-view="minimal"] ~ .ev-overlay {
-  --ev-bg: rgba(255, 255, 255, 0.93);
-  --ev-line: rgba(22, 24, 27, 0.22);
-  --ev-ink: #16181b;
-  --ev-quiet: #5c5c57;
-  --ev-red: #b8231b;
-  --ev-amber: #8f4b00;
+
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
 }
-.ev-counts,
+
+.dock-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
 .ev-feed {
-  background: var(--ev-bg);
-  border: 1px solid var(--ev-line);
-  border-radius: 8px;
-  padding: 6px 10px;
   font-family: var(--mono);
   font-size: 11px;
   line-height: 18px;
-  color: var(--ev-quiet);
-}
-.ev-count {
-  display: grid;
-  grid-template-columns: 8ch minmax(6ch, auto) minmax(7ch, auto);
-  column-gap: 10px;
-  align-items: baseline;
-}
-.ev-count b {
-  font-size: 13px;
-  color: var(--ev-ink);
-  text-align: right;
-}
-.ev-count.denied b {
-  color: var(--ev-red);
-}
-.ev-off:empty,
-.ev-feed.empty,
-.ev-feed:empty {
-  display: none;
-}
-/* Wide enough for an IPv4 address and the longest reason; callouts keep clear of it */
-.ev-feed {
-  width: 352px;
-  max-width: 100%;
-  padding-inline: 8px;
+  color: var(--ink-2);
+  height: 126px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .ev-row {
   display: grid;
   grid-template-columns: 8ch 15ch minmax(0, 1fr) auto;
-  column-gap: 6px;
+  column-gap: 8px;
   height: 18px;
   white-space: nowrap;
 }
@@ -633,19 +658,61 @@ body {
   text-overflow: ellipsis;
 }
 .ev-row.denied {
-  color: var(--ev-red);
+  color: var(--down);
 }
 .ev-row.alert {
-  color: var(--ev-amber);
+  color: var(--lag);
 }
-@media (max-width: 1099px) {
-  .ev-feed {
-    font-size: 10.5px;
-  }
+
+.check-status {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-@media (max-width: 759px) {
-  .ev-feed {
-    display: none;
+.check-status.running,
+.check-status.err {
+  color: var(--down);
+}
+.check-status:empty {
+  display: none;
+}
+
+.check-all {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.check-status:not(:empty) + .check-all {
+  margin-left: 4px;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.check-pill:disabled,
+.check-all:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.check-pill.is-running,
+.check-all.is-running {
+  opacity: 1;
+  border-color: rgba(255, 69, 58, 0.55);
+  background: rgba(255, 69, 58, 0.12);
+  color: var(--down);
+}
+
+@media (max-width: 920px) {
+  .stage-dock {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1978,7 +2045,8 @@ body {
 /* Another device on the network: view only */
 body.viewer #btn-start-all,
 body.viewer #btn-stop-all,
-body.viewer #btn-log-clear {
+body.viewer #btn-log-clear,
+body.viewer #check-panel {
   display: none;
 }
 body.viewer label:has(> #sw-esp32),

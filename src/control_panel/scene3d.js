@@ -46,6 +46,7 @@ const CAMERA_PRESETS = {
   inside: { pos: [0.0, 1.62, 1.85], target: [0.0, 1.22, -1.25] },
   gateway: { pos: [5.4, 3.15, 2.2], target: [2.6, 2.25, -1.75] },
   platform: { pos: [3.9, 4.15, 2.1], target: [0.9, 2.85, -2.7] },
+  external: { pos: [-1.1, 2.35, 3.9], target: [-3.4, 1.25, 1.4] },
 };
 
 const OVERLAY_STYLE_ID = 'greenhouse3d-overlay-styles';
@@ -285,18 +286,19 @@ function makeFlagstoneTexture() {
 class EventFx {
   constructor(host) {
     this.host = host;
-    const { scene, curves, gatewayAnchor, platformAnchor } = host;
+    const { scene, curves, gatewayAnchor, platformAnchor, externalAnchor } = host;
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
-    // Outside senders arrive from behind the glasshouse, inside the camera's orbit radius
-    const external = (from, via, to) => new THREE.CatmullRomCurve3([from, via, to.clone()]);
+    // Denied packets launch from the external client node toward the blocking defense layer
+    const deniedArc = (from, via, to) => new THREE.CatmullRomCurve3([from.clone(), via, to.clone()]);
     const path = (curve, speed) => ({ curve, speed, end: curve.getPoint(1) });
+    const extOrigin = externalAnchor || v(-3.4, 2.18, 1.4);
     this.paths = {
       sensor01: path(curves.sensor01, 0.8),
       sensor02b: path(curves.sensor02b, 0.8),
       uplink: path(curves.uplink, 0.85),
       downlink: path(new THREE.CatmullRomCurve3([...curves.uplink.points].reverse()), 0.85),
-      extBroker: path(external(v(6.9, 3.5, -3.9), v(5.1, 3.6, -2.7), gatewayAnchor), 0.7),
-      extVm: path(external(v(-3.0, 4.7, -7.0), v(-1.5, 4.3, -5.0), platformAnchor), 0.7),
+      extBroker: path(deniedArc(extOrigin, v(-0.1, 3.85, 0.1), gatewayAnchor), 0.78),
+      extVm: path(deniedArc(extOrigin, v(-1.75, 4.1, -1.05), platformAnchor), 0.78),
     };
     this.bridgePoint = gatewayAnchor.clone().add(v(0, -0.32, 0.06));
 
@@ -374,9 +376,11 @@ class EventFx {
     }
     if (verdict !== 'denied' || !['broker', 'bridge', 'platform', 'host'].includes(stage)) return;
     const atVm = stage === 'platform' || stage === 'host';
-    const key = sensor && !atVm ? lane : atVm && (sensor || lane === 'uplink') ? 'uplink' : atVm ? 'extVm' : lane === 'uplink' ? 'downlink' : 'extBroker';
+    const key = atVm ? 'extVm' : 'extBroker';
     const target = atVm ? 'vm' : stage;
     const reason = String(ev.reason || 'Denied');
+    this.host._pulseExternal();
+    if (this.host.externalAnchor) this.ring(this.host.externalAnchor, this.colors.danger);
     if (reduced) {
       this.ring(this.paths[key].end, this.colors.danger);
       this.host._noteDenied(target, reason, count);
@@ -593,6 +597,10 @@ class GreenhouseScene {
     this.platformAnchor = null;
     this.platformLabelWorld = null;
     this.platformVisuals = null;
+    this.externalAnchor = null;
+    this.externalLabelWorld = null;
+    this.externalVisuals = null;
+    this._externalPulseUntil = 0;
     this.fireflies = null;
     this.fireflyBase = [];
     this.growLightLeft = null;
@@ -643,6 +651,7 @@ class GreenhouseScene {
       this._buildSensorNodes();
       this._buildPoleGateway();
       this._buildPlatformRelay();
+      this._buildExternalNode();
       this._buildTrajectoryCurves();
       this.fx = new EventFx(this);
       this._buildFireflies();
@@ -1670,6 +1679,85 @@ class GreenhouseScene {
     };
   }
 
+  _buildExternalNode() {
+    // External client transceiver node positioned outside the greenhouse perimeter
+    const g = new THREE.Group();
+    g.position.set(-3.4, 0, 1.4);
+    g.userData.role = ROLE.device;
+
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 0.14, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.72, metalness: 0.25 })
+    );
+    plinth.position.y = 0.07;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.44, metalness: 0.62 });
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1.08, 8), chassisMat);
+    ped.position.y = 0.66;
+    ped.castShadow = true;
+    g.add(ped);
+
+    // Compact dark charcoal hexagonal/beveled external client transceiver body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.30), chassisMat);
+    body.position.set(0, 1.32, 0);
+    body.rotation.y = Math.PI * 0.22;
+    body.castShadow = true;
+    g.add(body);
+
+    // Subtle crimson accent strip across the chassis face
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0x5c1f1f });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.02), stripMat);
+    strip.position.set(0.11, 1.36, 0.13);
+    strip.rotation.y = Math.PI * 0.22;
+    g.add(strip);
+
+    // Directional antenna mast + crimson emitter orb
+    const ant = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.022, 0.62, 8),
+      new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.35, metalness: 0.7 })
+    );
+    ant.position.set(0, 1.81, 0);
+    g.add(ant);
+
+    const tipMat = new THREE.MeshBasicMaterial({ color: 0x6e2424 });
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), tipMat);
+    tip.position.set(0, 2.16, 0);
+    g.add(tip);
+
+    // Pulse beacon ring around the emitter tip (idles dim, flashes brightly on denied traffic)
+    const beaconRingMat = new THREE.MeshBasicMaterial({
+      color: COLORS.danger,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.18, 24), beaconRingMat);
+    beaconRing.rotation.x = Math.PI / 2;
+    beaconRing.position.set(0, 2.16, 0);
+    g.add(beaconRing);
+
+    const extLight = new THREE.PointLight(COLORS.danger, 0.2, 3.6, 2.0);
+    extLight.position.set(0, 2.16, 0);
+    g.add(extLight);
+
+    this.scene.add(g);
+    this.externalAnchor = new THREE.Vector3(-3.4, 2.16, 1.4);
+    this.externalLabelWorld = new THREE.Vector3(-3.4, 2.52, 1.4);
+    this.externalVisuals = {
+      stripMat,
+      tipMat,
+      beaconRing,
+      beaconRingMat,
+      extLight,
+      idleColor: new THREE.Color(0x6e2424),
+      activeColor: new THREE.Color(COLORS.danger),
+    };
+  }
+
   _buildTrajectoryCurves() {
     // Zone A & Zone B sensor -> broker and bridge optical conduits
     for (const id of ['sensor01', 'sensor02b']) {
@@ -1880,6 +1968,7 @@ class GreenhouseScene {
       { id: 'sensor02b', title: 'Zone B', cam: 'sensor02b', initVal: 'offline' },
       { id: 'gateway', title: 'Broker & Bridge', cam: 'gateway', initVal: 'standby' },
       { id: 'platform', title: 'Mobius', cam: 'platform', initVal: 'standby' },
+      { id: 'external', title: 'External Client', cam: 'external', initVal: 'idle' },
     ];
     for (const d of defs) {
       const el = document.createElement('button');
@@ -2094,14 +2183,27 @@ class GreenhouseScene {
       }
     }
 
+    // External Client callout (quiet when idle, active red badge briefly when blocked traffic fires)
+    const extUi = this.calloutEls.external;
+    if (extUi) {
+      const firing = performance.now() < this._externalPulseUntil;
+      this._setCalloutStyle(extUi, {
+        title: 'External Client',
+        val: firing ? 'blocked' : 'idle',
+        dotColor: firing ? '#ff453a' : '#6e2424',
+        muted: !firing,
+      });
+    }
+
     // Project 3D anchors to screen coordinates & resolve overlaps cleanly.
     // The construct view moves callouts off the lanes so packets stay in the clear.
-    const off = this.minimal?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30] } : null;
+    const off = this.minimal?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30], external: [-72, 24] } : null;
     const entries = [
       { id: 'sensor01', world: this.sensorNodes.sensor01?.labelWorld, show: true },
       { id: 'sensor02b', world: this.sensorNodes.sensor02b?.labelWorld, show: true },
       { id: 'gateway', world: this.gatewayLabelWorld, show: true },
       { id: 'platform', world: this.platformLabelWorld, show: this._lastW >= 520 },
+      { id: 'external', world: this.externalLabelWorld, show: this._lastW >= 520 },
     ];
 
     const W = this._lastW;
@@ -2351,6 +2453,10 @@ class GreenhouseScene {
     }
     if (document.hidden || !this._onScreen || !this.container?.clientWidth) return;
     this.fx.event(ev, Boolean(this.minimal?.reduced?.matches));
+  }
+
+  _pulseExternal() {
+    this._externalPulseUntil = performance.now() + 1400;
   }
 
   /** The VM lights up while an alert is showing; its state colours return afterwards. */
@@ -2895,6 +3001,25 @@ class GreenhouseScene {
       plat.platformLight.color.lerp(plat.targetOrbColor, smooth);
       plat.platformLight.intensity += (plat.targetLightIntensity - plat.platformLight.intensity) * smooth;
       this._animateBeaconRing(plat.halo, plat.haloMat, plat.beaconMode, plat.beaconColor, 2.1, dt);
+    }
+
+    // Smooth External Client node beacon pulse (dim idle, bright crimson burst when blocked traffic fires)
+    const ext = this.externalVisuals;
+    if (ext) {
+      const firing = performance.now() < this._externalPulseUntil;
+      const targetCol = firing ? ext.activeColor : ext.idleColor;
+      ext.tipMat.color.lerp(targetCol, smooth);
+      ext.stripMat.color.lerp(targetCol, smooth);
+      const targetLight = firing ? 2.4 : 0.18;
+      ext.extLight.intensity += (targetLight - ext.extLight.intensity) * smooth;
+      this._animateBeaconRing(
+        ext.beaconRing,
+        ext.beaconRingMat,
+        firing ? 'danger' : 'standby',
+        ext.activeColor,
+        0.35,
+        dt
+      );
     }
 
     // Smooth optical conduit transitions

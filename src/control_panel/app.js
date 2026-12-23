@@ -67,7 +67,7 @@
   let LAST_STREAMS = {};
 
   /* Live event stream and feed */
-  const FEED_ROWS = 6;
+  const FEED_ROWS = 40;
   const FEED = [];
   const ACCEPTED_TEXT = { broker: "published", bridge: "forwarded", platform: "stored" };
   let STREAM = null;
@@ -75,6 +75,12 @@
   let STREAM_RETRY = 0;
   let FEED_TIMER = 0;
   let FEED_DRAWN = 0;
+
+  /* Host-only Defense Check controls */
+  let CHECKS_ALLOWED = false;
+  let CHECK_CATALOG = [];
+  let CHECK_RUNNING = null;
+  let CHECK_ERROR = "";
 
   /* Log viewer state */
   let LOG_AUTO_FOLLOW = true;
@@ -284,8 +290,9 @@
 
   function applyPrefs() {
     for (const w of LIVE_WIDGETS) {
-      const el = document.querySelector(`[data-widget="${w.id}"]`);
-      if (el) el.classList.toggle("hidden", !PREFS.widgets[w.id]);
+      document.querySelectorAll(`[data-widget="${w.id}"]`).forEach(el => {
+        el.classList.toggle("hidden", !PREFS.widgets[w.id]);
+      });
     }
     renderLogSeg();
     renderLogs();
@@ -756,6 +763,7 @@
       syncEmbedWorkspace("nodered");
 
       renderCounts();
+      syncCheckState(d);
 
       // Sync export modal counters if open
       updateExportModalLiveMeta();
@@ -832,15 +840,19 @@
       const old = FEED.findIndex(row => row.verdict === "accepted" && row.key === key);
       if (old >= 0) FEED.splice(old, 1);
     }
-    const last = FEED.find(row => row.verdict !== "accepted");
-    if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && ev.ts - last.ts <= 5) {
-      last.ts = ev.ts;
+    const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
+    const last = lastIdx >= 0 ? FEED[lastIdx] : null;
+    if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
+      last.ts = Math.max(last.ts, ev.ts);
       last.count += ev.count || 1;
+      FEED.splice(lastIdx, 1);
+      FEED.unshift(last);
     } else {
       const what = accepted ? (ACCEPTED_TEXT[ev.stage] || "accepted") : ev.reason;
       FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1 });
-      FEED.length = Math.min(FEED.length, FEED_ROWS);
     }
+    FEED.sort((a, b) => b.ts - a.ts);
+    if (FEED.length > FEED_ROWS) FEED.length = FEED_ROWS;
     // At most 5 redraws a second, however fast events arrive
     if (!FEED_TIMER) FEED_TIMER = setTimeout(renderFeed, Math.max(0, 200 - (performance.now() - FEED_DRAWN)));
   }
@@ -850,17 +862,23 @@
     FEED_DRAWN = performance.now();
     const box = document.getElementById("ev-feed");
     if (!box) return;
-    while (box.children.length < FEED_ROWS) {
+    while (box.children.length > FEED.length) {
+      box.lastElementChild.remove();
+    }
+    while (box.children.length < FEED.length) {
       const row = document.createElement("div");
       row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
       box.append(row);
     }
-    Array.from(box.children).forEach((row, i) => {
-      const item = FEED[i];
-      row.className = item ? `ev-row ${item.verdict}` : "ev-row";
-      const cells = item
-        ? [new Date(item.ts * 1000).toLocaleTimeString("en-GB"), item.source, item.what, item.count > 1 ? `×${item.count}` : ""]
-        : ["", "", "", ""];
+    FEED.forEach((item, i) => {
+      const row = box.children[i];
+      row.className = `ev-row ${item.verdict}`;
+      const cells = [
+        new Date(item.ts * 1000).toLocaleTimeString("en-GB"),
+        item.source,
+        item.what,
+        item.count > 1 ? `×${item.count}` : "",
+      ];
       cells.forEach((text, k) => { row.children[k].textContent = text ?? ""; });
     });
     box.classList.toggle("empty", !FEED.length);
@@ -911,6 +929,119 @@
     document.addEventListener("visibilitychange", change);
     openStream();
     if (document.hidden) change();
+  }
+
+  /* ========================================================================
+     Host-Only Defense Check Controls
+     ======================================================================== */
+  function renderChecks() {
+    const panel = document.getElementById("check-panel");
+    const list = document.getElementById("check-list");
+    const statusEl = document.getElementById("check-status");
+    const allBtn = document.getElementById("btn-check-all");
+    if (!panel || !list) return;
+
+    if (!CHECKS_ALLOWED || !CHECK_CATALOG.length) {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+
+    const runningId = typeof CHECK_RUNNING === "string"
+      ? CHECK_RUNNING
+      : (CHECK_RUNNING?.id || null);
+    const busy = Boolean(runningId);
+
+    if (list.children.length !== CHECK_CATALOG.length) {
+      list.innerHTML = CHECK_CATALOG.map(c => (
+        `<button class="s-pill check-pill" type="button" data-check-id="${esc(c.id)}">${esc(c.label || c.id)}</button>`
+      )).join("");
+    }
+
+    list.querySelectorAll("[data-check-id]").forEach(btn => {
+      const id = btn.dataset.checkId;
+      btn.disabled = busy;
+      btn.classList.toggle("is-running", runningId === id);
+    });
+    if (allBtn) {
+      allBtn.disabled = busy;
+      allBtn.classList.toggle("is-running", runningId === "all");
+    }
+
+    if (statusEl) {
+      if (busy) {
+        const match = CHECK_CATALOG.find(c => c.id === runningId);
+        statusEl.textContent = match ? match.label : runningId;
+        statusEl.className = "check-status running";
+      } else if (CHECK_ERROR) {
+        statusEl.textContent = CHECK_ERROR;
+        statusEl.className = "check-status err";
+      } else {
+        statusEl.textContent = "";
+        statusEl.className = "check-status";
+      }
+    }
+  }
+
+  function syncCheckState(d) {
+    if (!d) return;
+    if (d.can_control === false) {
+      CHECKS_ALLOWED = false;
+    }
+    if ("check_running" in d) {
+      const prevRunning = CHECK_RUNNING;
+      CHECK_RUNNING = d.check_running || null;
+      if (CHECK_RUNNING) {
+        CHECK_ERROR = "";
+      } else if (prevRunning && d.last_check && d.last_check.ok === false && d.last_check.error) {
+        CHECK_ERROR = String(d.last_check.error);
+      }
+    }
+    renderChecks();
+  }
+
+  async function loadChecks() {
+    try {
+      const res = await fetch("/api/checks", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      CHECKS_ALLOWED = Boolean(data.allowed);
+      CHECK_CATALOG = Array.isArray(data.checks) ? data.checks : [];
+      CHECK_RUNNING = data.running || null;
+      if (!CHECK_RUNNING && data.last && data.last.ok === false && data.last.error) {
+        CHECK_ERROR = String(data.last.error);
+      }
+      renderChecks();
+    } catch {
+      CHECKS_ALLOWED = false;
+      renderChecks();
+    }
+  }
+
+  async function triggerCheck(id) {
+    if (!CHECKS_ALLOWED || CHECK_RUNNING) return;
+    CHECK_ERROR = "";
+    CHECK_RUNNING = id;
+    renderChecks();
+    try {
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const msg = await extractErrorMessage(res);
+        CHECK_RUNNING = null;
+        CHECK_ERROR = msg;
+        renderChecks();
+        return;
+      }
+      await poll();
+    } catch (err) {
+      CHECK_RUNNING = null;
+      CHECK_ERROR = err?.message || "Request failed";
+      renderChecks();
+    }
   }
 
   /* ========================================================================
@@ -1408,6 +1539,12 @@
     document.getElementById("btn-start-all")?.addEventListener("click", () => sendControl("all", "start"));
     document.getElementById("btn-stop-all")?.addEventListener("click", () => sendControl("all", "stop"));
 
+    // Host-only Defense Check controls
+    document.getElementById("check-panel")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-check-id]");
+      if (btn && !btn.disabled) triggerCheck(btn.dataset.checkId);
+    });
+
     // Sensors tactile switches
     document.getElementById("sw-esp32")?.addEventListener("change", e => sendMode(e.target.checked ? "esp32" : "virtual"));
     document.getElementById("sw-s01")?.addEventListener("change", e => sendControl("sensor01", e.target.checked ? "start" : "stop"));
@@ -1490,6 +1627,7 @@
 
     applyPrefs();
     watchVisibility();
+    loadChecks();
     poll();
     setInterval(poll, 1000);
   });

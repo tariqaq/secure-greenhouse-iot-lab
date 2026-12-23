@@ -78,6 +78,25 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Stop in the administrator launcher (24 Dec, about 01:00):** clicked by the user; everything ended. The window then showed the log shipper as "unknown", because only the stopped Control Panel reported it. The launcher now looks in the process list when the panel is off.
 - **Not tested:** Update and Check clicked in the administrator launcher, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
 
+## 24 Dec 2026 3D External Client Node, Host-Only Defense Checks Panel & Live Lab 1–7 Verification (observed)
+
+- **Host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `test_security_checks.py`):** `GET /api/checks` and `POST /api/check` expose 10 bounded Lab 1–7 negative security checks plus `Run all` (no SSH brute-force, to avoid fail2ban banning `192.168.56.1`). Host-only; LAN clients receive `403`.
+- **3D External Client node & unobstructed viewport:** 3D External Client node added outside the greenhouse in both World and Minimal views for unauthenticated/external denied packets. Live accepted/denied counters moved inline into `.chart-bar`, and the Events feed + Defense Checks controls moved to a dock below the 3D canvas so the viewport stays unobstructed.
+- **Offline verification:** 91/91 Python unit tests PASS, `node --check` PASS, and `node tests/monitoring.test.cjs` PASS.
+- **Live Lab 1–7 `all` defense check run (`POST /api/check {"id":"all"}`, 33.13 s, 10/10 steps `ok: true`):**
+  - `no-cert`: `broker` denied `No certificate` (`lane: external`).
+  - `untrusted-ca`: `broker` denied `Certificate rejected` (`lane: external`).
+  - `revoked-cert`: `broker` denied `Certificate rejected` + `platform` denied `Certificate rejected` (`HTTP 400`, `sensor02`, `lane: external`).
+  - `acl-mismatch`: `broker` denied `ACL denied` (`sensor01` → `greenhouse/sensor02b/telemetry`).
+  - `origin-mismatch`: `platform` denied `Origin mismatch` (`HTTP 403`, `dashboard`, `lane: uplink`).
+  - `acp-denied`: `platform` denied `Access denied` (`HTTP 403 / RSC 4103`, `bridge`, `lane: uplink`).
+  - `invalid-json`: `bridge` denied `Invalid reading` (`missing required fields`, `sensor01`).
+  - `implausible`: Node-RED `alert` `implausible-value` (`temp=99.9C out of [-10,60]`, `sensor01`).
+  - `rate-burst`: 25× `broker` denied `ACL denied` + Node-RED `alert` `brute-force` (`5 failures in 60s (acl_denied)`, `lane: external`).
+  - `ufw-probe`: TCP `192.168.56.10:7579` dropped by UFW (`TimeoutError`); no `host` `fw_block` SSE event arrived within the 5 s trailing window (`host.online: true`, `host.denied: 0`).
+  - Final `event_totals`: 82 accepted, 33 denied (`broker` 29, `bridge` 1, `platform` 3, `host` 0), plus 2 Node-RED `alert` events.
+- **EVENTS feed & live browser verification:** Upgraded `EVENTS` to a scrollable 40-row monotonic newest-first feed (`126px` dock height); live-verified in browser on `http://127.0.0.1:8788` with zero console errors. Lab is currently running.
+
 ## Running State (checked 24 Dec 2026, 00:58 +08:00)
 
 - The user stopped everything with the launcher at about 01:00 and it was off at 01:01. Before that: the user started the lab with `Greenhouse.exe`, running as administrator, with LAN on. Mosquitto, the VM, tunnel, log shipper, Control Panel, both sensors and the bridge run. 30 readings forwarded, 0 rejected, all five event sources online.

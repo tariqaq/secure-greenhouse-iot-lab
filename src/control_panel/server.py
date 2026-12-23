@@ -23,16 +23,17 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 try:
-    from . import events, exporters
+    from . import events, exporters, security_checks
 except ImportError:
     import events
     import exporters
+    import security_checks
 
 HOST = "127.0.0.1"  # --lan listens on every interface; other devices are view-only
 PORT = 8788
 VM_STALE_SECONDS = 15
 LOG_TAIL_BYTES = 262144
-LOCAL_ONLY_PATHS = ("/api/control", "/api/mode", "/api/logs/clear")
+LOCAL_ONLY_PATHS = ("/api/control", "/api/mode", "/api/logs/clear", "/api/check")
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
 INDEX_FILE = BASE_DIR / "index.html"
@@ -856,6 +857,7 @@ class TelemetryCache:
 HUB = events.EventHub()
 MANAGER = ProcessManager()
 CACHE = TelemetryCache()
+CHECKS = security_checks.SecurityCheckRunner(pki_dir=PKI_DIR)
 BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES[:-1])  # the last one is saved evidence, not a live log
 MQTT_EVENTS = None
 
@@ -891,6 +893,9 @@ def build_state() -> dict:
     snap["log_streams"] = log_streams
     snap["export_capabilities"] = exporters.get_export_capabilities()
     snap["event_totals"] = event_totals()
+    chk_status = CHECKS.status()
+    snap["check_running"] = chk_status["running"]
+    snap["last_check"] = chk_status["last"]
     snap["timestamp"] = datetime.now(timezone.utc).isoformat()
     return snap
 
@@ -992,6 +997,15 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send(200, ctype, fpath.read_bytes())
         elif parsed.path == "/api/state":
             self._send_json(200, {**build_state(), "can_control": self._is_local()})
+        elif parsed.path == "/api/checks":
+            chk_status = CHECKS.status()
+            self._send_json(200, {
+                "host_only": True,
+                "allowed": self._is_local(),
+                "running": chk_status["running"],
+                "last": chk_status["last"],
+                "checks": security_checks.list_checks(),
+            })
         elif parsed.path == "/api/events":
             self._stream_events()
         elif parsed.path == "/api/doc":
@@ -1080,6 +1094,9 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             MANAGER.clear_logs(body.get("stream", "all"))
             CACHE.clear_logs(body.get("stream", "all"))
             self._send_json(200, {"ok": True})
+        elif parsed.path == "/api/check":
+            code, res = CHECKS.start(body.get("id", ""))
+            self._send_json(code, res)
         elif parsed.path == "/api/export/csv":
             try:
                 payload, ctype, filename = exporters.export_csv(build_export_context(), body)

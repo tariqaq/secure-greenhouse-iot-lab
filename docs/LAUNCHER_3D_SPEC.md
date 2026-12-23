@@ -11,8 +11,8 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 | Mosquitto | One administrator prompt, then the launcher can start and stop the service |
 | Administrator rights | `Greenhouse.exe` always runs as administrator and asks when it opens (user, 24 December 2026). Pages open in the browser with normal rights |
 | Updates | An Update button. Nothing is pulled without a click |
-| Rejected packets | Show only what really happens. No attack buttons |
-| 3D look | Red packets only. No attacker object |
+| Rejected packets | Show only what really happens. Host-only Lab 1–7 Defense Checks panel enabled (24 December 2026); `403` on LAN, no SSH brute-force |
+| 3D look | Red packets plus 3D External Client node outside the greenhouse in World and Minimal views (24 December 2026) |
 | 3D extras | Live counters, event feed, reason where the packet is blocked, Node-RED alerts |
 
 ## 2. Fixed rules
@@ -112,12 +112,12 @@ The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for 
 - All timers that create packets are removed. A packet appears only for an event.
 - An accepted packet keeps the current colours and runs to the next stage.
 - A denied packet is red. It travels to the stage that blocked it, breaks into fragments there, and leaves a short label with the reason.
-- A denied packet uses the lane of its verified sender. A sender without a valid certificate has no lane, so its packet enters from outside the greenhouse. Putting it on the `sensor01` lane would blame the wrong device.
+- A denied packet uses the lane of its verified sender. A sender without a valid certificate has no lane, so its packet originates from the 3D External Client node positioned outside the greenhouse (present in both World and Minimal views). Putting it on the `sensor01` lane would blame the wrong device.
 - An alert lights up the VM and shows the rule name for 6 s.
 - Limit: 60 packets in flight. Above that, packets join and show a multiplier. The counters show exact numbers.
 - Packets, fragments and labels come from fixed pools. During 100 events per second the view must hold the refresh rate of the display. (The first plan said below 1.5 ms per frame. The render call already took 3 to 5 ms before this work by the method used here, and it did not get slower.)
 - Works in World and Minimal, in all camera presets, during the transition, and with reduced motion.
-- Overlay: accepted and denied totals with the rate per second, and a feed of the last 6 events with time, source and result. On narrow screens the feed is hidden and the counters stay.
+- Unobstructed 3D viewport: live accepted/denied totals and rate sit inline in `.chart-bar`, and the scrollable 40-row newest-first Events feed and host-only Defense Checks panel sit in a dock below the 3D canvas so nothing covers the scene.
 
 ## 5. Work packages
 

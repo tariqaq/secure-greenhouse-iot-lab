@@ -104,6 +104,12 @@
             <button class="s-pill" type="button" data-cam="sensor02b">Zone B</button>
             <button class="s-pill" type="button" data-cam="inside">Inside</button>
           </div>
+          <div class="ev-counts" data-widget="liveevents">
+            <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
+            <span class="ev-sep" aria-hidden="true">·</span>
+            <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
+            <span class="ev-off" id="ev-off"></span>
+          </div>
           <div class="view-switch" role="radiogroup" aria-label="3D view" data-view="world">
             <button type="button" role="radio" data-view="world" aria-checked="true">World</button>
             <button type="button" role="radio" data-view="minimal" aria-checked="false">Minimal</button>
@@ -113,13 +119,21 @@
           <div id="three-canvas-wrap">
             <div id="three-labels" class="three-labels"></div>
           </div>
-          <div class="ev-overlay" data-widget="liveevents">
-            <div class="ev-counts">
-              <div class="ev-count"><span>accepted</span><b id="ev-acc">—</b><span id="ev-acc-rate"></span></div>
-              <div class="ev-count denied"><span>denied</span><b id="ev-den">—</b><span id="ev-den-rate"></span></div>
-              <div class="ev-off" id="ev-off"></div>
+        </div>
+        <div class="stage-dock">
+          <div class="dock-panel ev-panel" data-widget="liveevents">
+            <div class="dock-head">
+              <span class="dock-title">Events</span>
             </div>
-            <div class="ev-feed" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
+            <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
+          </div>
+          <div class="dock-panel check-panel hidden" id="check-panel">
+            <div class="dock-head">
+              <span class="dock-title">Defense Checks</span>
+              <span class="check-status" id="check-status" aria-live="polite"></span>
+              <button class="s-pill check-all" id="btn-check-all" type="button" data-check-id="all">Run all</button>
+            </div>
+            <div class="check-list" id="check-list" role="group" aria-label="Defense checks"></div>
           </div>
         </div>
       </div>
