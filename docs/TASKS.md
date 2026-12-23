@@ -27,7 +27,7 @@ Updated: 23 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R3 — Event Engine** | `W3` | Real accepted and denied events from all layers, `GET /api/events` | `done: 9 of 9 real denials shown once with the right layer and reason, in under 1 s` |
 | **R4 — Live 3D Packets** | `W4` | Packets only from real events, red packets that shatter where they are blocked, alerts | `done: all 9 kinds of real denial seen in the 3D view, 165 fps during a burst` |
 | **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `done: shown live with real denials, no console errors` |
-| **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `in progress` |
+| **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `done: 8 findings fixed; results and untested parts in STATE.md` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).

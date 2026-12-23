@@ -55,19 +55,30 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Bridge, simulator and log shipper survive hostile JSON and a broker restart.
   - Node-RED does not repeat old nginx alerts after a restart, and names the verified certificate as the source. Live test: five requests with changing false origins raised one `brute-force` alert for `dashboard`.
   - Container logs are limited to 3 files of 10 MB. `deploy/monitoring/backup.sh` ran on the VM with `BACKUP_OK`; it needs `sudo`.
-- **Known limits:** `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level. In ESP32 mode the panel cannot show readings from real hardware yet: it reads the simulator output, so it needs an MQTT subscriber first.
+- **Known limits:** `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level. In ESP32 mode the panel reads real readings from MQTT; this is untested without a board.
 - **3D view:** static meshes merged, shadows at 12 Hz, no lighting in settled Minimal view. World went from 825 to about 230 draw calls and from about 2.0 to 0.6 ms for each frame at full load on the RTX 4060; Minimal from 847 to about 80 calls and from 1.8 to 0.4 ms. It draws at the display's refresh rate. The transition takes 2.1 s instead of 3.9 s. The idle orbit has the same speed at any refresh rate and no longer passes through trees.
 - **Node-RED flow:** laid out from left to right in five labelled groups: Inputs, Detection, Storage and two replies.
-- **Second-laptop package:** `D:\iot_secure_gh\Share_With_Friends` (outside git; contains private keys) with `iot_ubuntu_server.zip`, `iotproject.zip` and the files from `share/`. Tested on this laptop from an empty folder with a space in its name: unpack, register the VM copy, start, readings in Mobius, check, start again, stop. Not tested, because they already exist here: installing Mosquitto, Python and OpenSSH, creating a Host-Only adapter. `ca.key` is left out.
+- **Second-laptop package:** `D:\iot_secure_gh\Share_With_Friends` (outside git; contains private keys) with `iot_ubuntu_server.zip` (VM of 23 Dec, 22:47, with the boot fix), `iotproject.zip` (26 key files, no code) and `SETUP.md`. Code comes from GitHub through `Greenhouse.exe`. `ca.key` is left out. The first version, with batch files, was tested on this laptop and worked on the other members' laptops.
 - **First try on a different laptop (23 Dec):** setup worked up to the log shipper, which stopped with `PermissionError`. Mosquitto creates a new `mosquitto.log` for SYSTEM only; the original laptop had an extra read permission from earlier. Reproduced here with a new log. `greenhouse.ps1` and `scripts/configure-secure-broker.ps1` now grant the user read access, `4_Check.bat` checks it, and a program that stops at start shows its real error. The fixed script passed here from the same broken state, and it then worked on the other members' laptops.
 - **Lab 7:** the submitted report is `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README show it.
 
-## In Progress: Launcher and Live 3D Events (from 23 Dec 2026, 22:00 +08:00)
+## Launcher and Live 3D Events (23 Dec 2026)
 
-- Plan, decisions and acceptance tests: `docs/LAUNCHER_3D_SPEC.md`. Progress: `docs/TASKS.md`, rows R1 to R6.
-- The lab runs again since 22:38, started with `launcher/greenhouse.ps1` (host only, no `--lan`). Mosquitto no longer needs an administrator prompt: the user's account may start and stop it.
+Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observed on this laptop:
 
-## Running State (checked 23 Dec 2026, 05:55 +08:00; everything was shut down cleanly at 21:10)
+- **Start and stop:** stop 8 to 9 s, full start 63 to 89 s until readings reach Mobius, no administrator prompt.
+- **New laptop, rehearsed here:** GitHub clone in a new folder with a space in its name, then setup from one chosen file: 86 s. 26 keys imported, Python environment built, lab running from the clone. The VM and Mosquitto already existed. Unpacking the 3.8 GB VM file was tested separately: 54 s.
+- **Update:** the clone was one commit behind. It pulled and restarted only what changed in 7 s.
+- **LAN switch:** changing it on a running lab and pressing Start moves the panel and tunnel between `127.0.0.1` and `0.0.0.0`. Other devices get `403` for controls (unit test).
+- **Real denials:** 9 of 9 kinds shown once, right layer and reason, in under 1 s. 1,000 bad messages in 10 s gave exactly 1,000 denials and a `brute-force` alert in 0.97 s.
+- **Independent review:** 8 findings, all fixed. 77 Python tests and `node tests/monitoring.test.cjs` pass.
+- **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
+- **Not tested:** clicks in the launcher window on the real lab, a laptop without Mosquitto, Python or a Host-Only adapter, booting the VM from the new ZIP file, ESP32 hardware.
+
+## Running State (checked 23 Dec 2026, 23:08 +08:00)
+
+- The lab is up, started with `launcher/greenhouse.ps1` for this laptop only (no `--lan`).
+- The points below are from the check at 05:55 on the same day.
 
 - All 7 VM services, 3 containers, both sensors, the bridge, log shipper, SSH tunnel and Control Panel are up. The panel runs with `--lan` and the tunnel binds `0.0.0.0`; other devices are view-only.
 - Broker config, ACL, CRL, Compose file, Node-RED flow and backup script on the live system match the repository. The Mosquitto service now restarts after a failure.
