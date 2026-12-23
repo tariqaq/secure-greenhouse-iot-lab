@@ -615,15 +615,15 @@ body {
 .ev-feed:empty {
   display: none;
 }
-/* Narrow enough to stay left of the Zone A callout on a 1024 px screen */
+/* Wide enough for an IPv4 address and the longest reason; callouts keep clear of it */
 .ev-feed {
-  width: clamp(286px, 29%, 320px);
+  width: 352px;
   max-width: 100%;
   padding-inline: 8px;
 }
 .ev-row {
   display: grid;
-  grid-template-columns: 8ch 12ch minmax(0, 1fr) auto;
+  grid-template-columns: 8ch 15ch minmax(0, 1fr) auto;
   column-gap: 6px;
   height: 18px;
   white-space: nowrap;

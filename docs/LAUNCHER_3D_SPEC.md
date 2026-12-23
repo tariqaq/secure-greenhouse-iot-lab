@@ -114,7 +114,7 @@ The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for 
 - A denied packet uses the lane of its verified sender. A sender without a valid certificate has no lane, so its packet enters from outside the greenhouse. Putting it on the `sensor01` lane would blame the wrong device.
 - An alert lights up the VM and shows the rule name for 6 s.
 - Limit: 60 packets in flight. Above that, packets join and show a multiplier. The counters show exact numbers.
-- Packets, fragments and labels come from fixed pools. The frame must stay below 1.5 ms on the RTX 4060 during 100 events per second.
+- Packets, fragments and labels come from fixed pools. During 100 events per second the view must hold the refresh rate of the display. (The first plan said below 1.5 ms per frame. The render call already took 3 to 5 ms before this work by the method used here, and it did not get slower.)
 - Works in World and Minimal, in all camera presets, during the transition, and with reduced motion.
 - Overlay: accepted and denied totals with the rate per second, and a feed of the last 6 events with time, source and result. On narrow screens the feed is hidden and the counters stay.
 

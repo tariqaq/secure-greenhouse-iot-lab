@@ -10,6 +10,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MinimalLayer, ROLE, patchMaterial } from '/minimal.js';
 
 const SHADOW_INTERVAL = 1 / 12;
+const MAX_PACKETS = 60;
+const MAX_FRAGMENTS = 240;
+const MAX_RINGS = 10;
+const MAX_CHIPS = 8;
+const LANES = ['sensor01', 'sensor02b'];
+const DENY_LABEL_MS = 1600;
+const ALERT_MS = 6000;
 
 const COLORS = {
   bg: 0x0c0c0c,
@@ -116,6 +123,26 @@ function ensureOverlayStyles() {
   transform: translateX(-50%);
   pointer-events: none;
   transition: opacity 140ms ease;
+}
+#three-labels .sensor-callout.event-callout {
+  pointer-events: none;
+  cursor: default;
+  z-index: 7;
+}
+#three-labels .packet-mult {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  font: 600 11px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: #f5f5f3;
+  text-shadow: 0 0 3px #0c0c0c, 0 1px 2px #0c0c0c;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#three-canvas-wrap[data-view="minimal"] #three-labels .packet-mult {
+  color: #16181b;
+  text-shadow: 0 0 3px #fff, 0 1px 2px #fff;
 }
 `;
   document.head.appendChild(style);
@@ -251,6 +278,272 @@ function makeFlagstoneTexture() {
 
 /* ---------- Main 3D Scene Class ---------- */
 
+/**
+ * Packets, fragments and arrival rings for contract events. Everything is allocated once:
+ * an event only fills a free slot.
+ */
+class EventFx {
+  constructor(host) {
+    this.host = host;
+    const { scene, curves, gatewayAnchor, platformAnchor } = host;
+    const v = (x, y, z) => new THREE.Vector3(x, y, z);
+    // Outside senders arrive from behind the glasshouse, inside the camera's orbit radius
+    const external = (from, via, to) => new THREE.CatmullRomCurve3([from, via, to.clone()]);
+    const path = (curve, speed) => ({ curve, speed, end: curve.getPoint(1) });
+    this.paths = {
+      sensor01: path(curves.sensor01, 0.8),
+      sensor02b: path(curves.sensor02b, 0.8),
+      uplink: path(curves.uplink, 0.85),
+      extBroker: path(external(v(6.9, 3.5, -3.9), v(5.1, 3.6, -2.7), gatewayAnchor), 0.7),
+      extVm: path(external(v(-3.0, 4.7, -7.0), v(-1.5, 4.3, -5.0), platformAnchor), 0.7),
+    };
+    this.bridgePoint = gatewayAnchor.clone().add(v(0, -0.32, 0.06));
+
+    const instanced = (geometry, count, opts = {}) => {
+      const mesh = new THREE.InstancedMesh(geometry, patchMaterial(new THREE.MeshBasicMaterial(opts), ROLE.signal), count);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < count; i++) mesh.setColorAt(i, new THREE.Color(0xffffff));
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.userData.role = ROLE.signal;
+      scene.add(mesh);
+      return mesh;
+    };
+    this.cores = instanced(new THREE.SphereGeometry(0.068, 12, 12), MAX_PACKETS);
+    this.halos = instanced(new THREE.SphereGeometry(0.135, 10, 10), MAX_PACKETS, { transparent: true, opacity: 0.52 });
+    this.trails = instanced(new THREE.SphereGeometry(0.036, 8, 8), MAX_PACKETS * 3, { transparent: true, opacity: 0.45 });
+    this.frags = instanced(new THREE.TetrahedronGeometry(0.07), MAX_FRAGMENTS);
+
+    const ringGeo = new THREE.RingGeometry(0.12, 0.17, 24);
+    this.rings = Array.from({ length: MAX_RINGS }, () => {
+      const mesh = new THREE.Mesh(ringGeo, patchMaterial(new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }), ROLE.signal));
+      mesh.rotation.x = Math.PI / 2;
+      mesh.visible = false;
+      mesh.userData.role = ROLE.signal;
+      scene.add(mesh);
+      return { mesh, age: 1 };
+    });
+    this.glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 20, 14),
+      patchMaterial(new THREE.MeshBasicMaterial({ color: COLORS.amber, transparent: true, opacity: 0.4, depthWrite: false }), ROLE.signal)
+    );
+    this.glow.position.copy(platformAnchor);
+    this.glow.visible = false;
+    this.glow.userData.role = ROLE.signal;
+    scene.add(this.glow);
+
+    this.packets = Array.from({ length: MAX_PACKETS }, () => ({ active: false }));
+    this.fragments = Array.from({ length: MAX_FRAGMENTS }, () => ({ age: 1, life: 0, pos: v(0, 0, 0), vel: v(0, 0, 0), spin: 0, size: 1, color: null }));
+    this.nextFragment = 0;
+    this.nextRing = 0;
+    this.bridgeSign = 0;
+    this.colors = {
+      white: new THREE.Color(0xffffff),
+      danger: new THREE.Color(COLORS.danger),
+      sensor01: new THREE.Color(COLORS.cyan),
+      sensor02b: new THREE.Color(COLORS.emeraldBright),
+      uplink: new THREE.Color(COLORS.cyanBright),
+    };
+    this._m = new THREE.Matrix4();
+    this._p = new THREE.Vector3();
+    this._o = new THREE.Object3D();
+  }
+
+  event(ev, reduced) {
+    const { stage, verdict, lane } = ev;
+    const count = Math.max(1, Math.floor(Number(ev.count)) || 1);
+    const sensor = LANES.includes(lane);
+    if (verdict === 'accepted') {
+      if (stage === 'bridge') {
+        const now = performance.now();
+        if (now - this.bridgeSign > 400) {
+          this.bridgeSign = now;
+          this.ring(this.bridgePoint, this.colors.uplink);
+        }
+        return;
+      }
+      const key = stage === 'platform' ? 'uplink' : stage === 'broker' && sensor ? lane : null;
+      if (!key) return;
+      const hot = sensor && this.host.state[lane].temp > 60;
+      const color = hot ? this.colors.danger : this.colors[key];
+      if (reduced) this.ring(this.paths[key].end, color);
+      else this.spawn(key, 'accepted', stage, '', count, color, ev.detail);
+      return;
+    }
+    if (verdict !== 'denied' || !['broker', 'bridge', 'platform', 'host'].includes(stage)) return;
+    const atVm = stage === 'platform' || stage === 'host';
+    const key = sensor && !atVm ? lane : atVm && (sensor || lane === 'uplink') ? 'uplink' : atVm ? 'extVm' : 'extBroker';
+    const target = atVm ? 'vm' : stage;
+    const reason = String(ev.reason || 'Denied');
+    if (reduced) {
+      this.ring(this.paths[key].end, this.colors.danger);
+      this.host._noteDenied(target, reason, count);
+    } else {
+      this.spawn(key, 'denied', target, reason, count, this.colors.danger, ev.detail);
+    }
+  }
+
+  spawn(key, verdict, target, reason, count, color, detail) {
+    let free = null;
+    let twin = null;
+    let samePath = null;
+    let oldest = null;
+    for (const p of this.packets) {
+      if (!p.active) {
+        free ||= p;
+        continue;
+      }
+      if (p.key === key && p.verdict === verdict && p.target === target && p.reason === reason) {
+        if (p.delay > 0 || p.t < 0.1) twin = p;
+        if (!samePath || p.t < samePath.t) samePath = p;
+      }
+      if (p.verdict === 'accepted' && (!oldest || p.t > oldest.t)) oldest = p;
+    }
+    const into = twin || (!free && samePath);
+    if (into) {
+      into.count += count;
+      return;
+    }
+    const slot = free || oldest;
+    if (!slot) return; // full of other denials; the counters keep the exact number
+    // The uplink leaves when the reading it carries has reached the gateway
+    let delay = 0;
+    if (key === 'uplink' && verdict === 'accepted') {
+      for (const p of this.packets) {
+        if (p.active && p.verdict === 'accepted' && LANES.includes(p.key) && (!LANES.includes(detail) || detail === p.key)) {
+          delay = Math.max(delay, p.delay + (1 - p.t) / p.speed);
+        }
+      }
+    }
+    slot.active = true;
+    slot.key = key;
+    slot.verdict = verdict;
+    slot.target = target;
+    slot.reason = reason;
+    slot.count = count;
+    slot.color = color;
+    slot.delay = delay;
+    slot.t = 0;
+    slot.speed = this.paths[key].speed * (0.94 + Math.random() * 0.12);
+  }
+
+  ring(pos, color) {
+    for (const r of this.rings) if (r.mesh.visible && r.age < 0.15 && r.mesh.position.equals(pos)) return;
+    const r = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % MAX_RINGS;
+    r.age = 0;
+    r.mesh.position.copy(pos);
+    r.mesh.material.color.copy(color);
+    r.mesh.visible = true;
+  }
+
+  burst(pos, size) {
+    for (let i = 0; i < 8; i++) {
+      const f = this.fragments[this.nextFragment];
+      this.nextFragment = (this.nextFragment + 1) % MAX_FRAGMENTS;
+      f.age = 0;
+      f.life = 0.5 + Math.random() * 0.35;
+      f.pos.copy(pos);
+      f.vel.set(Math.random() - 0.5, Math.random() * 0.7 - 0.15, Math.random() - 0.5).multiplyScalar(1.9);
+      f.spin = Math.random() * 6;
+      f.size = size * (0.6 + Math.random() * 0.8);
+    }
+  }
+
+  /** Removes accepted packets from a lane that just went down. */
+  purge(lane) {
+    for (const p of this.packets) if (p.key === lane && p.verdict === 'accepted') p.active = false;
+  }
+
+  clear() {
+    for (const p of this.packets) p.active = false;
+    for (const f of this.fragments) f.life = 0;
+    for (const r of this.rings) r.mesh.visible = false;
+    this.cores.count = this.halos.count = this.trails.count = this.frags.count = 0;
+  }
+
+  _put(mesh, i, pos, scale, color) {
+    mesh.setMatrixAt(i, this._m.makeScale(scale, scale, scale).setPosition(pos));
+    mesh.setColorAt(i, color);
+  }
+
+  _flush(mesh, count) {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (!count) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+  }
+
+  update(dt, construct, camera) {
+    let n = 0;
+    let trail = 0;
+    for (const p of this.packets) {
+      p.shown = false;
+      if (!p.active) continue;
+      if (p.delay > 0) {
+        p.delay -= dt;
+        continue;
+      }
+      const path = this.paths[p.key];
+      p.t += dt * p.speed;
+      if (p.t >= 1) {
+        p.active = false;
+        if (p.verdict === 'denied') {
+          this.burst(path.end, 1 + Math.min(Math.log10(p.count), 1.5) * 0.4);
+          this.host._noteDenied(p.target, p.reason, p.count);
+        } else {
+          this.ring(path.end, p.color);
+        }
+        continue;
+      }
+      const pos = path.curve.getPoint(p.t, (p.pos ||= new THREE.Vector3()));
+      const reach = THREE.MathUtils.smoothstep(camera.position.distanceTo(pos), 2, 7);
+      const scale = (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22);
+      p.shown = true;
+      this._put(this.cores, n, pos, scale, p.verdict === 'denied' ? p.color : this.colors.white);
+      this._put(this.halos, n, pos, scale, p.color);
+      n++;
+      for (let k = 1; k <= 3; k++) {
+        const at = path.curve.getPoint(Math.max(p.t - k * 0.034, 0), this._p);
+        this._put(this.trails, trail++, at, scale * (1.6 - k * 0.3), p.color);
+      }
+    }
+    this._flush(this.cores, n);
+    this._flush(this.halos, n);
+    this._flush(this.trails, trail);
+
+    let m = 0;
+    const o = this._o;
+    for (const f of this.fragments) {
+      if (f.age >= f.life) continue;
+      f.age += dt;
+      f.vel.y -= 2.6 * dt;
+      f.pos.addScaledVector(f.vel, dt);
+      o.position.copy(f.pos);
+      o.rotation.set(f.spin + f.age * 7, f.spin * 2 + f.age * 5, 0);
+      o.scale.setScalar(Math.max(0, f.size * (1 - f.age / f.life)));
+      o.updateMatrix();
+      this.frags.setMatrixAt(m, o.matrix);
+      this.frags.setColorAt(m++, this.colors.danger);
+    }
+    this._flush(this.frags, m);
+
+    for (const r of this.rings) {
+      if (!r.mesh.visible) continue;
+      r.age += dt;
+      const k = r.age / 0.78;
+      if (k >= 1) {
+        r.mesh.visible = false;
+        continue;
+      }
+      r.mesh.scale.set(1 + k * 2.2, 1 + k * 2.2, 1);
+      r.mesh.material.opacity = (1 - k) * 0.85;
+    }
+  }
+}
+
 class GreenhouseScene {
   constructor() {
     this.container = null;
@@ -281,8 +574,14 @@ class GreenhouseScene {
 
     this.plants = [];
     this.trees = [];
-    this.packets = [];
-    this.arrivalRings = [];
+    this.fx = null;
+    this.eventLabels = {};
+    this.chips = [];
+    this._overlays = [];
+    this._overlaysAt = 0;
+    this._alertUntil = 0;
+    this._clockSkew = Infinity;
+    this._laneLive = {};
     this.sensorNodes = {};
     this.curves = {};
     this.conduits = {};
@@ -299,14 +598,12 @@ class GreenhouseScene {
     this.growStripMat = null;
     this._growTargetIntensity = 1.65;
     this._growStripTargetColor = new THREE.Color(COLORS.standbyLed);
-    this._packetGeos = null;
 
     this._camLerp = null;
     this._clockLast = 0;
     this._elapsed = 0;
     this._onScreen = true;
     this._shadowAge = Infinity;
-    this._pulseTimers = { sensor01: 0.4, sensor02b: 1.4, uplink: 0.9 };
     this._pendingPreset = null;
     this._idleResumeTimer = null;
     this._projVec = new THREE.Vector3();
@@ -345,7 +642,7 @@ class GreenhouseScene {
       this._buildPoleGateway();
       this._buildPlatformRelay();
       this._buildTrajectoryCurves();
-      this._buildPacketGeos();
+      this.fx = new EventFx(this);
       this._buildFireflies();
       this._buildMinimal();
       this._buildControls();
@@ -357,7 +654,10 @@ class GreenhouseScene {
         this._checkResumeLoop();
       });
       this.resizeObserver.observe(this.container);
-      this._onVisibilityChange = () => this._checkResumeLoop();
+      this._onVisibilityChange = () => {
+        if (document.hidden) this.fx.clear();
+        this._checkResumeLoop();
+      };
       document.addEventListener('visibilitychange', this._onVisibilityChange);
       // Stop drawing while the canvas is scrolled out of view
       this.intersectionObserver = new IntersectionObserver((entries) => {
@@ -1424,19 +1724,6 @@ class GreenhouseScene {
     }
   }
 
-  _buildPacketGeos() {
-    this._packetGeos = {
-      core: new THREE.SphereGeometry(0.068, 12, 12),
-      halo: new THREE.SphereGeometry(0.135, 10, 10),
-      trails: [
-        new THREE.SphereGeometry(0.048, 8, 8),
-        new THREE.SphereGeometry(0.036, 8, 8),
-        new THREE.SphereGeometry(0.025, 8, 8),
-      ],
-      ring: new THREE.RingGeometry(0.12, 0.17, 24),
-    };
-  }
-
   _buildFireflies() {
     const count = 52;
     const positions = new Float32Array(count * 3);
@@ -1566,6 +1853,25 @@ class GreenhouseScene {
     }
     if (!this.labelsEl) return;
     this.labelsEl.innerHTML = '';
+    for (const [id, title] of [['broker', 'Broker denied'], ['bridge', 'Bridge denied'], ['vm', 'VM denied'], ['alert', 'Alert']]) {
+      const root = document.createElement('div');
+      root.className = 'sensor-callout event-callout';
+      root.style.display = 'none';
+      root.innerHTML = '<div class="callout-head"><span class="callout-dot"></span><span class="callout-title"></span></div><div class="callout-val"></div>';
+      root.querySelector('.callout-dot').style.background = id === 'alert' ? '#ff8a3d' : '#ff453a';
+      this.labelsEl.appendChild(root);
+      this.eventLabels[id] = {
+        root, title, reason: '', count: 0, counts: new Map(), until: 0, dirty: false, wrote: 0, w: 0, h: 0, spot: 0,
+        head: root.querySelector('.callout-title'),
+        val: root.querySelector('.callout-val'),
+      };
+    }
+    this.chips = Array.from({ length: MAX_CHIPS }, () => {
+      const el = document.createElement('div');
+      el.className = 'packet-mult';
+      this.labelsEl.appendChild(el);
+      return { el, count: 0, x: 0, y: 0 };
+    });
 
     const defs = [
       { id: 'sensor01', title: 'Zone A', cam: 'sensor01', initVal: 'offline' },
@@ -1799,6 +2105,7 @@ class GreenhouseScene {
     const W = this._lastW;
     const H = this._lastH;
     const placed = [];
+    this._readOverlays();
 
     for (const item of entries) {
       const ui = this.calloutEls[item.id];
@@ -1821,8 +2128,16 @@ class GreenhouseScene {
       const rawY = (-this._projVec.y * 0.5 + 0.5) * H + (off ? off[item.id][1] * far : 0);
       const minX = w * 0.5 + 8;
       const maxX = Math.max(minX, W - w * 0.5 - 8);
-      const minY = h + 10;
-      const maxY = Math.max(minY, H - 14);
+      let minY = h + 10;
+      let maxY = H - 14;
+      // Keep clear of the counters and the feed that the page draws over the scene
+      const cx = THREE.MathUtils.clamp(rawX, minX, maxX);
+      for (const o of this._overlays) {
+        if (Math.abs(cx - o.x) >= (w + o.w) / 2) continue;
+        if (o.y - o.h / 2 < H / 2) minY = Math.max(minY, o.y + h + 6);
+        else maxY = Math.min(maxY, o.y - o.h - 6);
+      }
+      maxY = Math.max(minY, maxY);
 
       placed.push({
         ui,
@@ -1877,6 +2192,170 @@ class GreenhouseScene {
         p.ui.stem.style.opacity = disp > 42 ? '0.16' : '0.85';
       }
     }
+
+    for (const o of this._overlays) placed.push(o);
+    this._placeEventLabels(placed);
+    this._placeChips(placed);
+  }
+
+  /** Areas the page draws over the scene; event labels keep out of them. */
+  _readOverlays() {
+    const now = performance.now();
+    if (now - this._overlaysAt < 500) return;
+    this._overlaysAt = now;
+    const base = this.container.getBoundingClientRect();
+    this._overlays.length = 0;
+    for (const el of this.container.parentElement.querySelectorAll('.ev-counts, .ev-feed')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) {
+        const x = r.left - base.left + r.width / 2;
+        const y = r.bottom - base.top;
+        this._overlays.push({ x, y, w: r.width, h: r.height });
+      }
+    }
+  }
+
+  _toScreen(world) {
+    const v = this._projVec.copy(world).project(this.camera);
+    if (!(v.z > -1 && v.z < 1)) return false;
+    v.x = (v.x * 0.5 + 0.5) * this._lastW;
+    v.y = (-v.y * 0.5 + 0.5) * this._lastH;
+    return true;
+  }
+
+  /** Event labels take the first spot around their stage that leaves the device callouts clear. */
+  _placeEventLabels(placed) {
+    const now = performance.now();
+    const W = this._lastW;
+    const H = this._lastH;
+    for (const id in this.eventLabels) {
+      const ui = this.eventLabels[id];
+      const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' ? this.fx.bridgePoint : this.platformAnchor;
+      if (now >= ui.until || !this._toScreen(world)) {
+        if (ui.root.style.display !== 'none') ui.root.style.display = 'none';
+        if (now >= ui.until) ui.count = 0;
+        continue;
+      }
+      const shown = ui.root.style.display !== 'none';
+      if (!shown) ui.root.style.display = 'flex';
+      // Text changes at most five times a second, however fast the events come
+      if (ui.dirty && (!shown || now - ui.wrote > 200)) {
+        ui.head.textContent = ui.count > 1 ? `${ui.title} ×${ui.count}` : ui.title;
+        ui.val.textContent = ui.reason;
+        ui.dirty = false;
+        ui.wrote = now;
+        ui.w = ui.root.offsetWidth;
+        ui.h = ui.root.offsetHeight;
+      }
+      const { w, h } = ui;
+      const x = this._projVec.x;
+      const y = this._projVec.y;
+      const side = w / 2 + 28;
+      let bx = 0;
+      let by = 0;
+      let least = Infinity;
+      const last = ui.spot;
+      // The nearest free spot; the previous one gets a bonus, so a label does not hop while the camera turns
+      for (let i = 0; i < 33; i++) {
+        // Eight spots around the stage, then a 5 x 5 grid over the whole view for crowded screens
+        const dx = i === 1 || i === 5 ? -side : i === 2 || i === 6 ? side : 0;
+        const rawX = i < 8 ? x + dx : w / 2 + 8 + ((i - 8) % 5) * (W - w - 16) / 4;
+        const rawY = i < 8 ? y + [h + 16, h / 2, h / 2, -62, 2 * h + 34, h + 40, h + 40, -62 - h - 8][i] : h + 8 + Math.floor((i - 8) / 5) * (H - h - 16) / 4;
+        const cx = THREE.MathUtils.clamp(rawX, w / 2 + 8, Math.max(w / 2 + 8, W - w / 2 - 8));
+        const cy = THREE.MathUtils.clamp(rawY, h + 8, Math.max(h + 8, H - 8));
+        let cover = 0;
+        for (const p of placed) {
+          const ox = (w + p.w) / 2 + 6 - Math.abs(cx - p.x);
+          const oy = (h + p.h) / 2 + 6 - Math.abs(cy - h / 2 - (p.y - p.h / 2));
+          if (ox > 0 && oy > 0) cover += ox * oy;
+        }
+        const cost = (cover > 0 ? 1e6 + cover : Math.hypot(cx - x, cy - h / 2 - y)) - (i === last ? 60 : 0);
+        if (cost < least) {
+          least = cost;
+          bx = cx;
+          by = cy;
+          ui.spot = i;
+        }
+      }
+      placed.push({ x: bx, y: by, w, h });
+      ui.root.style.left = `${bx.toFixed(1)}px`;
+      ui.root.style.top = `${by.toFixed(1)}px`;
+    }
+  }
+
+  /** Multipliers that follow joined packets; ones that would cover a label or each other are skipped. */
+  _placeChips(placed) {
+    let used = 0;
+    for (const p of this.fx.packets) {
+      if (used >= this.chips.length) break;
+      if (!p.shown || !p.active || p.count < 2 || !this._toScreen(p.pos)) continue;
+      const x = this._projVec.x + 9;
+      const y = this._projVec.y - 18;
+      if (x < 0 || y < 0 || x > this._lastW - 34 || y > this._lastH - 14) continue;
+      let blocked = false;
+      for (let i = 0; i < used && !blocked; i++) blocked = Math.abs(x - this.chips[i].x) < 34 && Math.abs(y - this.chips[i].y) < 14;
+      for (const l of placed) blocked ||= x + 30 > l.x - l.w / 2 && x < l.x + l.w / 2 && y + 14 > l.y - l.h && y < l.y;
+      if (blocked) continue;
+      const chip = this.chips[used++];
+      chip.x = x;
+      chip.y = y;
+      if (chip.count !== p.count) {
+        chip.count = p.count;
+        chip.el.textContent = `×${p.count}`;
+      }
+      chip.el.style.display = 'block';
+      chip.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    for (let i = used; i < this.chips.length; i++) {
+      if (this.chips[i].el.style.display !== 'none') this.chips[i].el.style.display = 'none';
+    }
+  }
+
+  _noteDenied(target, reason, count) {
+    this._note(target, reason, count, DENY_LABEL_MS);
+  }
+
+  _note(id, reason, count, ms) {
+    const ui = this.eventLabels[id];
+    if (!ui) return;
+    const now = performance.now();
+    if (now >= ui.until) ui.counts.clear();
+    ui.count = (ui.counts.get(reason) || 0) + count; // only events with the same reason add up
+    ui.counts.set(reason, ui.count);
+    ui.reason = reason;
+    ui.until = now + ms;
+    ui.dirty = true;
+  }
+
+  event(ev) {
+    if (!this.ready || !ev) return;
+    // Age is measured against the freshest event seen, so a viewer's wrong clock drops nothing
+    const lag = Date.now() / 1000 - Number(ev.ts);
+    if (Number.isFinite(lag)) {
+      this._clockSkew = Math.min(this._clockSkew, lag);
+      if (lag - this._clockSkew > 2) return;
+    }
+    if (ev.verdict === 'alert') {
+      this._alertUntil = performance.now() + ALERT_MS;
+      this._note('alert', String(ev.reason || 'Alert'), Math.max(1, Number(ev.count) || 1), ALERT_MS);
+      return;
+    }
+    if (document.hidden || !this._onScreen || !this.container?.clientWidth) return;
+    this.fx.event(ev, Boolean(this.minimal?.reduced?.matches));
+  }
+
+  /** The VM lights up while an alert is showing; its state colours return afterwards. */
+  _animateAlert() {
+    const on = performance.now() < this._alertUntil;
+    this.fx.glow.visible = on;
+    const plat = this.platformVisuals;
+    if (!on || !plat) return;
+    const beat = this.minimal?.reduced?.matches ? 0 : Math.sin(this._elapsed * 6);
+    this.fx.glow.material.opacity = 0.42 + 0.16 * beat;
+    this.fx.glow.scale.setScalar(1 + 0.12 * beat);
+    for (const m of [plat.orbMat, plat.ledNginxMat, plat.ledMidMat, plat.ledBotMat]) m.color.setHex(COLORS.amber);
+    plat.platformLight.color.setHex(COLORS.amber);
+    plat.platformLight.intensity = 3.2;
   }
 
   update(state) {
@@ -1979,30 +2458,6 @@ class GreenhouseScene {
     }
   }
 
-  _purgeLanePackets(lane) {
-    for (let i = this.packets.length - 1; i >= 0; i--) {
-      if (this.packets[i].lane === lane) {
-        this._disposePacketAt(i);
-      }
-    }
-    if (this._pulseTimers[lane] != null) {
-      this._pulseTimers[lane] = 0;
-    }
-  }
-
-  _disposePacketAt(index) {
-    const pkt = this.packets[index];
-    if (!pkt) return;
-    this.scene.remove(pkt.mesh);
-    if (pkt.materials) {
-      for (const m of pkt.materials) m.dispose();
-    }
-    if (pkt.trails) {
-      for (const tr of pkt.trails) this.scene.remove(tr.mesh);
-    }
-    this.packets.splice(index, 1);
-  }
-
   _applyStateVisuals() {
     const isEsp = this.state.mode === 'esp32';
     const brokerUp = this.state.brokerUp;
@@ -2014,10 +2469,11 @@ class GreenhouseScene {
     const anySensor = s1Run || s2Run;
     const uplinkActive = this._isUplinkStreamActive();
 
-    // Immediately halt & clear in-flight packets on any stopped or faulted lane
-    if (!this._isSensorStreamActive('sensor01')) this._purgeLanePackets('sensor01');
-    if (!this._isSensorStreamActive('sensor02b')) this._purgeLanePackets('sensor02b');
-    if (!uplinkActive) this._purgeLanePackets('uplink');
+    // Clear accepted packets still in flight on a lane that just went down
+    for (const [lane, live] of [['sensor01', this._isSensorStreamActive('sensor01')], ['sensor02b', this._isSensorStreamActive('sensor02b')], ['uplink', uplinkActive]]) {
+      if (this._laneLive[lane] && !live) this.fx.purge(lane);
+      this._laneLive[lane] = live;
+    }
 
     // Toggle ESP32 hardware mesh on Zone A
     const n1 = this.sensorNodes.sensor01;
@@ -2233,90 +2689,6 @@ class GreenhouseScene {
     }
   }
 
-  pulsePacket(deviceId = 'sensor01') {
-    if (!this.ready || document.hidden || !this.container?.clientWidth) return;
-
-    const isUplink = deviceId === 'uplink' || deviceId === 'bridge';
-    const lane = isUplink ? 'uplink' : (deviceId === 'sensor02b' ? 'sensor02b' : 'sensor01');
-
-    // Strictly gate packets on live state — ZERO ghost particles on stopped or faulted segments!
-    if (isUplink) {
-      if (!this._isUplinkStreamActive()) return;
-      const activeUplink = this.packets.filter((p) => p.lane === 'uplink').length;
-      if (activeUplink >= 3) return;
-    } else {
-      if (!this._isSensorStreamActive(lane)) return;
-      const activeLane = this.packets.filter((p) => p.lane === lane).length;
-      if (activeLane >= 3) return;
-    }
-
-    const curve = this.curves[lane];
-    if (!curve || !this._packetGeos) return;
-
-    const sensorTemp = !isUplink ? this.state[lane]?.temp : null;
-    const color = isUplink
-      ? COLORS.cyanBright
-      : sensorTemp != null && sensorTemp > 60
-        ? COLORS.danger
-        : lane === 'sensor01'
-          ? COLORS.cyan
-          : COLORS.emeraldBright;
-
-    const materials = [];
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const haloMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.52 });
-    materials.push(coreMat, haloMat);
-    materials.forEach((m) => patchMaterial(m, ROLE.signal));
-
-    const head = new THREE.Group();
-    head.add(new THREE.Mesh(this._packetGeos.core, coreMat));
-    head.add(new THREE.Mesh(this._packetGeos.halo, haloMat));
-
-    // 3 fading comet trail beads (shared geometries, tracked materials)
-    const trails = [];
-    for (let k = 0; k < 3; k++) {
-      const tMat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.72 - (k + 1) * 0.18,
-      });
-      materials.push(patchMaterial(tMat, ROLE.signal));
-      const bead = new THREE.Mesh(this._packetGeos.trails[k], tMat);
-      this.scene.add(bead);
-      trails.push({ mesh: bead, lag: (k + 1) * 0.034 });
-    }
-
-    const startPt = curve.getPoint(0);
-    if (startPt && Number.isFinite(startPt.x)) {
-      head.position.copy(startPt);
-      for (const tr of trails) tr.mesh.position.copy(startPt);
-    }
-    this.scene.add(head);
-
-    this.packets.push({
-      lane,
-      mesh: head,
-      trails,
-      materials,
-      curve,
-      t: 0,
-      speed: isUplink ? 0.78 + Math.random() * 0.12 : 0.74 + Math.random() * 0.14,
-      color,
-    });
-  }
-
-  _spawnArrivalRing(pos, color) {
-    if (!pos || !this._packetGeos) return;
-    const ring = new THREE.Mesh(
-      this._packetGeos.ring,
-      patchMaterial(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), ROLE.signal)
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.copy(pos);
-    this.scene.add(ring);
-    this.arrivalRings.push({ mesh: ring, age: 0, duration: 0.78 });
-  }
-
   setCamera(preset = 'overview') {
     if (!this.ready) {
       this._pendingPreset = preset;
@@ -2357,6 +2729,7 @@ class GreenhouseScene {
 
   _startLoop() {
     if (this.rafId != null || this.disposed) return;
+    this.fx?.clear(); // nothing left over from before the pause
     this._clockLast = performance.now();
     this.rafId = requestAnimationFrame((t) => this._animate(t));
   }
@@ -2530,74 +2903,8 @@ class GreenhouseScene {
       c.mat.opacity += (targetOp - c.mat.opacity) * smooth;
     }
 
-    // Periodic telemetry pulses — STRICTLY ONLY for active running lanes (ZERO idle fake pulses!)
-    for (const id of ['sensor01', 'sensor02b']) {
-      if (!this._isSensorStreamActive(id)) {
-        this._pulseTimers[id] = 0;
-        continue;
-      }
-      this._pulseTimers[id] += dt;
-      if (this._pulseTimers[id] >= 2.1) {
-        this._pulseTimers[id] = 0;
-        this.pulsePacket(id);
-      }
-    }
-    if (this._isUplinkStreamActive()) {
-      this._pulseTimers.uplink += dt;
-      if (this._pulseTimers.uplink >= 2.6) {
-        this._pulseTimers.uplink = 0;
-        const hasUplinkInFlight = this.packets.some((p) => p.lane === 'uplink');
-        if (!hasUplinkInFlight) {
-          this.pulsePacket('uplink');
-        }
-      }
-    } else {
-      this._pulseTimers.uplink = 0;
-    }
-
-    // Animate comet-like telemetry packets + trail beads
-    for (let i = this.packets.length - 1; i >= 0; i--) {
-      const pkt = this.packets[i];
-      pkt.t += dt * pkt.speed;
-      if (!Number.isFinite(pkt.t) || pkt.t >= 1) {
-        const dest = pkt.lane === 'uplink' ? this.platformAnchor : this.gatewayAnchor;
-        const arrColor = pkt.color;
-        const arrivedLane = pkt.lane;
-        this._disposePacketAt(i);
-        this._spawnArrivalRing(dest, arrColor);
-        // Chain Gateway -> Mobius uplink packet on sensor arrival ONLY if bridge & platform are healthy!
-        if (arrivedLane !== 'uplink' && this._isUplinkStreamActive()) {
-          this.pulsePacket('uplink');
-        }
-      } else {
-        const pt = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t, 0, 1));
-        if (pt && Number.isFinite(pt.x)) pkt.mesh.position.copy(pt);
-        const reach = THREE.MathUtils.smoothstep(this.camera.position.distanceTo(pkt.mesh.position), 2, 7);
-        pkt.mesh.scale.setScalar(1 + construct * (reach * 0.7 - 0.5));
-        if (pkt.trails) {
-          for (const tr of pkt.trails) {
-            const tp = pkt.curve.getPoint(THREE.MathUtils.clamp(pkt.t - tr.lag, 0, 1));
-            if (tp && Number.isFinite(tp.x)) tr.mesh.position.copy(tp);
-          }
-        }
-      }
-    }
-
-    // Animate arrival rings (shared geometry, dispose only per-ring material)
-    for (let i = this.arrivalRings.length - 1; i >= 0; i--) {
-      const r = this.arrivalRings[i];
-      r.age += dt;
-      const p = r.age / r.duration;
-      if (!Number.isFinite(p) || p >= 1) {
-        this.scene.remove(r.mesh);
-        r.mesh.material.dispose();
-        this.arrivalRings.splice(i, 1);
-      } else {
-        const sc = 1 + p * 2.2;
-        r.mesh.scale.set(sc, sc, 1);
-        r.mesh.material.opacity = (1 - p) * 0.85;
-      }
-    }
+    this.fx.update(dt, construct, this.camera);
+    this._animateAlert();
 
     // Smooth camera preset flight (autoRotate stays off during flight, resumes 4s after arrival)
     if (this._camLerp && this._camLerp.pos && this._camLerp.target && this.controls) {
@@ -2635,8 +2942,8 @@ window.Greenhouse3D = {
   update(state) {
     instance.update(state);
   },
-  pulsePacket(deviceId) {
-    instance.pulsePacket(deviceId);
+  event(ev) {
+    instance.event(ev);
   },
   setCamera(preset) {
     instance.setCamera(preset);
