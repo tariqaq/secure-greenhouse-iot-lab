@@ -77,6 +77,9 @@
   let FEED_DRAWN = 0;
 
   /* Host-only Defense Check controls */
+  const CHECK_RESULTS = new Map(); // id -> {ok, detail}
+  let CHECK_SUMMARY = "";
+  let CHECK_SEEN = "";
   let CHECKS_ALLOWED = false;
   let CHECK_CATALOG = [];
   let CHECK_RUNNING = null;
@@ -934,6 +937,24 @@
   /* ========================================================================
      Host-Only Defense Check Controls
      ======================================================================== */
+  // Older servers send no "passed": nothing is shown for them
+  function applyCheckResult(last) {
+    if (!last || typeof last.passed !== "number") return;
+    const key = `${last.id} ${last.started_at} ${last.finished_at}`;
+    if (key === CHECK_SEEN) return;
+    CHECK_SEEN = key;
+    const steps = last.id === "all" ? (last.steps || []) : [{ id: last.id, ok: last.ok, detail: last.summary || last.error }];
+    for (const s of steps) CHECK_RESULTS.set(s.id, { ok: Boolean(s.ok), detail: String(s.detail || "") });
+    CHECK_SUMMARY = last.ok ? String(last.summary || "") : "";
+    CHECK_ERROR = last.ok ? "" : String(last.error || "");
+  }
+
+  function clearCheckResults(id) {
+    CHECK_SUMMARY = "";
+    if (id === "all") CHECK_RESULTS.clear();
+    else CHECK_RESULTS.delete(id);
+  }
+
   function renderChecks() {
     const panel = document.getElementById("check-panel");
     const list = document.getElementById("check-list");
@@ -962,6 +983,16 @@
       const id = btn.dataset.checkId;
       btn.disabled = busy;
       btn.classList.toggle("is-running", runningId === id);
+      const result = CHECK_RESULTS.get(id);
+      btn.classList.toggle("is-pass", result?.ok === true);
+      btn.classList.toggle("is-fail", result?.ok === false);
+      if (result) {
+        btn.title = result.detail;
+        btn.setAttribute("aria-label", `${btn.textContent}: ${result.ok ? "passed" : "failed"}`);
+      } else {
+        btn.removeAttribute("title");
+        btn.removeAttribute("aria-label");
+      }
     });
     if (allBtn) {
       allBtn.disabled = busy;
@@ -969,17 +1000,17 @@
     }
 
     if (statusEl) {
+      let text = CHECK_ERROR || CHECK_SUMMARY;
+      let state = CHECK_ERROR ? " err" : "";
       if (busy) {
         const match = CHECK_CATALOG.find(c => c.id === runningId);
-        statusEl.textContent = match ? match.label : runningId;
-        statusEl.className = "check-status running";
-      } else if (CHECK_ERROR) {
-        statusEl.textContent = CHECK_ERROR;
-        statusEl.className = "check-status err";
-      } else {
-        statusEl.textContent = "";
-        statusEl.className = "check-status";
+        text = match ? match.label : runningId;
+        state = " running";
       }
+      // Rewriting the same text would make the live region announce it on every poll
+      if (statusEl.textContent !== text) statusEl.textContent = text;
+      statusEl.className = `check-status${state}`;
+      statusEl.title = text;
     }
   }
 
@@ -993,9 +1024,11 @@
       CHECK_RUNNING = d.check_running || null;
       if (CHECK_RUNNING) {
         CHECK_ERROR = "";
+        if (!prevRunning) clearCheckResults(CHECK_RUNNING);
       } else if (prevRunning && d.last_check && d.last_check.ok === false && d.last_check.error) {
         CHECK_ERROR = String(d.last_check.error);
       }
+      if (!CHECK_RUNNING) applyCheckResult(d.last_check);
     }
     renderChecks();
   }
@@ -1011,6 +1044,8 @@
       if (!CHECK_RUNNING && data.last && data.last.ok === false && data.last.error) {
         CHECK_ERROR = String(data.last.error);
       }
+      if (CHECK_RUNNING) clearCheckResults(CHECK_RUNNING);
+      else applyCheckResult(data.last);
       renderChecks();
     } catch {
       CHECKS_ALLOWED = false;
@@ -1022,6 +1057,7 @@
     if (!CHECKS_ALLOWED || CHECK_RUNNING) return;
     CHECK_ERROR = "";
     CHECK_RUNNING = id;
+    clearCheckResults(id);
     renderChecks();
     try {
       const res = await fetch("/api/check", {

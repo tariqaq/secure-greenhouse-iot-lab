@@ -11,7 +11,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 | Mosquitto | One administrator prompt, then the launcher can start and stop the service |
 | Administrator rights | `Greenhouse.exe` always runs as administrator and asks when it opens (user, 24 December 2026). Pages open in the browser with normal rights |
 | Updates | An Update button. Nothing is pulled without a click |
-| Rejected packets | Show only what really happens. Host-only Lab 1–7 Defense Checks panel enabled (24 December 2026); `403` on LAN, no SSH brute-force |
+| Rejected packets | Show only what really happens. Host-only Lab 1–7 Defense Checks panel enabled (24 December 2026); `403` on LAN, no SSH brute-force. A check passes only with proof of blocking; no check uses a method that can change platform data |
 | 3D look | Red packets plus 3D External Client node outside the greenhouse in World and Minimal views (24 December 2026) |
 | 3D extras | Live counters, event feed, reason where the packet is blocked, Node-RED alerts |
 
@@ -118,6 +118,7 @@ The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for 
 - Packets, fragments and labels come from fixed pools. During 100 events per second the view must hold the refresh rate of the display. (The first plan said below 1.5 ms per frame. The render call already took 3 to 5 ms before this work by the method used here, and it did not get slower.)
 - Works in World and Minimal, in all camera presets, during the transition, and with reduced motion.
 - Unobstructed 3D viewport: live accepted/denied totals and rate sit inline in `.chart-bar`, and the scrollable 40-row newest-first Events feed and host-only Defense Checks panel sit in a dock below the 3D canvas so nothing covers the scene.
+- Defense Checks (fix of 24 December 2026): Each check passes only with proof: a matching denied event or alert from the live event engine (MQTT, bridge and Node-RED checks), the exact HTTP status and oneM2M code (platform checks), or for `ufw-probe` a timeout on `7579` together with a successful control connection to `8443`. No proof means fail. The result has `passed`/`total` and each button shows pass or fail. `acp-denied` sends `GET` as `Cbridge` (CREATE only there, `403` / RSC `4103`), not `DELETE`.
 
 ## 5. Work packages
 
@@ -150,4 +151,4 @@ The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live t
 
 ## 7. Documents to update
 
-`README.md`, `STATE.md` (its Running State still says the system is up), `RESUME.md`, `docs/TASKS.md`, `docs/REPRODUCIBLE_SETUP.md`, `AGENTS.md` (agent model and roles), `share/SETUP.md` rewritten for the launcher, and `HANDOFF.md` outside git. The four `.bat` files leave the repository once the exe passes its tests. After that, `iotproject.zip` and `SHA256SUMS.txt` are rebuilt for new members.
+`README.md`, `STATE.md` (its Running State said the system was up when this was planned), `RESUME.md`, `docs/TASKS.md`, `docs/REPRODUCIBLE_SETUP.md`, `AGENTS.md` (agent model and roles), `share/SETUP.md` rewritten for the launcher, and `HANDOFF.md` outside git. The four `.bat` files leave the repository once the exe passes its tests. After that, `iotproject.zip` and `SHA256SUMS.txt` are rebuilt for new members.

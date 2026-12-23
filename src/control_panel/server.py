@@ -857,7 +857,7 @@ class TelemetryCache:
 HUB = events.EventHub()
 MANAGER = ProcessManager()
 CACHE = TelemetryCache()
-CHECKS = security_checks.SecurityCheckRunner(pki_dir=PKI_DIR)
+CHECKS = security_checks.SecurityCheckRunner(pki_dir=PKI_DIR, hub=HUB)
 BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES[:-1])  # the last one is saved evidence, not a live log
 MQTT_EVENTS = None
 

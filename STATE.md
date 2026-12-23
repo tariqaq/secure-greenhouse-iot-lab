@@ -1,6 +1,6 @@
 # Project Operational State
 
-Updated: 23 December 2026 (Asia/Kuala_Lumpur).
+Updated: 24 December 2026 (Asia/Kuala_Lumpur).
 
 ## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
@@ -27,7 +27,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **81/81 PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **105 tests PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## 23 Dec 2026 Live-State Sync (observed)
@@ -41,7 +41,7 @@ Updated: 23 December 2026 (Asia/Kuala_Lumpur).
 - Explanatory text removed from the Control Panel, report, slides and film: version hash, ports, addresses, PIDs, feature lists, captions and notes.
 - PDF report redesigned as a compact document (3 pages): one theme, numbered sections that flow on, side-by-side charts, no cover, no browser header or file path. Every page inspected.
 - `docs/presentation/Smart_Greenhouse_Presentation.pdf` (8 slides, source `deck.html`; two slides for each member: Tariq 1 and 2, Amjad 3 and 4, Dasuki 5 and 6, Fadhil 7 and 8; spoken text and likely questions in `SCRIPT.md`) describes every service for an IoT security class: real terms (mTLS, ACL, CRL, ACP, UFW ports) in short sentences, no everyday metaphors.
-- LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there.
+- LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there. Accepted decision (24 Dec 2026): the user confirmed that LAN viewing with this firewall setting is on purpose.
 - 3D label "Gateway" renamed to "Broker & Bridge" (Mosquitto and the bridge on the laptop); "gateway" now always means the VM side, as in Lab 4 and the videos.
 - The panel shows the VM as offline after 15 seconds without data.
 - Showcase videos (23 Dec, second version), 1920x1080 at 60 fps with English captions, outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (1:28) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (1:29). Both voices are from ElevenLabs (`eleven_v4`; Tyler for English, Ijam for Malay; 2,551 credits for two takes each). The narration uses the real terms: MQTT without TLS, X.509, mutual TLS, ACL, JSON payload, CRL, SSH brute force, origin spoofing. Rendered on the RTX 4060. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
@@ -95,14 +95,30 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
   - `rate-burst`: 25× `broker` denied `ACL denied` + Node-RED `alert` `brute-force` (`5 failures in 60s (acl_denied)`, `lane: external`).
   - `ufw-probe`: TCP `192.168.56.10:7579` dropped by UFW (`TimeoutError`); no `host` `fw_block` SSE event arrived within the 5 s trailing window (`host.online: true`, `host.denied: 0`).
   - Final `event_totals`: 82 accepted, 33 denied (`broker` 29, `bridge` 1, `platform` 3, `host` 0), plus 2 Node-RED `alert` events.
+- **Note added 24 Dec 2026 on the run above:** `ok: true` then meant only that the check ran without an exception. For nine checks the denials or alerts were seen separately at that time. `ufw-probe` had only its timeout as evidence. `acp-denied` then sent `DELETE`.
 - **EVENTS feed & live browser verification:** Upgraded `EVENTS` to a scrollable 40-row monotonic newest-first feed (`126px` dock height); live-verified in browser on `http://127.0.0.1:8788` with zero console errors. Lab is currently running.
 
-## Running State (checked 24 Dec 2026, 00:58 +08:00)
+## 24 Dec 2026 Defense Checks: Proof of Blocking, No DELETE
 
-- The user stopped everything with the launcher at about 01:00 and it was off at 01:01. Before that: the user started the lab with `Greenhouse.exe`, running as administrator, with LAN on. Mosquitto, the VM, tunnel, log shipper, Control Panel, both sensors and the bridge run. 30 readings forwarded, 0 rejected, all five event sources online.
-- The panel runs with `--lan` and the tunnel binds `0.0.0.0`. Other devices are view-only.
+- **Defect 1:** `ok: true` meant only that the check ran without an exception. It did not prove that the attack was blocked. An open port `7579` would have counted as ok.
+- **Fix:** Each check passes only with proof: a matching denied event or alert from the live event engine (MQTT, bridge and Node-RED checks), the exact HTTP status and oneM2M code (platform checks), or for `ufw-probe` a timeout on `7579` together with a successful control connection to `8443`. No proof means fail. The result has `passed`/`total` and the panel shows pass or fail on each button.
+- **Defect 2:** `acp-denied` sent a real `DELETE /Mobius/sensor01/telemetry`. If that ACP had broken, the check would have deleted the container.
+- **Fix:** it now sends `GET` as `Cbridge`, which has only CREATE there. Mobius answers `403` / RSC `4103` (seen live at 02:58). No check uses a method that can change platform data.
+- **Tests:** 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
+- **Live run of all checks (03:03 +08:00):** 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel itself still runs the older code until it is restarted.
+- **Repeat and failure cases, same method:** two `rate-burst` runs directly after each other both gave 25 of 25 denials and their own `brute-force` alert; each run uses a new MQTT client id, because Node-RED alerts once for each id in 60 s. The probe pointed at the open port `8443` failed as it should (`not blocked: port 8443 open`), and `no-cert` without an event source failed too (`not confirmed: no broker event`).
+- **UFW probe timeout:** 4.0 s instead of 1.5 s. Windows retries a refused connection for about 2 s, so a shorter wait could take a closed but unfiltered port for a filtered one.
+- **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
+- **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
+
+## Running State (checked 24 Dec 2026, 02:53 +08:00)
+
+- The user started the lab with `Greenhouse.exe` at 02:47. Mosquitto, the VM (3072 MB, 4 cores, default paravirtualization), tunnel, log shipper, Control Panel, both sensors and the bridge run.
+- All 7 VM services are active and 3 containers are up. All five event sources online. 100 readings forwarded, 0 rejected, 0 denied at 02:53.
+- LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
 - The Mosquitto service restarts after a failure.
-- Tests: 81 Python tests and `node tests/monitoring.test.cjs` pass.
+- Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
+- The Control Panel was started before the Defense Checks fixes. **Stop** and **Start** in `Greenhouse.exe` load them.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
@@ -140,5 +156,5 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 24 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

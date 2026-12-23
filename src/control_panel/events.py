@@ -72,6 +72,10 @@ class EventHub:
                 self.windows[key] = {"opened": now, "item": item, "count": 0}
                 self._publish(item, count)
 
+    def mark(self) -> int:
+        with self.cond:
+            return self.last_id
+
     def _publish(self, item, count):
         self.last_id += 1
         self.buffer.append({"id": self.last_id, "ts": round(time.time(), 3), **item, "count": count})

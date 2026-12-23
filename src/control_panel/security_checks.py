@@ -15,7 +15,10 @@ MQTT_PORT = 8883
 PLATFORM_BASE = "https://192.168.56.10:8443/Mobius"
 UFW_PROBE_HOST = "192.168.56.10"
 UFW_PROBE_PORT = 7579
-UFW_PROBE_TIMEOUT = 1.5
+# Windows retries a refused connect for about 2 s; a shorter wait would report it as a timeout.
+UFW_PROBE_TIMEOUT = 4.0
+UFW_CONTROL_PORT = 8443
+EVENT_TIMEOUT_S = 8.0
 BURST_COUNT = 25
 BURST_DURATION_S = 1.5
 SEQUENCE_PAUSE_S = 2.2
@@ -64,7 +67,7 @@ CHECK_CATALOG = [
         "label": "ACP Denied",
         "group": "Access Control",
         "stage": "platform",
-        "description": "bridge cert sending DELETE /Mobius/sensor01/telemetry (blocked by Mobius 403/4103)",
+        "description": "bridge cert sending GET /Mobius/sensor01/telemetry (blocked by Mobius 403/4103)",
     },
     {
         "id": "invalid-json",
@@ -189,10 +192,14 @@ class SecurityCheckRunner:
         sequence_pause: float = SEQUENCE_PAUSE_S,
         sleep_fn=time.sleep,
         runners: dict | None = None,
+        hub=None,
+        event_timeout: float = EVENT_TIMEOUT_S,
     ):
         self.pki_dir = Path(pki_dir) if pki_dir is not None else DEFAULT_PKI_DIR
         self.sequence_pause = sequence_pause
         self._sleep = sleep_fn
+        self.hub = hub
+        self.event_timeout = event_timeout
         self.lock = threading.Lock()
         self.running_id: str | None = None
         self.last_result: dict | None = None
@@ -225,6 +232,7 @@ class SecurityCheckRunner:
         publishes: list[tuple[str, str]] | None = None,
         publish_delay: float = 0.0,
     ) -> str:
+        """"connected", "refused" (TLS or session not accepted) or "unreachable"."""
         import paho.mqtt.client as mqtt
 
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
@@ -232,27 +240,34 @@ class SecurityCheckRunner:
         client.reconnect_delay_set(60, 60)
         try:
             client.connect(MQTT_HOST, MQTT_PORT, 10)
-            client.loop_start()
+        except (ssl.SSLError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            return "refused"
+        except OSError:
+            return "unreachable"
+        client.loop_start()
+        try:
             self._sleep(0.5)
+            # With TLS 1.3 a refused certificate only shows as a session that never opens.
+            if not client.is_connected():
+                return "refused"
             if publishes:
                 for idx, (topic, payload) in enumerate(publishes):
                     client.publish(topic, payload, qos=1)
                     if publish_delay > 0 and idx + 1 < len(publishes):
                         self._sleep(publish_delay)
-            self._sleep(0.5)
+                self._sleep(0.5)
+            return "connected"
+        finally:
             client.loop_stop()
             client.disconnect()
-            return "completed"
-        except (OSError, ssl.SSLError) as exc:
-            return f"rejected ({type(exc).__name__})"
 
     def _http_action(
         self,
-        method: str,
         path: str,
         cert_name: str | None,
         origin: str,
-    ) -> str:
+    ) -> tuple[int | None, str]:
+        """GET only, so that no check can change the platform. (None, error type) if no response."""
         import requests
 
         cert = self._cert_pair(cert_name) if cert_name else None
@@ -264,58 +279,120 @@ class SecurityCheckRunner:
         }
         try:
             resp = requests.request(
-                method,
+                "GET",
                 PLATFORM_BASE + path,
                 cert=cert,
                 verify=self._ca_path(),
                 timeout=8,
                 headers=headers,
             )
-            rsc = resp.headers.get("X-M2M-RSC")
-            return f"HTTP {resp.status_code}" + (f" (RSC {rsc})" if rsc else "")
         except requests.RequestException as exc:
-            return f"rejected ({type(exc).__name__})"
+            return None, type(exc).__name__
+        return resp.status_code, resp.headers.get("X-M2M-RSC") or ""
 
-    def _run_no_cert(self) -> str:
-        return self._mqtt_action("chk-nocert")
+    def _mark(self) -> int:
+        return self.hub.mark() if self.hub else 0
 
-    def _run_untrusted_ca(self) -> str:
+    def _wait_events(self, mark: int, match, done=bool) -> list:
+        """Matching events after mark, until done(found) or the deadline."""
+        found = []
+        if not self.hub:
+            return found
+        deadline = time.monotonic() + self.event_timeout
+        while True:
+            left = deadline - time.monotonic()
+            batch = self.hub.after(mark, max(0.0, left))
+            if batch:
+                mark = batch[-1]["id"]
+                found += [e for e in batch if match(e)]
+            if done(found) or left <= 0:
+                return found
+
+    def _cert_refusal(self, client_id: str, reasons: tuple, cert=None, key=None) -> tuple[bool, str]:
+        mark = self._mark()
+        state = self._mqtt_action(client_id, cert=cert, key=key)
+        if state == "connected":
+            return False, "not blocked: client connected"
+        if state != "refused":
+            return False, "not confirmed: broker unreachable"
+        found = self._wait_events(mark, lambda e: (
+            e["stage"] == "broker" and e["verdict"] == "denied" and e["reason"] in reasons))
+        if not found:
+            return False, "not confirmed: no broker event"
+        return True, f"blocked: {found[0]['reason']}"
+
+    def _publish_for_event(
+        self, client_id: str, topic: str, payload: str, passed_detail: str, **want
+    ) -> tuple[bool, str]:
+        cert, key = self._cert_pair("sensor01")
+        mark = self._mark()
+        state = self._mqtt_action(client_id, cert=cert, key=key, publishes=[(topic, payload)])
+        if state == "unreachable":
+            return False, "not confirmed: broker unreachable"
+        if state != "connected":
+            return False, "not confirmed: client not connected"
+        if not self._wait_events(mark, lambda e: all(e[k] == v for k, v in want.items())):
+            return False, f"not confirmed: no {want['stage']} event"
+        return True, passed_detail
+
+    def _http_check(self, response, status: int, rsc: str) -> tuple[bool, str]:
+        got, got_rsc = response
+        if got is None:
+            return False, f"not confirmed: {got_rsc}"
+        text = f"HTTP {got}" + (f" (RSC {got_rsc})" if got_rsc else "")
+        if got == status and got_rsc == rsc:
+            return True, f"blocked: {text}"
+        return False, f"{'not blocked' if 200 <= got < 300 else 'not confirmed'}: {text}"
+
+    def _run_no_cert(self) -> tuple[bool, str]:
+        return self._cert_refusal("chk-nocert", ("No certificate",))
+
+    def _run_untrusted_ca(self) -> tuple[bool, str]:
         with tempfile.TemporaryDirectory(prefix="gh-untrusted-") as tmpdir:
             untrusted_cert, untrusted_key = _make_throwaway_client_cert(Path(tmpdir))
-            return self._mqtt_action("chk-untrusted", cert=untrusted_cert, key=untrusted_key)
+            return self._cert_refusal(
+                "chk-untrusted", ("Certificate rejected", "Unknown CA"), untrusted_cert, untrusted_key)
 
-    def _run_revoked_cert(self) -> str:
+    def _run_revoked_cert(self) -> tuple[bool, str]:
         cert, key = self._cert_pair("sensor02")
-        mqtt_res = self._mqtt_action("chk-revoked", cert=cert, key=key)
-        http_res = self._http_action("GET", "/sensor01/telemetry", "sensor02", "Csensor02")
-        return f"mqtt: {mqtt_res}; https: {http_res}"
+        mqtt_ok, mqtt_res = self._cert_refusal(
+            "chk-revoked", ("Certificate rejected", "Certificate revoked"), cert, key)
+        http_ok, http_res = self._http_check(
+            self._http_action("/sensor01/telemetry", "sensor02", "Csensor02"), 400, "")
+        passed = mqtt_ok and http_ok
+        results = (mqtt_res, http_res)
+        if passed:
+            prefix = "blocked"
+        elif any(r.startswith("not blocked: ") for r in results):
+            prefix = "not blocked"
+        else:
+            prefix = "not confirmed"
+        mqtt_text, http_text = (r.split(": ", 1)[1] for r in results)
+        return passed, f"{prefix}: MQTT {mqtt_text}; HTTPS {http_text}"
 
-    def _run_acl_mismatch(self) -> str:
-        cert, key = self._cert_pair("sensor01")
-        return self._mqtt_action(
-            "chk-acl",
-            cert=cert,
-            key=key,
-            publishes=[("greenhouse/sensor02b/telemetry", "acl-check")],
-        )
+    def _run_acl_mismatch(self) -> tuple[bool, str]:
+        return self._publish_for_event(
+            "chk-acl", "greenhouse/sensor02b/telemetry", "acl-check", "blocked: ACL denied",
+            stage="broker", verdict="denied", reason="ACL denied", source="sensor01",
+            detail="greenhouse/sensor02b/telemetry")
 
-    def _run_origin_mismatch(self) -> str:
-        return self._http_action("GET", "/sensor01/telemetry", "dashboard", "Cbridge")
+    def _run_origin_mismatch(self) -> tuple[bool, str]:
+        return self._http_check(
+            self._http_action("/sensor01/telemetry", "dashboard", "Cbridge"), 403, "")
 
-    def _run_acp_denied(self) -> str:
-        return self._http_action("DELETE", "/sensor01/telemetry", "bridge", "Cbridge")
+    def _run_acp_denied(self) -> tuple[bool, str]:
+        # Cbridge may only create here, so reading is refused by the same ACP.
+        return self._http_check(
+            self._http_action("/sensor01/telemetry", "bridge", "Cbridge"), 403, "4103")
 
-    def _run_invalid_json(self) -> str:
-        cert, key = self._cert_pair("sensor01")
-        return self._mqtt_action(
-            "chk-badjson",
-            cert=cert,
-            key=key,
-            publishes=[("greenhouse/sensor01/telemetry", '{"device":"sensor01"}')],
-        )
+    def _run_invalid_json(self) -> tuple[bool, str]:
+        return self._publish_for_event(
+            "chk-badjson", "greenhouse/sensor01/telemetry", '{"device":"sensor01"}',
+            "blocked: Invalid reading",
+            stage="bridge", verdict="denied", reason="Invalid reading", source="sensor01",
+            detail="missing required fields")
 
-    def _run_implausible(self) -> str:
-        cert, key = self._cert_pair("sensor01")
+    def _run_implausible(self) -> tuple[bool, str]:
         payload = json.dumps(
             {
                 "device": "sensor01",
@@ -325,74 +402,123 @@ class SecurityCheckRunner:
                 "ts": int(time.time()),
             }
         )
-        return self._mqtt_action(
-            "chk-spike",
-            cert=cert,
-            key=key,
-            publishes=[("greenhouse/sensor01/telemetry", payload)],
-        )
+        return self._publish_for_event(
+            "chk-spike", "greenhouse/sensor01/telemetry", payload, "detected: implausible-value",
+            stage="alert", verdict="alert", reason="implausible-value", source="sensor01")
 
-    def _run_rate_burst(self) -> str:
+    def _run_rate_burst(self) -> tuple[bool, str]:
         cert, key = self._cert_pair("sensor01")
-        publishes = [("greenhouse/sensor02b/telemetry", f"burst-{i}") for i in range(BURST_COUNT)]
+        topic = "greenhouse/sensor02b/telemetry"
+        publishes = [(topic, f"burst-{i}") for i in range(BURST_COUNT)]
         delay = BURST_DURATION_S / max(1, BURST_COUNT - 1)
-        return self._mqtt_action(
-            "chk-burst",
+        # Node-RED alerts once per client id in 60 s, so each run needs its own.
+        client_id = f"chk-burst-{uuid.uuid4().hex[:4]}"
+
+        def denial(e):
+            return (e["stage"], e["verdict"], e["reason"], e["source"], e["detail"]) == (
+                "broker", "denied", "ACL denied", "sensor01", topic)
+
+        def alert(e):
+            return (e["stage"], e["reason"], e["source"]) == ("alert", "brute-force", client_id)
+
+        def tally(found):
+            return sum(e["count"] for e in found if denial(e)), any(alert(e) for e in found)
+
+        def complete(found):
+            count, alerted = tally(found)
+            return count >= BURST_COUNT and alerted
+
+        mark = self._mark()
+        state = self._mqtt_action(
+            client_id,
             cert=cert,
             key=key,
             publishes=publishes,
             publish_delay=delay,
         )
+        if state == "unreachable":
+            return False, "not confirmed: broker unreachable"
+        if state != "connected":
+            return False, "not confirmed: client not connected"
+        count, alerted = tally(self._wait_events(mark, lambda e: denial(e) or alert(e), complete))
+        passed = count >= BURST_COUNT and alerted
+        return passed, (f"{'blocked' if passed else 'not confirmed'}: {count} of {BURST_COUNT}, "
+                        f"{'brute-force alert' if alerted else 'no brute-force alert'}")
 
-    def _run_ufw_probe(self) -> str:
+    def _connect(self, port: int):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(UFW_PROBE_TIMEOUT)
         try:
-            sock.connect((UFW_PROBE_HOST, UFW_PROBE_PORT))
-            return "connected"
-        except OSError as exc:
-            return f"blocked ({type(exc).__name__})"
+            sock.connect((UFW_PROBE_HOST, port))
         finally:
             sock.close()
+
+    def _run_ufw_probe(self) -> tuple[bool, str]:
+        try:
+            self._connect(UFW_PROBE_PORT)
+            return False, f"not blocked: port {UFW_PROBE_PORT} open"
+        except ConnectionRefusedError:
+            return False, f"not blocked: port {UFW_PROBE_PORT} refused, not filtered"
+        except TimeoutError:
+            pass
+        except OSError as exc:
+            return False, f"not confirmed: {type(exc).__name__}"
+        try:
+            self._connect(UFW_CONTROL_PORT)
+        except OSError:
+            return False, "not confirmed: VM unreachable"
+        return True, f"blocked: port {UFW_PROBE_PORT} timed out"
+
+    def _run_one(self, check_id: str) -> tuple[bool, str]:
+        """Fails closed: only an exact (True, detail) passes."""
+        try:
+            result = self._runners[check_id]()
+            if not (isinstance(result, tuple) and len(result) == 2):
+                return False, "not confirmed: invalid result"
+            return result[0] is True, str(result[1])
+        except Exception as exc:  # the message may contain secrets
+            return False, f"error ({type(exc).__name__})"
 
     def _execute(self, check_id: str):
         started_iso = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
-        ok = True
+        ids = CHECK_IDS if check_id == "all" else (check_id,)
         steps = []
+        passed = 0
         summary = ""
+        error = ""
         try:
+            for idx, cid in enumerate(ids):
+                step_ok, detail = self._run_one(cid)
+                passed += step_ok
+                steps.append({"id": cid, "ok": step_ok, "detail": detail})
+                if idx + 1 < len(ids) and self.sequence_pause > 0:
+                    self._sleep(self.sequence_pause)
             if check_id == "all":
-                for idx, cid in enumerate(CHECK_IDS):
-                    step_ok = True
-                    try:
-                        detail = str(self._runners[cid]())
-                    except Exception as exc:
-                        step_ok = False
-                        ok = False
-                        detail = f"error ({type(exc).__name__})"
-                    steps.append({"id": cid, "ok": step_ok, "detail": detail})
-                    if idx + 1 < len(CHECK_IDS) and self.sequence_pause > 0:
-                        self._sleep(self.sequence_pause)
-                summary = f"completed {len(steps)} checks"
+                summary = f"{passed}/{len(ids)} passed"
+                labels = {item["id"]: item["label"] for item in CHECK_CATALOG}
+                failed = ", ".join(labels[s["id"]] for s in steps if not s["ok"])
+                error = f"{summary}, failed: {failed}"
             else:
-                summary = str(self._runners[check_id]())
+                summary = error = steps[0]["detail"]
         except Exception as exc:
-            ok = False
-            summary = f"error ({type(exc).__name__})"
+            summary = error = f"error ({type(exc).__name__})"
         finally:
             finished_iso = datetime.now(timezone.utc).isoformat()
+            ok = passed == len(ids)
             result = {
                 "id": check_id,
                 "ok": ok,
                 "summary": summary,
+                "passed": passed,
+                "total": len(ids),
                 "started_at": started_iso,
                 "finished_at": finished_iso,
                 "duration_s": round(time.monotonic() - started, 2),
             }
             if not ok:
-                result["error"] = summary
-            if steps:
+                result["error"] = error
+            if check_id == "all":
                 result["steps"] = steps
             with self.lock:
                 self.last_result = result

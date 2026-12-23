@@ -677,6 +677,10 @@ body {
 .check-status.err {
   color: var(--down);
 }
+/* A failed list wraps instead of being cut off */
+.check-status.err {
+  white-space: normal;
+}
 .check-status:empty {
   display: none;
 }
@@ -694,6 +698,31 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* The mark sits in the pill's padding, so it moves nothing */
+.check-pill {
+  position: relative;
+}
+.check-pill.is-pass {
+  border-color: var(--ok);
+}
+.check-pill.is-fail {
+  border-color: var(--down);
+}
+.check-pill.is-pass::before,
+.check-pill.is-fail::before {
+  position: absolute;
+  left: 3px;
+  font-size: 9px;
+}
+.check-pill.is-pass::before {
+  content: "✓";
+  color: var(--ok);
+}
+.check-pill.is-fail::before {
+  content: "✕";
+  color: var(--down);
 }
 
 .check-pill:disabled,
