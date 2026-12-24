@@ -29,7 +29,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `done: 8 findings fixed; results and untested parts in STATE.md` |
 | **R7 — 3D External Client Node, Host-Only Defense Checks Panel & Unobstructed Layout** | `root` | 3D External Client node (World + Minimal), host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `GET /api/checks`, `POST /api/check`, 10 bounded checks + Run all), inline `.chart-bar` counters and 40-row scrollable Events + Defense Checks dock below 3D canvas | `done: 91/91 Python unit tests, node --check, node tests/monitoring.test.cjs PASS` |
 | **R8 — Defense Checks: Proof of Blocking, No DELETE** | `root`, Sonnet agents | A check passes only with a matching event, alert or exact response; `acp-denied` uses `GET`; pass or fail on each button | `done: 105 Python tests, live 10/10 with proof, forced failures detected; running in the panel since 03:07` |
-| **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs, a real touch screen and a real LAN viewer not tested` |
+| **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs and a real touch screen not tested` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
@@ -41,7 +41,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
 - [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
-- [x] `G04`, `G09`, `G11` and `G14` accepted by the Context & Risk Lead (25 December 2026).
+- [x] `G04`, `G11` and `G14` accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December 2026).
 - [x] LAN viewing removed, bridge and other lab programs without administrator rights, daily backups on the VM (25 December 2026, see `STATE.md`).
 - [x] Software fixes for the risk assessment, live and tested (25 December 2026, see `STATE.md`): flood limits (`G09`), encrypted backups with a copy on the laptop and a restore test (`G08`), disk-full alert (`G10`), encrypted key files (`G01`), log archive on the laptop (`G05`).
 - [x] `Greenhouse.exe` shows the real state also when the lab is started or stopped outside its window, and has a live log at the bottom (25 December 2026).

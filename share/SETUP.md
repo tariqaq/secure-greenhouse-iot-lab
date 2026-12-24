@@ -9,7 +9,7 @@
 - Windows 11, 64-bit, with an administrator account
 - [VirtualBox](https://www.virtualbox.org/) 7.2 or newer
 - [Git](https://git-scm.com/downloads/win), or run `winget install Git.Git`
-- 8 GB RAM (16 GB is better) and a processor with 4 threads
+- 8 GB RAM (16 GB is better) and a processor with at least 4 threads
 - 30 GB free on an NTFS drive, and internet access for the first setup
 
 Mosquitto and Python are installed for you.
@@ -109,7 +109,7 @@ cd "C:\Program Files\Oracle\VirtualBox"
 | Display | VMSVGA, 256 MB, 3D on |
 | Network card 1 | NAT |
 | Network card 2 | Host-Only, on the adapter with `192.168.56.1` |
-| Remote display (VRDE) | Off. It was on for the original laptop and is not needed |
+| Remote display (VRDE) | Off. The original laptop has it on for `127.0.0.1` only. It is not needed |
 | Start | Normal window (`--type gui`). Headless was slow |
 
 Add it by hand: `VBoxManage registervm "C:\Greenhouse\iot_ubuntu_server\iot_ubuntu_server.vbox"`
@@ -190,7 +190,7 @@ Click **Check** first.
 | Update says that files were changed | Run `git status` in `iotproject` and undo or commit your changes |
 | Another network uses `192.168.56.x` | Disconnect it, often another VM tool or a VPN |
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
-| Stop says that a program is still running | It was started from an administrator terminal. Close it there, then click Stop again |
+| Stop says that a program is still running | Close the program that the message names, then click Stop again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
 | Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027 |
 

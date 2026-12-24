@@ -170,10 +170,6 @@ def is_pdf_available() -> bool:
     return detect_pdf_browser()[1] is not None
 
 
-def detect_pdf_browser_name() -> str | None:
-    return detect_pdf_browser()[0]
-
-
 def get_export_capabilities() -> dict[str, Any]:
     browser_name, browser_path = detect_pdf_browser()
     return {
@@ -818,7 +814,7 @@ def _bucket_mean(points: list[tuple[float, float]], buckets: int = 48) -> list[t
 SERIES = (("sensor01", "Zone A", "#16181b"), ("sensor02b", "Zone B", "#b4441e"))
 
 
-def _render_svg_chart(label: str, unit: str, field: str, rows: list[dict[str, Any]], bounds: tuple[float, float]) -> str:
+def _render_svg_chart(label: str, field: str, rows: list[dict[str, Any]], bounds: tuple[float, float]) -> str:
     """Two-series line chart, labelled at the line ends."""
     w, h, left, right, top, bottom = 334, 150, 26, 44, 10, 19
     pw, ph = w - left - right, h - top - bottom
@@ -1054,8 +1050,8 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         section(
             "telemetry-charts", "Telemetry",
             two(
-                f'<div class="chart"><h3>{average}{"t" if average else "T"}emperature, °C</h3>{_render_svg_chart("Temperature by zone", "°C", "temperature", rows, (15, 40))}</div>',
-                f'<div class="chart"><h3>{average}{"r" if average else "R"}elative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "%", "hum", rows, (30, 90))}</div>',
+                f'<div class="chart"><h3>{average}{"t" if average else "T"}emperature, °C</h3>{_render_svg_chart("Temperature by zone", "temperature", rows, (15, 40))}</div>',
+                f'<div class="chart"><h3>{average}{"r" if average else "R"}elative humidity, %</h3>{_render_svg_chart("Relative humidity by zone", "hum", rows, (30, 90))}</div>',
             )
             + f"<h3>Range by sensor</h3>{ranges}"
             + (f"<h3>Latest readings</h3>{two(_table(heads, latest[:half], kinds), _table(heads, latest[half:], kinds) if latest[half:] else '')}" if rows else ""),

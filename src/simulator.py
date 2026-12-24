@@ -2,7 +2,6 @@ import json
 import os
 import random
 import time
-from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
 
 

@@ -28,7 +28,9 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 | MQTT | Mutual TLS on 8883 only, one ACL entry per device, plain 1883 closed |
 | Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs |
 | Server | UFW allows only 22 and 8443 from the laptop, SSH keys only, fail2ban |
-| Monitoring | Four alert rules in Node-RED, 30-day retention, Grafana roles |
+| Overload | Limits in Mosquitto, the bridge, nginx and the containers |
+| Monitoring | Five alert rules in Node-RED, 30-day retention, Grafana roles |
+| Stored data | Encrypted key files (except the broker key), encrypted daily VM backups, hash-chained log copy on the laptop |
 | Updates | Signed updates, verified before they are read |
 
 ### Measured results
@@ -105,7 +107,7 @@ node tests/monitoring.test.cjs
 
 | Folder | Contents |
 |---|---|
-| `src/` | Sensor simulator, bridge, signed updater, log shipper, Control Panel |
+| `src/` | Sensor simulator, bridge, signed updater, log shipper, key encryption, backup tool, Control Panel |
 | `deploy/` | Mosquitto, nginx, Mobius, Node-RED and Grafana configuration |
 | `scripts/` | Certificates and CRL, setup, live verification |
 | `launcher/` | Source of `Greenhouse.exe` and the lab script behind it |

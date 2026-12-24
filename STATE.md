@@ -27,7 +27,7 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur).
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / bridge stopped / sensors off / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): Minimal shows the devices, sensors, wires, message paths and packets with a light line drawing of the farm; the cardboard greenhouse model is not drawn; the choice persists in the browser and reduced motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **105 tests PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. export and PDF tests in `tests/test_control_panel_export.py`) **150 tests PASS** (25 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## 23 Dec 2026 Live-State Sync (observed)
@@ -109,12 +109,13 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Running State (checked 25 Dec 2026, 02:35 +08:00)
+## Running State (checked 25 Dec 2026, 03:40 +08:00)
 
-- The lab was stopped and started again with the launcher script (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
+- Files on the VM, the Mosquitto configuration and the ACL are the same as in the repository (compared by checksum), and the Control Panel, bridge, sensors and log shipper run the current code since 02:53. No failed units on the VM, 785 MB memory available, disk 48 % used.
+- The lab was stopped and started again with the launcher script at 02:30 (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
 - **This computer only (user, 25 Dec):** LAN viewing is removed from the Control Panel, the launcher and the guides. `8788`, `3000` and `1880` listen on `127.0.0.1`. From the network address of the laptop, from `192.168.56.1` and from the VM all three are not reachable. The Control Panel answers `403` to a foreign Host or Origin.
 - **No administrator rights for lab programs (user, 25 Dec):** `Greenhouse.exe` still asks once when it opens. Tunnel, log shipper, Control Panel, bridge and sensors get the normal rights of the signed-in user (process tokens read after the start: no elevation). Stop from an administrator process ended all of them. Mosquitto stays a Windows service under LocalSystem. Not tested: an administrator account that is not the signed-in user.
-- **Daily backups on the VM (user, 25 Dec):** `greenhouse-backup.timer`, 02:30, a missed run follows after the next boot (not seen yet).
+- **Daily backups on the VM (user, 25 Dec):** `greenhouse-backup.timer`, 02:30, a missed run follows after the next boot (not seen yet). The run of 25 December at 02:30 passed; next run on 26 December.
 - **`logrotate.service` fixed (00:38).** It failed at midnight on 24 and 25 December, because the MySQL account `debian-sys-maint` did not exist: it was lost when the database was initialized again on 16 December. The account exists again with the password of `/etc/mysql/debian.cnf` and only the `RELOAD` privilege. A forced rotation of the MySQL logs and a run of the service pass; the VM has no failed units. The next timer run is on 26 December, 00:00. Copies of the VM made before this fix still have the fault.
 - **`Greenhouse.exe` (25 Dec, 03:30):** shows the real state within a few seconds, also when `greenhouse.ps1` runs outside the window; live log at the bottom with status changes, script steps, denied packets and alerts; resizable in width and height; `--background` opens it without taking the focus (0 of 100 samples in front on the real desktop). A first version kept half the width after minimizing; corrected and checked off-screen at 100 % and 150 %.
 - To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
@@ -122,12 +123,12 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 ### Software fixes for the risk assessment (25 Dec 2026, live since 02:53, checked until 03:02 +08:00)
 
-- **Message flood (`G09`):** Mosquitto limits connections (40), packet size (16 KB), queues and memory. The bridge accepts 1 message per second for each device (burst 10). nginx allows 10 requests per second and 10 connections for each certificate, then `429`. The containers have memory and process limits. Measured: 324 of 393 flood messages dropped, the other sensor not affected; 12 of 45 extra connections refused; 253 of 300 fast HTTPS requests got `429`.
+- **Message flood (`G09`):** Mosquitto limits connections (40), packet size (16 KB), queues and memory. The bridge accepts 1 message per second for each device (burst 10). nginx allows 10 requests per second and 10 connections for each certificate, then `429`. The containers have memory and process limits. Measured: 324 of 393 flood messages dropped, the other sensor not affected; 12 of 45 extra connections refused; 253 of 300 fast HTTPS requests got `429`. In a second flood at 03:14, with a full baseline, Node-RED raised `rate-anomaly` 10 s after the start.
 - **Backups (`G08`):** encrypted on the VM (OpenSSL CMS, AES-256-GCM); the private key is only on the laptop. Start and Stop copy new backups to `.local/backup/copies/`, kept 30 days. Restore test into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. The four older unencrypted backups were converted and removed. Not tested: a restore over the live data.
 - **Disk-full alert (`G10`):** from 80 % on, critical from 90 % on. Test at 84 %: alert in the Control Panel after 46 s.
-- **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). A recovery file (`python src/keystore.py recovery FILE`) exists outside the repository, on the same laptop (user decision). Test with a copy of the keys: it opened all 10 encrypted keys, also `ca.key` and the backup key. It helps after a reset Windows password, not after a loss of the laptop.
+- **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). A recovery file (`.local\Scripts\python.exe src\keystore.py recovery FILE`) exists outside the repository, on the same laptop (user decision). Test with a copy of the keys: it opened all 10 encrypted keys, also `ca.key` and the backup key. It helps after a reset Windows password, not after a loss of the laptop.
 - **Log archive (`G05`):** the Control Panel writes every security event, now also `sudo` commands on the VM, to `.local/log-archive/` with a hash chain. `python src/control_panel/archive.py verify` found a changed line in a copy.
-- 147 Python tests and the Node-RED function tests pass. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s).
+- 147 Python tests and the Node-RED function tests passed then; 150 tests now. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s, and again at 03:19).
 - A restart of Node-RED clears the baseline of the `rate-anomaly` rule: it needs 10 minutes of normal data before it can raise an alert.
 
 ### Risk assessment (25 Dec 2026, 03:05 +08:00)
@@ -141,12 +142,11 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 - Order: sensors and bridge, Mosquitto, nginx, Mobius, MySQL, then Control Panel, log shipper, SSH tunnel and VM. MySQL logged "Shutdown complete", VirtualBox showed `poweroff`. This run had forwarded 2008 readings and rejected 0.
 
-### Last running state (checked 25 Dec 2026, 00:03 +08:00)
+### Earlier check (25 Dec 2026, 00:03 +08:00)
 
 - The Control Panel was restarted at 22:42 on 24 December with the launcher's update action and runs the code of `main` (`a52b104`). From then until 00:03: 1952 readings forwarded, 0 rejected, 0 denied.
 - The VM with 2048 MB and 3 cores is up for 1 h 42 min. All 7 services are active, 3 containers are up, no soft lockup, no out-of-memory message.
 - The Mosquitto service restarts after a failure.
-
 
 ### Earlier check (24 Dec 2026, 03:07 +08:00)
 

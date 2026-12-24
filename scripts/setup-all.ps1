@@ -8,7 +8,7 @@
     - host:       Windows Mosquitto 8883 mTLS + ACL + CRL, Host-Only firewall rule, Python .local venv, EC P-256 PKI
     - vm:         Ubuntu 24.04.5 LTS VM (fixed 2048 MB RAM, 3 vCPUs, default paravirt, NAT + Host-Only 192.168.56.10)
     - platform:   Mobius 3.0.1 + MySQL 8.0 (127.0.0.1:3306) + nginx mTLS 8443 + UFW/fail2ban/SSH/RBAC + ACPs + logshipper
-    - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), SSH port-forwards, Control Panel
+    - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), daily encrypted backup timer, SSH port-forwards, Control Panel
     - verify:     Non-destructive health, unit tests, and idempotency checks against host & VM
 
 .EXAMPLE
@@ -51,6 +51,9 @@ function Invoke-Action([string]$Description, [scriptblock]$Action) {
     Write-Host "  [RUN] $Description" -ForegroundColor Green
     & $Action
 }
+
+# The listener table, because Mosquitto logs a bare TCP connection as a failed TLS handshake
+function Test-Broker { [bool](Get-NetTCPConnection -State Listen -LocalAddress $HostIp -LocalPort 8883 -ErrorAction SilentlyContinue) }
 
 function Assert-Exit([string]$What) {
     if ($LASTEXITCODE) { throw "$What failed (exit code $LASTEXITCODE)" }
@@ -105,11 +108,6 @@ function Wait-VmSsh {
 }
 
 # Arguments must not contain spaces: Start-Process does not quote them. Use paths relative to $Root.
-function Start-Hidden([string]$FilePath, [string[]]$Arguments) {
-    $proc = Start-Process -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $Root -WindowStyle Hidden -PassThru
-    if ($proc.WaitForExit(4000)) { throw "$FilePath $($Arguments[0]) stopped right after starting" }
-}
-
 function Test-IsAdmin {
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -238,7 +236,7 @@ function Invoke-HostPhase {
     }
 
     # 6. Secure Mosquitto 8883 mTLS + ACL + CRL
-    if ($SkipExisting -and (Test-NetConnection -ComputerName $HostIp -Port 8883 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+    if ($SkipExisting -and (Test-Broker)) {
         Write-Host "  [SKIP] Mosquitto 8883 already active on $HostIp"
     } else {
         Invoke-Action "Deploy secure Mosquitto 8883 mTLS + ACL + CRL via scripts/configure-secure-broker.ps1" {
@@ -342,11 +340,12 @@ function Invoke-PlatformPhase {
             "chmod +x ~/platform/bootstrap.sh",
             "(test -f /etc/systemd/system/mobius.service || sudo ~/platform/bootstrap.sh install)",
             "sudo ~/platform/bootstrap.sh secure",
+            "sed 's/\r$//' ~/platform/grub-greenhouse.cfg | sudo install -D -m 0644 /dev/stdin /etc/default/grub.d/99-greenhouse.cfg && sudo update-grub",
             "curl -s -o /dev/null --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:7579/Mobius",
             "sudo python3 ~/platform/provision_resources.py --apply-to-baseline",
             "sudo cp ~/platform/logshipper.py /opt/greenhouse-logshipper/logshipper.py",
             "(test -x /opt/greenhouse-logshipper/venv/bin/python || (sudo python3 -m venv /opt/greenhouse-logshipper/venv && sudo /opt/greenhouse-logshipper/venv/bin/pip install -q paho-mqtt))",
-            "sudo cp ~/platform/greenhouse-logshipper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now greenhouse-logshipper.service"
+            "sudo cp ~/platform/greenhouse-logshipper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable greenhouse-logshipper.service && sudo systemctl restart greenhouse-logshipper.service"
         ) -join " && "
         & ssh @sshBase "labadmin@$VmIp" $remoteCmd
         Assert-Exit 'Platform installation on the VM'
@@ -357,7 +356,7 @@ function Invoke-MonitoringPhase {
     Write-Step "Phase: monitoring (Docker Compose InfluxDB 2.7/Node-RED 5/Grafana 11.4.0, port-forwards, Control Panel)"
     $sshBase = @('-i', $SshKey, '-o', 'BatchMode=yes', '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
-    Invoke-Action "Sync deploy/monitoring/* + dashboard mTLS cert, auto-generate .env if missing, bring up Docker Compose, and configure Grafana Viewer RBAC" {
+    Invoke-Action "Sync deploy/monitoring/* + dashboard mTLS cert, auto-generate .env if missing, bring up Docker Compose, enable the daily backup timer, and configure Grafana Viewer RBAC" {
         Wait-VmSsh
         & ssh @sshBase "labadmin@$VmIp" "mkdir -p ~/monitoring/certs"
         Assert-Exit 'Creating folders on the VM'
@@ -369,6 +368,13 @@ function Invoke-MonitoringPhase {
             Assert-Exit "Copying $f"
         }
         Copy-VmKeys @('dashboard') $sshBase "labadmin@${VmIp}:~/monitoring/certs/"
+        # The backup certificate is made with the lab key password, so the keys are encrypted first
+        & $VenvPy src\keystore.py protect
+        Assert-Exit 'Encrypting the key files'
+        & $VenvPy src\vm_backup.py init
+        Assert-Exit 'Creating the backup key'
+        & scp @sshBase '.local/backup/backup.crt' "labadmin@${VmIp}:~/monitoring/certs/"
+        Assert-Exit 'Copying backup.crt'
         $monCmd = @'
 set -e
 umask 077
@@ -399,6 +405,12 @@ EOF
   chmod 0600 .env
 fi
 sudo docker compose up -d
+# A container does not notice new flows, settings or dashboards by itself
+sudo docker compose restart nodered grafana
+sudo install -D -m 0644 certs/backup.crt /etc/greenhouse/backup.crt
+sudo install -m 0644 greenhouse-backup.service greenhouse-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now greenhouse-backup.timer
 curl -sS -o /dev/null --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors http://127.0.0.1:3000/api/health
 . ./.env
 for u in operator auditor; do
@@ -426,33 +438,9 @@ done
         Assert-Exit 'Monitoring setup on the VM'
     }
 
-    Invoke-Action "Start combined SSH port-forward (127.0.0.1:3000 Grafana + 127.0.0.1:1880 Node-RED) if not already listening" {
-        $t3000 = Test-NetConnection -ComputerName '127.0.0.1' -Port 3000 -InformationLevel Quiet -WarningAction SilentlyContinue
-        $t1880 = Test-NetConnection -ComputerName '127.0.0.1' -Port 1880 -InformationLevel Quiet -WarningAction SilentlyContinue
-        if (-not ($t3000 -and $t1880)) {
-            $tunnelArgs = @('-N', '-o', 'ExitOnForwardFailure=yes', '-L', '127.0.0.1:3000:127.0.0.1:3000', '-L', '127.0.0.1:1880:127.0.0.1:1880') + $sshBase + @("labadmin@$VmIp")
-            Start-Hidden 'ssh' $tunnelArgs
-        }
-    }
-
-    Invoke-Action "Start Windows Mosquitto logshipper daemon (src/logshipper.py) if not already running" {
-        $running = Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" | Where-Object { $_.CommandLine -like '*logshipper.py*' }
-        if ($running) { Write-Host '    Log shipper is already running'; return }
-        $logArgs = @(
-            'src/logshipper.py',
-            '--log', 'C:/ProgramData/greenhouse-lab/mosquitto.log',
-            '--host', $HostIp, '--port', '8883', '--topic-host', 'windows',
-            '--ca', '.local/pki/ca.crt',
-            '--cert', '.local/pki/logshipper.crt',
-            '--key', '.local/pki/logshipper.key'
-        )
-        Start-Hidden $VenvPy $logArgs
-    }
-
-    Invoke-Action "Launch Control Panel on http://127.0.0.1:8788 if not already listening" {
-        if (-not (Test-NetConnection -ComputerName '127.0.0.1' -Port 8788 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
-            Start-Hidden $VenvPy @('src/control_panel/server.py')
-        }
+    Invoke-Action "Start the SSH tunnel, log shipper and Control Panel with normal rights (launcher\greenhouse.ps1 -Action services)" {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'launcher\greenhouse.ps1') -Action services
+        Assert-Exit 'Starting the lab programs'
     }
 }
 
@@ -460,7 +448,7 @@ function Invoke-VerifyPhase {
     Write-Step "Phase: verify (Non-destructive health, ports, and unit tests)"
 
     $p1883 = Test-NetConnection -ComputerName $HostIp -Port 1883 -InformationLevel Quiet -WarningAction SilentlyContinue
-    $p8883 = Test-NetConnection -ComputerName $HostIp -Port 8883 -InformationLevel Quiet -WarningAction SilentlyContinue
+    $p8883 = Test-Broker
     $p8443 = Test-NetConnection -ComputerName $VmIp -Port 8443 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p7579 = Test-NetConnection -ComputerName $VmIp -Port 7579 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p3000 = Test-NetConnection -ComputerName '127.0.0.1' -Port 3000 -InformationLevel Quiet -WarningAction SilentlyContinue

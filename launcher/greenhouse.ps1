@@ -890,7 +890,7 @@ function WaitSsh([bool]$Fresh = $true) {
 }
 function StartLab {
     Step 'Starting'
-    if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run Setup." }
+    if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run launcher\greenhouse.ps1 -Action setup as administrator." }
     if (-not (VmRegistered)) { throw "VirtualBox has no VM named $Vm. Run Setup." }
     if (-not (PackagesCurrent)) { try { InstallPackages } catch { Warn $_.Exception.Message } }
     SecureKeys

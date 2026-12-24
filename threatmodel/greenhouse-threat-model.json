@@ -321,7 +321,7 @@
             "data": {
               "type": "tm.Process",
               "name": "7.0 Monitoring Stack\n(Node-RED :1880, Grafana :3000,\nUbuntu Logshipper)",
-              "description": "Multi-layer event processor (Node-RED 5.0.10 adminAuth), Grafana 11.4.0 RBAC dashboard, and greenhouse-logshipper.service (sshd/ufw/fail2ban).",
+              "description": "Multi-layer event processor (Node-RED 5.0.10 adminAuth), Grafana 11.4.0 RBAC dashboard, and greenhouse-logshipper.service (sshd/ufw/fail2ban/sudo, disk usage).",
               "outOfScope": false,
               "hasOpenThreats": false,
               "threats": [

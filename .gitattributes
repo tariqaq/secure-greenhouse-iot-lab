@@ -12,6 +12,7 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.conf text eol=lf
+*.cfg text eol=lf
 *.cs text eol=lf
 *.ico binary
 *.exe binary

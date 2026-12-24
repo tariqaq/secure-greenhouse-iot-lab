@@ -19,7 +19,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 | Docker Monitoring Stack | `monitoring-nodered-1` (`Up`, `healthy`, `:1880` embeddable), `monitoring-grafana-1` (`Up`, `:3000` `GF_SECURITY_ALLOW_EMBEDDING=true` without `X-Frame-Options`, `/api/health` `database: ok`, `/api/org` `401` RBAC intact), `monitoring-influxdb-1` (`Up`) | **PASS** |
 | UFW Segmentation | `22/tcp` & `8443/tcp` ALLOW from `192.168.56.1` only; `7579/tcp` DENY Anywhere; unused nginx `:80` default site removed | **PASS** |
 | Listening Isolation | MySQL `127.0.0.1:3306`, Grafana `127.0.0.1:3000`, Node-RED `127.0.0.1:1880`, nginx `192.168.56.10:8443`, Mosquitto `192.168.56.1:8883` (`1883` closed) | **PASS** |
-| Offline Test Suites | Python `unittest` (`tests/`) **30/30 PASS** (incl. 15 CSV/ZIP & headless Chrome PDF export tests); Node `tests/monitoring.test.cjs` `PASS`; Control Panel `app.js`, `scene3d.js` & `minimal.js` syntax + pipeline/3D harnesses `PASS` | **PASS** |
+| Offline Test Suites | Python `unittest` (`tests/`) **30/30 PASS** (incl. 15 CSV/ZIP & headless Chrome PDF export tests); Node `tests/monitoring.test.cjs` `PASS`; Control Panel `app.js`, `scene3d.js` & `minimal.js` syntax + pipeline/3D harnesses `PASS` (at the audit; 150 Python tests on 25 December 2026) | **PASS** |
 
 ---
 
@@ -75,6 +75,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 
 1. **Physical Hardware (`SR-13` / Brief §3 Minimum Architecture — `DEFERRED-HW`):** The current testbed uses two authorized Python sensor simulators (`sensor01`, `sensor02b`). Integrating the physical ESP32-S3 + DHT22 + DHT11 node (and turning on the Control Panel `ESP32` switch) remains required to close `SR-13` once hardware is connected.
 2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), rehearse the Week 13 demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
+3. **Open points (25 December 2026):** restore over live data not tested; VM disk not encrypted; the setup package still holds unencrypted key copies.
 
 <!-- live-checkpoint -->
 Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.

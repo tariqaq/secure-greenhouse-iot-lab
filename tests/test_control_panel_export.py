@@ -3,7 +3,6 @@ import http.client
 from http.server import ThreadingHTTPServer
 import io
 import json
-import re
 import threading
 import time
 import unittest

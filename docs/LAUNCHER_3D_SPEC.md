@@ -69,8 +69,8 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 1. `git fetch` at launch and every 30 minutes. The button shows the number of new commits.
 2. On click: stop if there are local changes or the branch cannot fast-forward, and show why. Nothing is overwritten.
 3. The running exe renames itself first, because Windows locks a running program and the pull would fail. Then `git pull --ff-only`, then restart the exe.
-4. Apply only files that changed: Python packages, Mosquitto configuration and ACL (administrator prompt only in this case), and on the VM the Node-RED flow, settings, Compose file, Grafana files, nginx configuration and log shipper. Each old file is kept as a backup, and nginx is tested with `nginx -t` before it reloads.
-5. Never touch `.env`, certificates, keys, databases or VM settings.
+4. Apply only files that changed: Python packages, Mosquitto configuration and ACL (administrator prompt only in this case), and on the VM the Node-RED flow, settings, Compose file, Grafana files, nginx configuration, log shipper, backup and restore scripts, backup timer units, backup certificate and GRUB settings. Each old file is kept as a backup, and nginx is tested with `nginx -t` before it reloads.
+5. Never touch `.env`, lab certificates, keys, databases or VM settings.
 
 ## 4. Live events
 
@@ -86,7 +86,7 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 | `bridge` | Bridge output, already read by the panel | `forwarded` | `rejected or failed`, with its reason |
 | `platform` | New lines of nginx `onem2m.json`, over the open SSH session | `201` with RSC `2001` | `400` without certificate, `403` origin mismatch, RSC `4103` |
 | `host` | MQTT topic `secmon/greenhouse/events` | none | SSH failure, UFW block, fail2ban ban |
-| `alert` | `docker logs -f` of Node-RED, over the same SSH session | none | `brute-force`, `acp-changed`, `implausible-value`, `rate-anomaly` |
+| `alert` | `docker logs -f` of Node-RED, over the same SSH session | none | `brute-force`, `acp-changed`, `implausible-value`, `rate-anomaly`, `disk-full` |
 
 - The panel subscribes to MQTT with the existing `dashboard` certificate and its own client ID. The ACL already allows it.
 - The same subscription reads `greenhouse/+/telemetry`, so in ESP32 mode the panel can show real readings. This part of `SR-13` stays unverified until the board is connected.

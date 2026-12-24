@@ -34,7 +34,6 @@ VM_STALE_SECONDS = 15
 LOG_TAIL_BYTES = 262144
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
-INDEX_FILE = BASE_DIR / "index.html"
 PKI_DIR = REPO_ROOT / ".local" / "pki"
 SSH_KEY = REPO_ROOT / ".local" / "lab-admin"
 KNOWN_HOSTS = REPO_ROOT / ".local" / "known_hosts"

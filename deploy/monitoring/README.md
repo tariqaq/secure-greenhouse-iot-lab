@@ -1,6 +1,6 @@
 # Monitoring Deployment (Verified — Wave 3)
 
-This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 2048 MB RAM / 3 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to `127.0.0.1` on the host).
+This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 2048 MB RAM / 3 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to `127.0.0.1` on the host). Memory limits: InfluxDB 384 MB, Node-RED and Grafana 256 MB each, with 200 PIDs each.
 
 ## Deployment & Security Controls
 
@@ -13,10 +13,11 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 
 ## Multi-Layer Ingestion & Detection Flows (`flows.json`)
 
-- **Gateway MQTT (`secmon/+/events`)**: Windows Mosquitto (`src/logshipper.py`) and Ubuntu host (`greenhouse-logshipper.service` for `sshd`/`ufw`/`fail2ban`) ship classified JSON events over mTLS `:8883` (`logshipper.crt`). Node-RED subscribes with `dashboard.crt` (`DASHBOARD_PKI_DIR` mounted `:ro` at `/pki`).
+- **Gateway MQTT (`secmon/+/events`)**: Windows Mosquitto (`src/logshipper.py`) and Ubuntu host (`greenhouse-logshipper.service` for `sshd`/`ufw`/`fail2ban`, `sudo` commands as `admin_command`, disk usage as `disk_usage`) ship classified JSON events over mTLS `:8883` (`logshipper.crt`). Node-RED subscribes with `dashboard.crt` (`DASHBOARD_PKI_DIR` mounted `:ro` at `/pki`).
 - **Platform Nginx (`/logs/nginx/onem2m.json`)**: Polled every 2 s (`:ro` mount of `/var/log/nginx`) to classify `tls_no_client_cert`, `cse_denied` (`4103`), `cse_origin_mismatch` (`403`), `cse_acp_change`, and `cse_delete`. After a restart, reading begins at the end of the file.
 - **Platform Mobius Notifications (`POST /onem2m/notify`)**: Replies `HTTP 200` + `X-M2M-Rsc: 2000`, ignores `vrq: true` verification handshakes, and raises critical `acp-changed` alerts on Mobius ACP subscription updates.
-- **Telemetry Stream (`greenhouse/+/telemetry`)**: Tracks per-device message rates on 60-second ticks (including zero-count intervals for known devices), evaluates Welford z-score `rate-anomaly` after `n >= 10` warmup intervals (`count > mean + 3*sd`), and raises `implausible-value` alerts outside `[-10, 60] °C`.
+- **Telemetry Stream (`greenhouse/+/telemetry`)**: Tracks per-device message rates on 60-second ticks (including zero-count intervals for known devices), evaluates Welford z-score `rate-anomaly` after `n >= 10` warmup intervals (`count > mean + 3*sd`), and raises `implausible-value` alerts outside `[-10, 60] °C`. After a Node-RED restart, `rate-anomaly` needs 10 minutes of data again.
+- **Disk Full**: The VM log shipper checks the disk every 60 s. From 80 % used, Node-RED raises `disk-full` (warning, critical from 90 %).
 - **Brute-Force Correlation**: Emits `brute-force` alert on the 5th auth/TLS/ACL/SSH/origin/ACP failure per `source` within a rolling 60-second window. For nginx events the source is the verified certificate name, not the origin that the client claims.
 - **InfluxDB Measurements**: Writes normalized `secevents` (`type`, `source`, `identity`, `layer`, `count`, `detail`), `alerts` (`rule`, `severity`, `source`, `count`, `detail`), and `rates` (`device`, `count`) to bucket `security` (`720h0m0s` / 30-day retention).
 - **Offline Verification**: `node tests/monitoring.test.cjs` and `.local/Scripts/python.exe -m unittest tests/test_logshipper.py` validate all classification, brute-force, `vrq`, nginx `4103`-before-`403`, and Welford z-score logic.
@@ -28,7 +29,7 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   - `influxdb-security.tar.gz` (`influx backup` of org `greenhouse` / bucket `security` via `monitoring-influxdb-1`), and
   - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mobius-secret.json` without exposing credentials on the command line or stdout).
   - Files older than `RETENTION_DAYS` (default `30`) are removed, as are old unencrypted backup folders.
-- **Schedule**: `greenhouse-backup.timer` starts `greenhouse-backup.service` daily at 02:30 VM time. A run missed while the VM was off starts after the next boot.
+- **Schedule**: `greenhouse-backup.timer` starts `greenhouse-backup.service` daily at 02:30 VM time. A run missed while the VM was off starts after the next boot. `scripts/setup-all.ps1 -Phase monitoring` installs the timer, and so does **Start** in `Greenhouse.exe`.
 - **Failure**: a run fails if either database is not backed up. It keeps no unencrypted data and prunes nothing. A missing certificate is a failure. systemd retries after 2 minutes, at most 5 starts in 2 hours.
 - **Run now**:
   ```bash
@@ -39,10 +40,10 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   systemctl list-timers greenhouse-backup.timer
   sudo journalctl -u greenhouse-backup.service -n 50
   ```
-- **Key**: the VM cannot decrypt its own backups. The private key is on the laptop only (`.local/backup/backup.key`, password protected with DPAPI). `python src/vm_backup.py init` creates key and certificate. Without the key or the Windows account the backups are lost.
+- **Key**: the VM cannot decrypt its own backups. The private key is on the laptop only (`.local/backup/backup.key`, password protected with DPAPI). `.local\Scripts\python.exe src\vm_backup.py init` creates key and certificate. Without the key or the Windows account the backups are lost.
 - **Decrypt** on the laptop, copies are in `.local/backup/copies/`:
   ```powershell
-  python src/vm_backup.py decrypt .local/backup/copies/<UTC>.tar.cms <folder>
+  .local/Scripts/python.exe src/vm_backup.py decrypt .local/backup/copies/<UTC>.tar.cms <folder>
   ```
 - **Restore test**: copy the two decrypted files and `restore-test.sh` to the VM, then:
   ```bash

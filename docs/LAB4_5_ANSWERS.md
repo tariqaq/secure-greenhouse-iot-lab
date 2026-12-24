@@ -147,6 +147,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
 | **CRL** | `sensor02` (revoked) | `Csensor02` | `GET /sensor01/telemetry` after CRL reload | `400` (revoked) | `400` (nginx `ssl_crl`, `nextUpdate=2027-03-22`) | **PASS** |
 
 - **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). Telemetry data-rate anomaly monitoring (Welford `A3`) is performed directly in Node-RED on the live MQTT stream (`58.001 s`, `n=11`).
+- **Rate Limits (25 December 2026):** nginx allows 10 requests per second (burst 40) and 10 connections for each client certificate, then answers `429`.
 - **Structured Audit Logging:** `/var/log/nginx/onem2m.json` records JSON lines (`ts`, `src`, `cn`, `origin`, `method`, `uri`, `status`, `rsc`) for every request; sample captured in `.local/evidence/lab5-platform/onem2m-nginx.json`.
 
 ### 2.4 Lab 5 Reflection Questions (Section 11)
@@ -177,7 +178,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
    **Advantages:** Mature OpenSSL TLS 1.2/1.3 cipher/CRL handling (`ssl_crl`), clean declarative CN-to-`X-M2M-Origin` binding before requests ever reach Node.js, version-independent protection across Mobius upgrades, and uniform structured JSON audit logging (`/var/log/nginx/onem2m.json`) even for rejected handshakes and spoofed headers.  
    **Trade-offs:** Plaintext HTTP traverses the loopback hop (`127.0.0.1:7579`), so host isolation (UFW `DENY 7579/tcp`, since Mobius listens on `*:7579`; trusted OS) is mandatory; nginx also introduces an extra process/config to patch and monitor, and Mobius itself sees `127.0.0.1` unless `X-Forwarded-For` is forwarded.
 4. **Recommend how your platform should respond to 50 consecutive `4103` responses for one originator.**  
-   Trigger a high-severity **Access-Control Abuse / Privilege-Probing alert** in Node-RED/Grafana (our existing `brute-force` rule fires at threshold `<60 s`, e.g., A4 at `2.035 s` + `cse_denied` `0.999 s`), automatically correlate the client certificate CN and source IP from `/var/log/nginx/onem2m.json`, temporarily **rate-limit or block** the offending CN at nginx (and revoke its certificate via `scripts/manage_crl.py` + `nginx -s reload` if compromise is confirmed), notify `secadmin` per `docs/INCIDENT_PLAYBOOK.md`, and preserve logs for `auditor` investigation without disrupting unaffected identities.
+   Trigger a high-severity **Access-Control Abuse / Privilege-Probing alert** in Node-RED/Grafana (our existing `brute-force` rule fires at threshold `<60 s`, e.g., A4 at `2.035 s` + `cse_denied` `0.999 s`), automatically correlate the client certificate CN and source IP from `/var/log/nginx/onem2m.json`, temporarily **block** the offending CN at nginx (and revoke its certificate via `scripts/manage_crl.py` + `nginx -s reload` if compromise is confirmed; the rate limit for each certificate is always active), notify `secadmin` per `docs/INCIDENT_PLAYBOOK.md`, and preserve logs for `auditor` investigation without disrupting unaffected identities.
 
 ---
 

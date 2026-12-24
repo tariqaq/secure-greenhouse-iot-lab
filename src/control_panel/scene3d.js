@@ -2112,8 +2112,8 @@ class GreenhouseScene {
       ? state.bridgeRunning
       : Boolean(procs.bridge?.running ?? br.running);
 
-    const fwd = parseFiniteNum(state.bridgeForwarded ?? br.forwarded_count ?? br.forwarded ?? br.count);
-    const rej = parseFiniteNum(state.bridgeRejected ?? br.rejected_count ?? br.rejected);
+    const fwd = parseFiniteNum(state.bridgeForwarded ?? br.forwarded);
+    const rej = parseFiniteNum(state.bridgeRejected ?? br.rejected);
 
     this.state.initialized = true;
     this.state.mode = mode;

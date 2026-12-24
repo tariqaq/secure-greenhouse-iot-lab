@@ -26,7 +26,7 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
   - `src/control_panel/server.py` (`netbug` UI + 3D Greenhouse Twin with a 3D External Client node that shows only for a denial or a check + host-only Lab 1–7 Defense Checks panel + full-page 3D Live view + CSV/ZIP & PDF/HTML Export Modal + Embedded Grafana/Node-RED tabs at `http://127.0.0.1:8788`), managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py` (`Cbridge`), with pipeline-accurate Live/3D state tracking, World/Minimal views and auto-scrolling Logs.
   - Windows `src/logshipper.py` shipping Mosquitto events to `secmon/windows/events` over mTLS `:8883`.
 - **Ubuntu 24.04.5 Server VM (`iot_ubuntu_server`, `192.168.56.10/24`, `2048 MB / 3 cores`, default paravirtualization):**
-  - `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 5 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor` and `GF_SECURITY_ALLOW_EMBEDDING=true` for Control Panel iframe embedding).
+  - `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, `greenhouse-backup.timer` (encrypted backup every day at 02:30), and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 5 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor` and `GF_SECURITY_ALLOW_EMBEDDING=true` for Control Panel iframe embedding).
 
 ### Start everything (after a clean shutdown)
 
@@ -64,14 +64,16 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 - `.local/lab-admin` & `.pub`: VM Ed25519 SSH key pair. `.local/known_hosts`: verified VM host keys (`greenhouse-installed`, `192.168.56.10`).
 - `.local/pki/`: EC P-256 CA (`ca.key` stays strictly on host — never copied to VM/containers), 9 unique leaf cert/key pairs (`broker`, `platform`, `sensor01`, `sensor02` [revoked], `sensor02b`, `bridge`, `dashboard`, `logshipper`, `admin`), `inventory.json`, 90-day `revoked.crl`, and `revoked.json` (1 revoked: `sensor02`).
+- The key files in `.local/pki/` are encrypted, except `broker.key`. The password is in `.local/pki/key-password.dpapi`, bound to the Windows account. The programs read it themselves. `src/keystore.py` has `protect`, `export`, `recovery` and `recover`.
+- `.local/backup/`: private key for the VM backups (`backup.key`, encrypted), `backup.crt` and the copies of the last 30 days. `.local/log-archive/`: security events with a hash chain.
 - VM secrets (`0600`/`0640`): `/etc/greenhouse/mobius-secret.json`, `/etc/greenhouse/pki/` (leaf keys + `ca.crt` + `revoked.crl` only), `~/monitoring/.env`, and `~/monitoring/certs/` (`dashboard` leaf + `ca.crt`).
 
 ---
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 105 tests PASS on 24 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
-- **Defense Checks (24 Dec):** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Live run of all checks (03:03 +08:00): 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel was restarted at 03:07 with this code.
+- **Offline unit tests:** Python `unittest` (`tests/`, 150 tests PASS on 25 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
+- **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 03:19 +08:00, 10 of 10 passed.
 - **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 4 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.

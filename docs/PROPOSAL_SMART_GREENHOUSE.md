@@ -13,7 +13,7 @@
 | **Semester** | October 2026 |
 | **Lecturers** | Prof. Dr. Shahrulniza Musa; Ts. Noor Hazlina Abdul Mutalib |
 | **Project Title** | Secure Smart Greenhouse Temperature & Humidity Monitoring System |
-| **Updated Date** | 22 December 2026 |
+| **Updated Date** | 25 December 2026 |
 
 | Member | Student ID | Role & Responsibility |
 | --- | --- | --- |
@@ -36,9 +36,9 @@ Greenhouse growers and agricultural technicians rely on accurate, timely tempera
 ### 2.2 IoT Design Methodology Step 2 — Process Specification
 Each sensing cycle executes a deterministic, authenticated pipeline (no actuator feedback loop):
 1. **Sense & Publish (5 s interval):** `sensor01` and `sensor02b` generate/read `{device, temperature, hum, unit, ts}` and publish over MQTT mTLS `:8883` to their own ACL-restricted topic `greenhouse/<device>/telemetry`.
-2. **Validate & Forward:** `src/bridge.py` (`Cbridge`) receives telemetry over mTLS `:8883`, verifies JSON schema, topic-to-`device` equality, finite numeric types, and humidity `0–100%`, strips unexpected fields, attaches a 30-day `et`, and POSTs an oneM2M `contentInstance` (`ty=4`) over HTTPS mTLS `:8443`.
-3. **Authorize & Persist:** nginx verifies the client cert against `ca.crt` and `revoked.crl` and enforces `CN == X-M2M-Origin` before proxying locally to Mobius `127.0.0.1:7579`; Mobius enforces `/telemetry-acp` and persists to MySQL `127.0.0.1:3306`.
-4. **Monitor & Alert:** Windows `logshipper.py`, Ubuntu `greenhouse-logshipper.service`, nginx `onem2m.json`, and Mobius ACP subscriptions stream events to Node-RED 5 → InfluxDB 2.7 (30d) → Grafana 11.4.0, evaluating 5 detection rules (`brute-force`, Welford `rate-anomaly`, `acp-changed`, `implausible-value`, `fail2ban_ban`).
+2. **Validate & Forward:** `src/bridge.py` (`Cbridge`) receives telemetry over mTLS `:8883`, verifies JSON schema, topic-to-`device` equality, finite numeric types, and humidity `0–100%`, strips unexpected fields, limits each device to 1 message per second (burst 10), attaches a 30-day `et`, and POSTs an oneM2M `contentInstance` (`ty=4`) over HTTPS mTLS `:8443`.
+3. **Authorize & Persist:** nginx verifies the client cert against `ca.crt` and `revoked.crl` and enforces `CN == X-M2M-Origin` and rate limits (10 requests per second, burst 40, and 10 connections per certificate, `429`) before proxying locally to Mobius `127.0.0.1:7579`; Mobius enforces `/telemetry-acp` and persists to MySQL `127.0.0.1:3306`.
+4. **Monitor & Alert:** Windows `logshipper.py`, Ubuntu `greenhouse-logshipper.service`, nginx `onem2m.json`, and Mobius ACP subscriptions stream events to Node-RED 5 → InfluxDB 2.7 (30d) → Grafana 11.4.0, evaluating 5 detection rules (`brute-force`, Welford `rate-anomaly`, `acp-changed`, `implausible-value`, `disk-full`).
 
 *(Complete IoT Design Methodology Steps 1–10 with explicit design and security decisions at every step are documented in [GREENHOUSE_DESIGN.md](GREENHOUSE_DESIGN.md).)*
 
