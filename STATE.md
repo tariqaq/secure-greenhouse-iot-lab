@@ -111,7 +111,15 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Running State (checked 25 Dec 2026, 00:03 +08:00)
+## Lab stopped (25 Dec 2026, 00:07 +08:00)
+
+- The user asked for a clean shutdown. Order: sensors and bridge, Mosquitto, nginx, Mobius, MySQL, then Control Panel, log shipper, SSH tunnel and VM. MySQL logged "Shutdown complete". VirtualBox shows the VM as `poweroff` with 2048 MB and 3 cores.
+- Last count of this run: 2008 readings forwarded, 0 rejected.
+- Ports 8883, 8788, 3000 and 1880 are closed. The VM services and containers start by themselves with the VM. Start the lab with **Start** in `Greenhouse.exe`.
+- When `Greenhouse.exe` is open, stop the lab there, or stop Mosquitto first: the launcher restarts the panel, tunnel and log shipper while the VM and Mosquitto run.
+- Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
+
+### Last running state (checked 25 Dec 2026, 00:03 +08:00)
 
 - The Control Panel was restarted at 22:42 on 24 December with the launcher's update action and runs the code of `main` (`a52b104`). From then until 00:03: 1952 readings forwarded, 0 rejected, 0 denied.
 - The VM with 2048 MB and 3 cores is up for 1 h 42 min. All 7 services are active, 3 containers are up, no soft lockup, no out-of-memory message.
