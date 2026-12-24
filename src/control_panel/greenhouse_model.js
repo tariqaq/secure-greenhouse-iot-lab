@@ -277,9 +277,8 @@ function pen() {
     flatRect(role, a, b, c, e, y + h / 2);
     for (const [px, pz] of [[a, c], [b, c], [b, e], [a, e]]) path(role, [[px, y - h / 2, pz], [px, y + h / 2, pz]]);
   }
-  const circle = (role, r, matrix, n = 32) => path(role, Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]), matrix, true);
   const done = () => [...out].map(([role, list]) => ({ geometry: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(list, 3)), role }));
-  return { path, flatRect, cube, circle, done };
+  return { path, flatRect, cube, done };
 }
 
 export function* buildGreenhouse() {
@@ -468,12 +467,10 @@ export function* buildGreenhouse() {
       const stem = at([x + fx, TOP + 3.3, fz], euler(0, rnd() * 6.3, 0));
       const green = greens[(rnd() * 3) | 0];
       add(key, new THREE.CylinderGeometry(0.07, 0.09, h, 6), stem.clone().multiply(at([0, h / 2, 0])), { color: green });
-      line.path(plant, [[0, 0, 0], [0, h, 0]], stem);
       for (let j = 0; j < 5; j++) {
         const a = j * 2.4, y = h * (0.18 + j * 0.13);
         const m = stem.clone().multiply(at([Math.cos(a) * 0.7, y, Math.sin(a) * 0.7], euler(0, -a, 0.45), [0.85, 0.07, 0.36]));
         add(key, leaf, m, { color: green, lift: true });
-        line.path(plant, [[0, y - 0.3, 0], [Math.cos(a) * 1.4, y + 0.35, Math.sin(a) * 1.4]], stem);
       }
       if (i === 3) return;
       const head = stem.clone().multiply(at([0, h, 0], euler(0.35, 0, 0.15)));
@@ -482,47 +479,11 @@ export function* buildGreenhouse() {
         add(key, petal, head.clone().multiply(at([Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], euler(0, -a, 0), [0.5, 0.13, 0.33])), { color: PETALS[n][i % 3], lift: true });
       }
       add(key, petal, head.clone().multiply(at([0, 0.08, 0], Q.front, [0.32, 0.2, 0.32])), { color: 0xf2b51d, lift: true });
-      line.path(plant, Array.from({ length: 12 }, (_, k) => {
-        const a = (k * Math.PI) / 6, r = k % 2 ? 0.55 : 1.1;
-        return [Math.cos(a) * r, 0, Math.sin(a) * r];
-      }), head, true);
     });
     yield;
   }
 
-  /* Lines of the card: one line for each edge, not one for each face of the 3 mm board */
-  line.flatRect(structure, -15, 15, -12, 12, 0);
-  for (const x of [-15, -13, 13, 15]) for (const z of [-12, -10, 10, 12]) if (Math.abs(x) === 15 || Math.abs(z) === 12) line.path(structure, [[x, 0, z], [x, FLOOR, z]]);
-  line.path(structure, [[-12.6, 0.9], [12.6, 0.9], [12.6, 8], [0.3, 8], [0.3, 5.5], [-1.2, 5.5], [-1.2, 8], [-12.6, 8]], at([0, 0, 12]), true);
-  const eave = ROOF - LIP;
-  line.flatRect(structure, -15.3, 15.3, -12.3, 12.3, TOP);
-  for (const x of [-15.3, 15.3]) for (const z of [-12.3, 12.3]) line.path(structure, [[x, TOP, z], [x, eave, z]]);
-  for (const x of [-15.7, 15.7]) line.path(structure, [[x, eave, -12.55], [x, eave, 12.55]]);
-  const windows = (q, p, w, h, holes) => {
-    for (const [x, y, hw, hh] of holes) line.path(structure, rect(x - w / 2, y - h / 2, hw, hh), at(p, q), true);
-  };
-  windows(Q.front, [0, WY, 12.3], 30.6, 20, frontHoles);
-  windows(Q.back, [0, WY, -12.3], 30.6, 20, backHoles);
-  windows(Q.left, [-15.3, WY, 0], 24, 20, sideHoles);
-  windows(Q.right, [15.3, WY, 0], 24, 20, sideHoles);
-  for (const x of [-14, 14]) for (const z of [-11, 11]) {
-    const ix = x - Math.sign(x), iz = z - Math.sign(z);
-    line.path(structure, [[ix, TOP, iz], [ix, EAVE, iz]]);
-  }
-  for (const z of [-12.7, 12.7]) {
-    line.path(structure, [[-15.7, eave], [15.7, eave]], at([0, 0, z]), true);
-    for (const x of [-15.7, 15.7]) line.path(structure, [[x, eave, z], [x, eave + 1.64, z]]);
-    line.circle(structure, 2.2, at([0, eave + 7, z]));
-  }
-  for (const s of [-1, 1]) {
-    const r = roofSide(s);
-    line.path(structure, [r.p(0, T, -13), r.p(21.5, T, -13), r.p(21.5, T, 13), r.p(0, T, 13)]);
-    windows(r.q, r.p(10.75, T), 26, 21.5, roofHoles);
-  }
-  line.path(structure, [[0, ROOF + RISE + 0.4, -13], [0, ROOF + RISE + 0.4, 13]]);
-  line.path(structure, rect(-6.7, ROOF - 1.58, 13.4, 1.96), at([0, 0, 12.8]), true);
-  for (const x of [-9, 9]) line.cube(structure, 6, 4, 14, [x, TOP + 2, 0]);
-  line.flatRect(structure, -3, 3, -3, 3, TOP);
+  /* Minimal shows the board and the sensors only, not the cardboard, planters or flowers */
   line.cube(device, 5.5, 0.85, 8.3, B(0, 0.425, 0));
   line.flatRect(device, ESP_X - 1.4, ESP_X + 1.4, BOARD_Z + ESP_Z0, BOARD_Z + z1, BOARD_Y + 1.26);
   line.flatRect(device, ESP_X - 0.79, ESP_X + 0.79, BOARD_Z + ESP_Z0 + 0.2, BOARD_Z + ESP_Z0 + 1.95, BOARD_Y + 1.58);

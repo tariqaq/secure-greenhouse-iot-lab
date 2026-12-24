@@ -211,12 +211,9 @@ function edgeMaterial(color, opacity, far) {
   });
 }
 
-// The cardboard model is the main drawing; the farm stays light and fades sooner than its colour suggests
+// The board with the sensors is the main drawing; the farm stays light and fades sooner than its colour suggests
 const MODEL_LINES = {
   [ROLE.device]: [0x16181b, 1.0],
-  [ROLE.structure]: [0x2b3239, 1.0],
-  [ROLE.plant]: [0x2f5a3c, 1.0],
-  [ROLE.glass]: [0x76828d, 0.8],
 };
 const FARM_LINES = {
   [ROLE.ground]: [0xc3cad0, 0.5],
@@ -333,7 +330,7 @@ export class MinimalLayer {
     for (const { group, lines, main } of drawings) {
       for (const { geometry, role } of lines) {
         const table = main ? MODEL_LINES : FARM_LINES;
-        const [color, opacity] = table[role] || table[ROLE.structure];
+        const [color, opacity] = table[role];
         const key = [color, opacity].join();
         if (!shades.has(key)) shades.set(key, edgeMaterial(color, opacity, main ? 0.02 : 0.026));
         this._addLines(group, geometry, shades.get(key));

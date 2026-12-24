@@ -1612,7 +1612,8 @@ class GreenhouseScene {
     const H = this._lastH;
     const free = this.frame;
     const placed = [];
-    for (const rect of [this._frontRect(SIGN_CORNERS), closeView ? null : this._frontRect(HOLE_CORNERS)]) {
+    // Minimal has no sign
+    for (const rect of [this.minimal?.on ? null : this._frontRect(SIGN_CORNERS), closeView ? null : this._frontRect(HOLE_CORNERS)]) {
       if (rect) placed.push(rect);
     }
 
