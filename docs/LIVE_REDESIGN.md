@@ -28,18 +28,18 @@ Status: **in `main`** (approved by the user and merged on 24 December 2026). Req
 | Loading | The scene is built and compiled in small steps and fades in; the page is usable before that. Interface colours change when the scene starts its change |
 | Lower content | Metrics, cards and, at the end, Defense Checks in the centred column. A blur sheet lies behind the column. Its top edge is soft. From 1352 px width the side edges are soft too, so the sharp world stays visible beside it |
 | Panels | Events, Defense Checks and the cards are frosted glass: translucent background and a thin border, no solid boxes |
-| Minimal view | The scene is light, so the Live interface switches to dark text on light glass together with the scene transition |
+| World view | The cardboard greenhouse on a farm at dusk (see round 3) |
+| Minimal view | Devices, sensors, wires, direct message paths and a light line drawing of the farm, without the cardboard model. The scene is light, so the Live interface switches to dark text on light glass together with the scene transition |
 | Mouse wheel | Scrolls the page everywhere. `Ctrl` + wheel or pinch zooms the scene |
 | Touch | Vertical swipe scrolls, horizontal drag turns the scene |
 | Empty areas | Do not catch the mouse; dragging there turns the scene |
 | Labels | Device labels stay inside the free area. They fade out while the page scrolls down, so none shines through a panel |
 | Buttons on scroll | A group of the right column fades out where the lower content reaches it |
-| Camera | The greenhouse fits the free area by camera zoom and a shifted projection centre. The camera distance does not change for this |
-| Trees | Trees on the camera's side fade out when seen from outside the glasshouse |
+| Camera | The greenhouse fits the free area by camera zoom and a shifted projection centre. The camera distance does not change for this. The default camera looks down by 21 degrees |
 | Small windows | Below 1100 px the buttons become rows under the hero and scroll with the page; Events stands at the bottom of the first screen |
 | Fonts | Google Sans for text, Google Sans Code for numbers in logs and counters, both from Google Fonts like Inter today. Inter and the system monospace font stay as fallback |
-| Accessibility | `prefers-reduced-transparency` and browsers without `backdrop-filter` get nearly solid panels. Text contrast at least 4.5:1 in World and Minimal. Reduced motion as before |
-| Speed | Target: display refresh rate on the RTX 4060 with the page at the top and scrolled down. Up to 7 blur layers are on screen just after scrolling starts. The scene renders at most 3.7 million pixels and lowers its resolution if frames stay slow |
+| Accessibility | `prefers-reduced-transparency` and browsers without `backdrop-filter` get nearly solid panels. Text contrast at least 4.5:1 for small text in World and Minimal. Reduced motion stops the orbit and the pulsing rings; camera flights still move |
+| Speed | Target: display refresh rate on the RTX 4060 with the page at the top and scrolled down. The scene renders at most 3.7 million pixels. It measures its frame time and sets the level `high`, `medium` or `low` (see round 4) |
 
 ### Feedback round 1 (user, second recording, 24 December 2026)
 
@@ -188,3 +188,4 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 - Grafana and Node-RED after sign-in (the test browser saw the login pages)
 - Other browsers
 - A real LAN viewer
+- Screen readers

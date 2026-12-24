@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 24 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
+Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Updated: 24 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 
 | **H — Dashboard, Report, Slides & Videos** | `root` | World/Minimal 3D views, compact 3-page PDF report, 8-slide presentation, English and Malay showcase videos, explanatory text removed | `done` |
 | **I — LAN Viewing** | `root` | Control Panel `--lan` (view-only for other devices), Grafana and Node-RED tunnel on the LAN | `done` |
-| **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; watching for slowdowns | `monitoring` |
+| **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; kernel crash on 24 December solved by a restart; 2048 MB and 3 cores since then; watching for slowdowns | `monitoring` |
 | **K — Audit and Fixes** | `root` | 25 findings across panel, bridge, Node-RED and setup scripts; see `STATE.md` for the two known limits | `done` |
 | **L — 3D Speed** | `root` | Fewer draw calls, native refresh rate, 2.1 s transition, no trees in the camera path | `done` |
 | **M — Short Videos** | `root` | 1:28 English and 1:29 Malay, ElevenLabs voices, technical narration | `done` |
@@ -40,10 +40,12 @@ Updated: 24 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 ## Remaining Items
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
+- [ ] Agree on the residual risk of `G13`: `docs/LAB6_THREAT_MODEL.md` says 2 × 4 = 8 (signed off), `docs/MINI_PROJECT_REPORT_APPENDICES.md` says 3 × 4 = 12.
+- [ ] Repair the MySQL maintenance account in the VM, so that `logrotate.service` stops failing at midnight (see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Checked against the running system on 24 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

@@ -1,6 +1,6 @@
 # Project Operational State
 
-Updated: 24 December 2026 (Asia/Kuala_Lumpur).
+Updated: 25 December 2026 (Asia/Kuala_Lumpur).
 
 ## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
@@ -24,7 +24,7 @@ Updated: 24 December 2026 (Asia/Kuala_Lumpur).
 - **Control Panel (`netbug` UI + 3D Twin + Exports + Embedded Dashboards):** `src/control_panel/server.py` + `src/control_panel/exporters.py` + `index.html`/`styles.css`/`app.js`/`scene3d.js`/`minimal.js` on `http://127.0.0.1:8788`, managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py`, polling VM via verified `.local/known_hosts` with non-intrusive local TCP socket check (`941a43a`) and Windows 11 `Get-CimInstance` logshipper check (`d0d7af8`). Upgraded 23 Dec 2026 with:
   - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **single-theme A4/Letter PDF/HTML report** (`POST /api/export/report`, `report.css`, bundled OFL fonts, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
   - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Menu, Refresh and Open buttons, offline fallbacks, and native RBAC login intact.
-  - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
+  - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / bridge stopped / sensors off / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): Minimal shows the devices, sensors, wires, message paths and packets with a light line drawing of the farm; the cardboard greenhouse model is not drawn; the choice persists in the browser and reduced motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
 - **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **105 tests PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
@@ -111,12 +111,19 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Running State (checked 24 Dec 2026, 03:07 +08:00)
+## Running State (checked 25 Dec 2026, 00:03 +08:00)
+
+- The Control Panel was restarted at 22:42 on 24 December with the launcher's update action and runs the code of `main` (`a52b104`). From then until 00:03: 1952 readings forwarded, 0 rejected, 0 denied.
+- The VM with 2048 MB and 3 cores is up for 1 h 42 min. All 7 services are active, 3 containers are up, no soft lockup, no out-of-memory message.
+- LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
+- The Mosquitto service restarts after a failure.
+
+- **Open: `logrotate.service` in the VM fails at midnight** (seen on 24 and 25 December). Its MySQL step is refused: `Access denied for user 'debian-sys-maint'@'localhost'`. The password in `/etc/mysql/debian.cnf` does not match the database. The nginx logs were rotated. Telemetry is not affected. Not fixed yet.
+
+### Earlier check (24 Dec 2026, 03:07 +08:00)
 
 - The user stopped the lab with `Greenhouse.exe` and started it again at 03:06, to load the Defense Checks fixes (`4cc9639`). Mosquitto, the VM (3072 MB, 4 cores, default paravirtualization), tunnel, log shipper, Control Panel, both sensors and the bridge run.
 - All 7 VM services are active and 3 containers are up. All five event sources online. First readings reached Mobius by 03:07, 0 rejected, 0 denied. The earlier run (02:47 to about 03:06) had 100 readings forwarded and 0 rejected at 02:53, before the live checks.
-- LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
-- The Mosquitto service restarts after a failure.
 - Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
 - The Control Panel runs the new Defense Checks code: `GET /api/checks` lists `acp-denied` with `GET`.
 
@@ -131,7 +138,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
-- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
+- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md`.
 - Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`).
 - Last checks before the merge (`d2a7567`, headless Chrome on the RTX 4060): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level, no failure. During one full turn of the scene no label covers the heading, the readings or the buttons.
 - After the merge (`5ac6f31`): viewer switches, state of silent sensors, reduced motion and forced colours fixed; Minimal has direct arcs from both sensors to the broker. Full check again: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. 105 of 105 Python tests pass.
@@ -150,7 +157,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Between 22:11:15 and 22:11:19 Windows loaded a new kernel driver of other software on the laptop. The times match; the cause is not proven.
 - The VM was powered off and started again at 22:21:04. SSH answered after 23 s. MySQL finished its crash recovery without an error. All seven services and the three containers are up, and the bridge forwards both sensors.
 - Readings between 22:11 and 22:21 are not stored in Mobius: the bridge counted about 240 failed or rejected messages.
-- **New size (user, 24 Dec 2026, permanent): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. After 43 minutes: 1161 MB used, 787 MB available, 108 MB swap used, load 0.96, no soft lockup and no out-of-memory message, all seven services active. A run of several hours is not tested yet.
+- **New size (user, 24 Dec 2026, permanent): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. After 43 minutes: 1161 MB used, 787 MB available, 108 MB swap used, load 0.96, no soft lockup and no out-of-memory message, all seven services active. After 1 h 42 min: 1135 MB used, 813 MB available, 178 MB swap used, no soft lockup, all seven services active. The load average was 4.9 at that moment with the CPU about 98% idle. A run of a whole day is not tested yet.
 - Way back: power the VM off, then `VBoxManage modifyvm iot_ubuntu_server --memory 3072 --cpus 4`.
 
 ### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
@@ -182,5 +189,5 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Initial VBox unattended installer password echo was rotated before Ubuntu 24.04 install; all current credentials live solely in git-ignored `.local/` and VM `0600`/`0640` paths.
 
 <!-- live-checkpoint -->
-Checked against the running system on 24 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

@@ -38,7 +38,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.2 Window
 
-- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update. Switch: LAN (off by default, remembered).
+- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Switch: LAN (off by default, remembered).
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
 - A progress line shows the current step. A failure shows the exact error.
 - Tray menu: Open window, Start, Stop, Control Panel, Exit. Exit asks whether to stop the lab when it is running.
@@ -68,9 +68,9 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ## 4. Live events
 
-### 4.1 Problem today
+### 4.1 Problem before this build
 
-The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for the uplink). It never shows a rejection, and the panel polls once a second.
+The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for the uplink). It never showed a rejection, and the panel polled once a second.
 
 ### 4.2 Sources
 

@@ -44,7 +44,7 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 
 - Closing the window keeps the launcher in the tray. The lab keeps running.
 - The launcher looks for updates when it opens and every 30 minutes. It installs nothing without a click.
-- LAN pages use plain HTTP, so turn LAN on only in a network you trust. Other devices can only view.
+- LAN pages use plain HTTP, so turn LAN on only in a network you trust. Other devices can view and export, but cannot control.
 
 | Page | Address | Login |
 |---|---|---|

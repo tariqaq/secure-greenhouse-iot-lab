@@ -1,7 +1,7 @@
 # Resume Runbook — Current Verified Checkpoint
 
 **STATUS: Labs 1–7, Lab 5A, Wave 3 & 22 Dec 2026 Compliance Audit COMPLETE & VERIFIED.**  
-Updated: 24 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
+Updated: 25 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
 
 ---
 
@@ -77,12 +77,13 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 ## 4. Verified Component & Evidence Summary
 
 - **Offline unit tests:** Python `unittest` (`tests/`, 105 tests PASS on 24 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
-- **Defense Checks (24 Dec):** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Live run of all checks (03:03 +08:00): 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel was restarted at 03:07 and runs the new code.
+- **Defense Checks (24 Dec):** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Live run of all checks (03:03 +08:00): 10/10 passed in 34.7 s, started from a script against the running lab with the event stream of the running panel as evidence. The panel was restarted at 03:07 with this code.
+- **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 4 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
 - **Layered Revocation:** `sensor02` revoked in 90-day CRL + `sensor02b` active across Mosquitto (`6.35 s` recovery, `sensor01` uninterrupted) and nginx/Mobius (CRL `400` + `201/2001`).
 - **Second laptop:** `Greenhouse.exe` with `share/SETUP.md`; VM and keys in `D:\iot_secure_gh\Share_With_Friends` (never commit or publish it).
-- **Complete Docs:** `README.md`, `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md` (Steps 1–10), `docs/LAB1_BASELINE.md`, `docs/LAB2_RTM.md`, `docs/LAB3_ANSWERS.md`, `docs/LAB4_5_ANSWERS.md`, `docs/LAB6_THREAT_MODEL.md` (+ `threatmodel/`), `docs/LAB7_REQUIREMENTS.md`, `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf` (as submitted), `docs/LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md`, `docs/LAB_AUDIT_REPORT.md`, `docs/REPRODUCIBLE_SETUP.md`, `docs/enclosure/README.md` (demo enclosure and 3D build guide).
+- **Complete Docs:** `README.md`, `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md` (Steps 1–10), `docs/LAB1_BASELINE.md`, `docs/LAB2_RTM.md`, `docs/LAB3_ANSWERS.md`, `docs/LAB4_5_ANSWERS.md`, `docs/LAB6_THREAT_MODEL.md` (+ `threatmodel/`), `docs/LAB7_REQUIREMENTS.md`, `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf` (as submitted), `docs/LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md`, `docs/LAB_AUDIT_REPORT.md`, `docs/REPRODUCIBLE_SETUP.md`, `docs/enclosure/README.md` (demo enclosure and 3D build guide), `docs/LAUNCHER_3D_SPEC.md` (launcher and live events), `docs/LIVE_REDESIGN.md` (Live page), `docs/TASKS.md`.
 
 ---
 
@@ -93,5 +94,5 @@ ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/l
 3. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Checked against the running system on 24 December 2026. Running state, VM settings and known boot problems: `STATE.md`.
+Checked against the running system on 25 December 2026. Running state, VM settings and known boot problems: `STATE.md`.
 <!-- /live-checkpoint -->
