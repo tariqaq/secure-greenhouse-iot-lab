@@ -1500,7 +1500,7 @@ class GreenhouseScene {
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(gwUi, {
           title: 'Broker & Bridge',
-          val: 'bridge paused',
+          val: 'bridge stopped',
           dotColor: '#ff8a3d',
           muted: false,
         });
@@ -1563,7 +1563,7 @@ class GreenhouseScene {
       } else if (!this.state.bridge.running) {
         this._setCalloutStyle(platUi, {
           title: 'Mobius',
-          val: 'bridge paused',
+          val: 'bridge stopped',
           dotColor: '#ff8a3d',
           muted: true,
         });
@@ -2540,19 +2540,20 @@ class GreenhouseScene {
     if (!ring || !mat) return;
     const lerpAlpha = 1 - Math.exp(-7.0 * dt);
     mat.color.lerp(color, lerpAlpha);
+    const still = Boolean(this.minimal?.reduced?.matches); // one steady ring in place of the pulse
 
     if (mode === 'live') {
-      const cycle = ((this._elapsed * 0.85 + phaseOffset) % 1 + 1) % 1;
+      const cycle = still ? 0.5 : ((this._elapsed * 0.85 + phaseOffset) % 1 + 1) % 1;
       const sc = 0.88 + cycle * 1.15;
       ring.scale.set(sc, sc, 1);
       mat.opacity = Math.sin(cycle * Math.PI) * 0.78;
     } else if (mode === 'alert' || mode === 'danger') {
-      const cycle = ((this._elapsed * 1.45 + phaseOffset) % 1 + 1) % 1;
+      const cycle = still ? 0.5 : ((this._elapsed * 1.45 + phaseOffset) % 1 + 1) % 1;
       const sc = 0.92 + cycle * 1.25;
       ring.scale.set(sc, sc, 1);
       mat.opacity = Math.sin(cycle * Math.PI) * 0.88;
     } else if (mode === 'waiting' || mode === 'amber') {
-      const breath = 0.5 + 0.5 * Math.sin(this._elapsed * 1.6 + phaseOffset);
+      const breath = still ? 0.5 : 0.5 + 0.5 * Math.sin(this._elapsed * 1.6 + phaseOffset);
       ring.scale.set(1.0 + breath * 0.14, 1.0 + breath * 0.14, 1);
       mat.opacity = 0.18 + breath * 0.18;
     } else {
@@ -2666,7 +2667,9 @@ class GreenhouseScene {
       if (!c) continue;
       c.mat.color.lerp(c.targetColor, smooth);
       let mod = 0;
-      if (c.pulseMode === 'live') {
+      if (this.minimal?.reduced?.matches) {
+        // Reduced motion: the link keeps one brightness
+      } else if (c.pulseMode === 'live') {
         mod = 0.08 * Math.sin(this._elapsed * 3.0 + (key === 'uplink' ? 1.5 : 0));
       } else if (c.pulseMode === 'danger') {
         mod = 0.16 * Math.sin(this._elapsed * 5.8);
@@ -2693,6 +2696,7 @@ class GreenhouseScene {
       }
     }
 
+    if (this.minimal?.reduced?.matches && this.controls) this.controls.autoRotate = false; // no orbit
     if (this.controls) this.controls.update(dt); // same speed at any refresh rate
     // Shadows change slowly, and the Minimal view has none
     this._shadowAge += dt;

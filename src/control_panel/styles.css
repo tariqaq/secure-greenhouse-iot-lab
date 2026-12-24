@@ -2167,14 +2167,6 @@ body.viewer #btn-log-clear,
 body.viewer #check-panel {
   display: none;
 }
-body.viewer label:has(> #sw-esp32),
-body.viewer label:has(> #sw-s01),
-body.viewer label:has(> #sw-s02b),
-body.viewer label:has(> #sw-bridge) {
-  pointer-events: none;
-  opacity: 0.45;
-}
-
 .p-s:empty,
 .tile-s:empty {
   display: none;
@@ -2941,5 +2933,40 @@ body[data-tab="live"] .sensor-callout {
     --panel: rgba(253, 254, 255, 0.95);
     --sheet: rgba(238, 240, 243, 0.93);
     --veil: rgba(242, 244, 246, 0.93);
+  }
+}
+
+/* Forced colours drop backgrounds: keep the switch state, the status dots and what is selected visible */
+@media (forced-colors: active) {
+  .sw-track,
+  .sw-track::before,
+  .dot,
+  .callout-dot,
+  body .app :is(.tabs .tab.active, .s-pill.active, .view-switch button[aria-checked="true"]) {
+    forced-color-adjust: none;
+  }
+  .sw-track,
+  .sw input:checked + .sw-track {
+    border-color: CanvasText;
+  }
+  .sw-track {
+    background: Canvas;
+  }
+  .sw-track::before {
+    background: CanvasText;
+  }
+  .sw input:checked + .sw-track {
+    background: Highlight;
+  }
+  .sw input:checked + .sw-track::before {
+    background: HighlightText;
+  }
+  .dot,
+  #three-labels .callout-dot {
+    outline: 1px solid CanvasText;
+  }
+  body .app :is(.tabs .tab.active, .s-pill.active, .view-switch button[aria-checked="true"]) {
+    background: Highlight;
+    color: HighlightText;
   }
 }

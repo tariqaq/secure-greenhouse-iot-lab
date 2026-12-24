@@ -151,11 +151,11 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function isFreshTelemetry(t, lastSeenMap, key, maxAgeMs = 30000) {
+  function isFreshTelemetry(t, lastSeenMap, key, maxAgeMs = 30000, now = Date.now()) {
     const rawTs = lastSeenMap?.[key] ?? t?.ts;
     const ms = parseTimestampMs(rawTs);
     if (ms == null) return false;
-    return (Date.now() - ms) <= maxAgeMs;
+    return (now - ms) <= maxAgeMs;
   }
 
   function formatBytes(n) {
@@ -648,6 +648,20 @@
   /* ========================================================================
      Pipeline Health State Machine (ALL Toggle Combinations)
      ======================================================================== */
+  // Sensor processes as this page first saw them: a new one has 30 s to send its first reading
+  const FIRST_SEEN = {};
+  function isSensorLive(key, d) {
+    const proc = d.processes?.[key];
+    if (!proc?.running) {
+      delete FIRST_SEEN[key];
+      return false;
+    }
+    if (FIRST_SEEN[key]?.pid !== proc.pid) FIRST_SEEN[key] = { pid: proc.pid, at: Date.now() };
+    // Reading age by the panel's clock, so a viewer's wrong clock changes nothing
+    const now = parseTimestampMs(d.timestamp) ?? Date.now();
+    return Date.now() - FIRST_SEEN[key].at < 30000 || isFreshTelemetry(d.telemetry?.[key], d.last_seen_ts, key, 30000, now);
+  }
+
   function computePipelineState(d) {
     const isEsp32 = d.mode === "esp32";
     const procs = d.processes || {};
@@ -664,8 +678,8 @@
     const nginxUp = Boolean(pMap.nginx_8443?.up);
 
     const esp32Fresh = isEsp32 && isFreshTelemetry(tel.sensor01, lastSeen, "sensor01", 30000);
-    const sensor01Running = isEsp32 ? esp32Fresh : Boolean(procs.sensor01?.running);
-    const sensor02bRunning = Boolean(procs.sensor02b?.running);
+    const sensor01Running = isEsp32 ? esp32Fresh : isSensorLive("sensor01", d);
+    const sensor02bRunning = isSensorLive("sensor02b", d);
     const bridgeRunning = Boolean(procs.bridge?.running);
     const activeSensors = (sensor01Running ? 1 : 0) + (sensor02bRunning ? 1 : 0);
 
@@ -692,15 +706,15 @@
     } else if (activeSensors === 2 && !bridgeRunning) {
       pipelineStatus = "bridge_paused";
       tone = "lag";
-      headline = "Bridge paused.";
-      sub = "2/2 sensors · bridge paused";
+      headline = "Bridge stopped.";
+      sub = "2/2 sensors · bridge stopped";
     } else if (activeSensors === 1) {
       pipelineStatus = "partial";
       tone = "lag";
       headline = "Partial telemetry.";
       const liveZone = sensor01Running ? (isEsp32 ? "ESP32" : "sensor01") : "sensor02b";
       const offZone = sensor01Running ? "sensor02b" : (isEsp32 ? "ESP32" : "sensor01");
-      sub = `${liveZone} live · ${offZone} offline · bridge ${bridgeRunning ? "on" : "paused"}`;
+      sub = `${liveZone} live · ${offZone} offline · bridge ${bridgeRunning ? "on" : "stopped"}`;
     } else {
       pipelineStatus = "streaming";
       tone = "ok";
@@ -824,7 +838,7 @@
 
       const tSensV = document.getElementById("tile-sensors-val");
       const tSensS = document.getElementById("tile-sensors-sub");
-      const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "paused";
+      const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "stopped";
       if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
       if (tSensS) {
         const tot = liveTotals(d);
@@ -869,9 +883,12 @@
       }
       setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
 
-      // Sensors View (.sw switches + understated monospace live/offline/paused status)
+      // Sensors View (.sw switches + understated monospace live/offline/stopped status)
       const swEsp = document.getElementById("sw-esp32");
-      if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
+      if (swEsp) {
+        swEsp.disabled = d.can_control === false;
+        if (swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
+      }
 
       const sRows = [
         { key: "sensor01", short: "s01", hwLocked: st.isEsp32, active: st.sensor01Running },
@@ -890,7 +907,7 @@
 
         if (item.key === "bridge") {
           const brTone = !st.bridgeRunning ? "lag" : (st.activeSensors === 0 ? "lag" : (st.brokerUp && st.nginxUp ? "ok" : "down"));
-          const brText = !st.bridgeRunning ? "paused" : (st.activeSensors === 0 ? "idle" : "live");
+          const brText = !st.bridgeRunning ? "stopped" : (st.activeSensors === 0 ? "idle" : "live");
           if (dot) dot.className = `dot ${brTone}`;
           if (badge) {
             badge.textContent = brText;
@@ -918,7 +935,7 @@
         }
 
         if (sw) {
-          sw.disabled = item.hwLocked;
+          sw.disabled = item.hwLocked || d.can_control === false;
           if (sw.checked !== procRunning) sw.checked = procRunning;
         }
       }
@@ -1331,7 +1348,7 @@
   }
 
   async function triggerCheck(id) {
-    if (!CHECKS_ALLOWED || CHECK_RUNNING) return;
+    if (isViewer() || !CHECKS_ALLOWED || CHECK_RUNNING) return;
     CHECK_ERROR = "";
     CHECK_RUNNING = id;
     clearCheckResults(id);
@@ -1606,7 +1623,11 @@
   /* ========================================================================
      Control Panel Actions & Markdown Docs Renderer
      ======================================================================== */
+  // Another device on the network only looks (body.viewer, from can_control): it sends no control request
+  const isViewer = () => document.body.classList.contains("viewer");
+
   async function sendControl(target, action) {
+    if (isViewer()) return;
     await fetch("/api/control", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1616,6 +1637,7 @@
   }
 
   async function sendMode(mode) {
+    if (isViewer()) return;
     await fetch("/api/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1921,6 +1943,7 @@
     });
 
     document.getElementById("btn-log-clear")?.addEventListener("click", async () => {
+      if (isViewer()) return;
       await fetch("/api/logs/clear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
