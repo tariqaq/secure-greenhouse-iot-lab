@@ -141,6 +141,13 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - First boot with `Default`: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host, no kernel lockups. The load average rose to about 8 in the first 7 minutes with the CPU about 90% idle, then fell below 3. VirtualBox logged four pauses of 4 to 5 seconds.
 - If the VM becomes slow, check `sudo dmesg | grep -i lockup`. KVM mode showed soft lockups during the first MySQL setup on 16 Dec.
 
+### VM kernel crash (24 Dec 2026, 22:11 +08:00, open)
+
+- The Ubuntu kernel crashed at about 22:11:17 after 19 hours of uptime. The console shows repeated page faults and the VM no longer answers on the network. VirtualBox still reports the VM as running.
+- Between 22:11:15 and 22:11:19 Windows loaded a new kernel driver of other software on the laptop. The times match; the cause is not proven.
+- The sensors and the broker continue. The bridge cannot reach Mobius, so readings since then are not stored.
+- Next: close the other software, reset the VM, check the seven services and the data path.
+
 ### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
 
 - Three boots in a row stopped at this line. Ubuntu loads its RAID and btrfs drivers there, and `raid6_pq` measures the CPU by waiting for a timer tick. A lost tick means it waits forever. Earlier boots ran the same measurement and passed. Kernel and VM settings had not changed. That the tick is lost because VirtualBox runs on Hyper-V is likely, not proven.
