@@ -365,7 +365,7 @@ export function* buildGreenhouse() {
   const signUv = sign.attributes.uv;
   for (let i = 16; i < 20; i++) signUv.setXY(i, signUv.getX(i) / 13.4, signUv.getY(i) / 1.96);
   add('print', sign, at([0, ROOF - 0.6, 12.74]), { print: 'sign', group: 4 });
-  add((g) => (g === 4 ? null : 'plastic'), sign, at([0, ROOF - 0.6, 12.74]), { color: 0xf3f4f1 });
+  add((g) => (g === 4 ? null : 'trim'), sign, at([0, ROOF - 0.6, 12.74]), { color: 0xf3f4f1 });
   yield;
 
   /* Breadboard and ESP32-S3; board coordinates start at the board's place on the slab */
@@ -515,6 +515,7 @@ export function* buildGreenhouse() {
     ['soil', std({ color: 0x4a3222, roughness: 1 }), structure],
     ['print', glow(printMap, 0.3, { roughness: 0.55 }), structure],
     ['plastic', std({ vertexColors: true, roughness: 0.5, emissive: 0x161618 }), device],
+    ['trim', std({ vertexColors: true, roughness: 0.5, emissive: 0x161618 }), structure], // the sign's edges: gone with the card in Minimal
     ['metal', std({ vertexColors: true, metalness: 0.45, roughness: 0.32 }), device],
     ['paper0', paper(), plant],
     ['paper1', paper(), plant],

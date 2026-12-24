@@ -19,11 +19,12 @@ const MAX_RINGS = 10;
 const MAX_CHIPS = 8;
 const LANES = ['sensor01', 'sensor02b'];
 // Where each lane's data starts in the cardboard model (anchor and status light of greenhouse_model.js);
-// side: -1 left, 1 right; route: how its arc leaves the greenhouse on the way to the broker
+// side: -1 left, 1 right; route: how its arc leaves the greenhouse on the way to the broker;
+// rise, over, bow: its arc in Minimal (heights of the two control points, the second one's step sideways)
 const SENSORS = {
   // Zone A: out to the left of the other sensor, through the front window, above the cameras of the close views
-  sensor01: { part: 'dht22', side: -1, route: [[-0.17, 1.9, 0.06], [-0.48, 2.42, 0.5], [-0.72, 2.85, 1.45], [-0.3, 3.05, 2.2], [0.65, 3.1, 2.45], [1.9, 3.05, 1.9], [2.65, 2.98, 0.5]] },
-  sensor02b: { part: 'dht11', side: 1, route: [[0.18, 1.88, 0.04], [0.45, 2.3, 0.25], [1.05, 2.75, 0.6], [2.25, 2.9, 0.6]] }, // right side window
+  sensor01: { part: 'dht22', side: -1, route: [[-0.17, 1.9, 0.06], [-0.48, 2.42, 0.5], [-0.72, 2.85, 1.45], [-0.3, 3.05, 2.2], [0.65, 3.1, 2.45], [1.9, 3.05, 1.9], [2.65, 2.98, 0.5]], rise: 3.5, over: 3.6, bow: -0.8 },
+  sensor02b: { part: 'dht11', side: 1, route: [[0.18, 1.88, 0.04], [0.45, 2.3, 0.25], [1.05, 2.75, 0.6], [2.25, 2.9, 0.6]], rise: 1.6, over: 2.4, bow: 0.8 }, // right side window
 };
 const RISE = 0.35; // each arc leaves its sensor straight up
 // Data arcs keep about one width on screen: at most this many CSS pixels, however close the camera is
@@ -46,8 +47,12 @@ function arcGeometry(curve, segments, radius, sides) {
 function arcMaterial(opacity) {
   const material = new THREE.MeshBasicMaterial({ color: COLORS.slateDim, transparent: true, opacity, depthWrite: false });
   material.userData.capped = true;
+  material.userData.fade = { value: 1 }; // the two views' sensor arcs cross-fade during the change
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, arcCap);
+    Object.assign(shader.uniforms, arcCap, { uArcFade: material.userData.fade });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uArcFade;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= uArcFade;');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 arcAxis; uniform float uViewH, uArcPx;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -385,6 +390,7 @@ class EventFx {
     slot.color = color;
     slot.delay = delay;
     slot.t = 0;
+    slot.curve = null; // taken when it first shows: the arc of the view that is shown then
     slot.speed = this.paths[key].speed * (0.94 + Math.random() * 0.12);
   }
 
@@ -458,17 +464,21 @@ class EventFx {
         }
         continue;
       }
-      const pos = path.curve.getPoint(p.t, (p.pos ||= new THREE.Vector3()));
+      // A packet stays on its arc; it fades with that arc when the view changes
+      const own = this.host.minimalCurves[p.key];
+      p.curve ||= (own && this.host.minimal.on && own) || path.curve;
+      const fade = !own ? 1 : p.curve === own ? construct : 1 - construct;
+      const pos = p.curve.getPoint(p.t, (p.pos ||= new THREE.Vector3()));
       const reach = THREE.MathUtils.smoothstep(camera.position.distanceTo(pos), 2, 7);
       // At most PACKET_PIXELS across (the halo), so a close view of a sensor stays clear
       const most = (PACKET_PIXELS * camera.position.distanceTo(pos)) / (0.135 * camera.projectionMatrix.elements[5] * arcCap.uViewH.value);
-      const scale = Math.min(most, (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22));
+      const scale = fade * Math.min(most, (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22));
       p.shown = true;
       this._put(this.cores, n, pos, scale, p.verdict === 'denied' ? p.color : this.colors.white);
       this._put(this.halos, n, pos, scale, p.color);
       n++;
       for (let k = 1; k <= 3; k++) {
-        const at = path.curve.getPoint(Math.max(p.t - k * 0.034, 0), this._p);
+        const at = p.curve.getPoint(Math.max(p.t - k * 0.034, 0), this._p);
         this._put(this.trails, trail++, at, scale * (1.6 - k * 0.3), p.color);
       }
     }
@@ -546,6 +556,7 @@ class GreenhouseScene {
     this._laneLive = {};
     this.sensorNodes = {};
     this.curves = {};
+    this.minimalCurves = {}; // the sensor arcs of the Minimal view
     this.conduits = {};
     this.gatewayAnchor = null;
     this.gatewayLabelWorld = null;
@@ -1127,6 +1138,19 @@ class GreenhouseScene {
         this.gatewayAnchor.clone(),
       ]);
       this.curves[id] = curve;
+      // Minimal has no walls to pass: straight up from the sensor, then one arc to the broker. Zone A
+      // runs high and bows to the far side, Zone B low and to the near side: they cross on screen only
+      // where one sensor stands right behind the other.
+      const from = this.sensorNodes[id].anchorWorld;
+      const to = this.gatewayAnchor;
+      const { rise, over, bow } = SENSORS[id];
+      const sideways = new THREE.Vector3(-to.z, 0, to.x).setLength(bow); // level, at right angles to the way to the broker
+      this.minimalCurves[id] = new THREE.CubicBezierCurve3(
+        from.clone(),
+        new THREE.Vector3(from.x, rise, from.z),
+        new THREE.Vector3(to.x * 0.85, over, to.z * 0.85).add(sideways),
+        to.clone()
+      );
 
       const mat = arcMaterial(0.14);
       const mesh = new THREE.Mesh(arcGeometry(curve, 160, 0.013, 6), mat);
@@ -1173,7 +1197,9 @@ class GreenhouseScene {
     // Heavier lanes for the construct view, sharing each conduit's live material
     this._heavyLanes = Object.entries(this.conduits).map(([lane, c]) => {
       tag(c.mesh, ROLE.signal);
-      const heavy = new THREE.Mesh(arcGeometry(this.curves[lane], lane === 'uplink' ? 96 : 160, 0.03, 8), c.mat);
+      const own = this.minimalCurves[lane];
+      const heavy = new THREE.Mesh(arcGeometry(own || this.curves[lane], lane === 'uplink' ? 96 : 160, 0.03, 8), own ? arcMaterial(c.mat.opacity) : c.mat);
+      if (own) c.minimal = heavy;
       heavy.visible = false;
       tag(heavy, ROLE.signal);
       this.scene.add(heavy);
@@ -2604,6 +2630,17 @@ class GreenhouseScene {
     const world = !this.minimal?.settledOn; // false once only the drawing is left
     arcCap.uArcPx.value = construct > 0.5 ? ARC_PIXELS.minimal : ARC_PIXELS.world;
     for (const m of this._heavyLanes) m.visible = construct > 0.5;
+    // Each view has its own sensor arcs: one set fades out as the other fades in
+    for (const id of LANES) {
+      const c = this.conduits[id];
+      if (!c?.minimal) continue;
+      c.mesh.visible = construct < 1;
+      c.minimal.visible = construct > 0;
+      c.mat.userData.fade.value = 1 - construct;
+      c.minimal.material.userData.fade.value = construct;
+      c.minimal.material.color.copy(c.mat.color); // one state colour and opacity for both arcs
+      c.minimal.material.opacity = c.mat.opacity;
+    }
     if (world) for (const part of this.parts) part.update?.(dt, this._elapsed);
 
     // Sensor status lights and pulse rings
