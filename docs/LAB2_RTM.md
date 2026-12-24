@@ -145,5 +145,5 @@ For **SR-05 (`M7` & `M8` — Mobius explicit ACPs + nginx CN-to-`X-M2M-Origin` b
 4. **Prove audit & detection trail:** Show the structured JSON entry in `/var/log/nginx/onem2m.json` and the corresponding Grafana alert (`brute-force` / `cse_denied 4103` fired in `< 3 s` during A4).
 
 <!-- live-checkpoint -->
-Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

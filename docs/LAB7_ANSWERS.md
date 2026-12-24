@@ -35,5 +35,5 @@ All four alert rules of that run (`brute-force` on A2/A4/A7, Welford statistical
    - **Informational** (single denied probe, normal `tls_connect`, or routine service restart): logged to InfluxDB/Grafana dashboard without paging to avoid alert fatigue.
 
 <!-- live-checkpoint -->
-Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

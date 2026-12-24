@@ -1,6 +1,6 @@
 # Launcher and Live 3D Events: Build Specification
 
-Status: **built** (approved by the user and completed on 23 December 2026). Setup uses one chosen file instead of two imports. Results and untested parts: `STATE.md`. Progress for each package: `docs/TASKS.md`, rows R1 to R6.
+Status: **built** (approved by the user and completed on 23 December 2026). Setup uses one chosen file instead of two imports. Results: `docs/archive/STATE_HISTORY.md`. Untested parts: `STATE.md`. Progress for each package: `docs/TASKS.md`, rows R1 to R6.
 
 ## 1. Decisions made by the user
 

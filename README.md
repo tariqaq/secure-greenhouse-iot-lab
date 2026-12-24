@@ -114,7 +114,7 @@ node tests/monitoring.test.cjs
 | `share/` | Setup guide for a second laptop |
 | `tests/` | Offline tests |
 | `threatmodel/` | OWASP Threat Dragon model |
-| `docs/` | Lab answers, design, reports, presentation, enclosure |
+| `docs/` | Lab answers, design, reports, presentation, enclosure; `docs/archive/` holds finished plans and older results |
 
 ## Documentation
 
@@ -129,7 +129,7 @@ node tests/monitoring.test.cjs
 
 - **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md), [demo enclosure](docs/enclosure/README.md)
 - **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md), [presentation script](docs/presentation/SCRIPT.md)
-- **Working notes:** [current state](STATE.md), [runbook](RESUME.md), [tasks](docs/TASKS.md)
+- **Working notes:** [current state](STATE.md), [runbook](RESUME.md), [tasks](docs/TASKS.md), [older results](docs/archive/STATE_HISTORY.md)
 
 ## Status
 

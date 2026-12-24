@@ -111,5 +111,5 @@ When bringing up the testbed on a fresh Windows 11 host (or migrating an existin
 - Never commit `.local/`, private keys, `.env*` (except `.env.example`), `*.p12`/`*.pfx`/`*.zip`, or raw packet captures.
 
 <!-- live-checkpoint -->
-Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

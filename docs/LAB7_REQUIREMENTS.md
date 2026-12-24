@@ -36,5 +36,5 @@ Minimum architecture: two sensor nodes (`sensor01`, `sensor02b` Python simulator
 - [x] All evidence was captured exclusively on the isolated host-only testbed (`192.168.56.1` / `192.168.56.10`) and packaged cleanly in `.local/Lab7_Complete_Evidence_Package.zip` and `.local/lab7_submission/` with zero secret leaks.
 
 <!-- live-checkpoint -->
-Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

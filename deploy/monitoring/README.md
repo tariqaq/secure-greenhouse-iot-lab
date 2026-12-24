@@ -56,5 +56,5 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   3. Delete the decrypted files.
 
 <!-- live-checkpoint -->
-Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

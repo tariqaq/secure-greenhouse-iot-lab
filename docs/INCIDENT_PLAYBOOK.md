@@ -32,5 +32,5 @@
 | **Live Re-Verification (Wave 3 & Audit Fix)** | `2026-12-18T08:13:57.416Z` *(re-checked 22 Dec 2026)* | Confirmed `sensor02` in CRL, rejected by Mosquitto `:8883` and Nginx `:8443` (`HTTP 400`), `user sensor02` absent from live `C:\ProgramData\greenhouse-lab\acl` (`sensor02_absent_from_mosquitto_acl: true`, `all_passed: true`), and `sensor01` + `sensor02b` operational E2E (`.local/evidence/lab7-monitoring/revocation-drill.json`). Shared-host `192.168.56.1` UFW IP block intentionally omitted to avoid disrupting `sensor01`/`sensor02b`/bridge/SSH. |
 
 <!-- live-checkpoint -->
-Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

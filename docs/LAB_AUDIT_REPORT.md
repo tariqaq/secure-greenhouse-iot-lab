@@ -78,5 +78,5 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 3. **Open points (25 December 2026):** restore over live data not tested; VM disk not encrypted; the setup package still holds unencrypted key copies.
 
 <!-- live-checkpoint -->
-Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->
