@@ -18,27 +18,25 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 | **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** mTLS `:8883`, `:1883` closed, per-device ACLs, CRL. Keys are files on the laptop with no hardware secure element. |
 | **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** UFW blocks `:7579`. nginx `:8443` binds CN to `X-M2M-Origin` (`403` mismatch, `400` no certificate). |
 | **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** TLS on `:8883` and `:8443`, bridge validation, `implausible-value` alert. A compromised authorised sensor can send plausible values; the two-sensor comparison (`SR-13`) is not in use. |
-| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced, sign-off OPEN.** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot until the ESP32 is in use. |
+| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026.** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot until the ESP32 is in use. |
 | **G05** | Repudiation of admin changes | 3×3 = 9 | 2×3 = 6 (Low) | **Mitigated / Accepted.** Named accounts, key-only SSH, shipped logs. No off-host write-once log. |
 | **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** `acp-changed` alert (**0.243 s**, `A5`) and authenticated CN in the nginx log. |
-| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 2×3 = 6 (Low) | **Partly mitigated.** MQTT and oneM2M are TLS only. In LAN demo mode (on now) `:8788`, `:3000`, `:1880` are plain HTTP. Sign in only on the host. Loopback mode: 1×3 = 3 (Very Low). |
-| **G08** | Unauthorised log/backup read | 3×4 = 12 | 2×4 = 8 (Low) | **Mitigated / Accepted.** MySQL loopback, private InfluxDB network, `0600` secrets and backups. Backups and VM disk are not encrypted; backups stay on the same disk. |
-| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 3×4 = 12 (Medium) | **Partly mitigated, sign-off OPEN.** Host-only broker, UFW, `fail2ban`, `brute-force` and `rate-anomaly` alerts. No broker connection or rate limit, one VM (2048 MB, 3 vCPU), no container memory limits. |
-| **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 (Low) | **Partly mitigated.** 30-day retention, disk 48 % used and shown in the Control Panel. `backup.sh` is not scheduled, no disk-full alert. Log rotation failed on 24 and 25 December, repaired on 25 December. |
-| **G11** | Bridge privilege escalation | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced, sign-off OPEN.** `Cbridge` cannot delete or change ACPs (`403/4103`). On Windows the bridge runs with administrator rights; the hardened Linux unit is not in use. |
-| **G12** | Viewer alters protected resources | 3×4 = 12 | 2×4 = 8 (Low) | **Mitigated / Accepted.** Grafana RBAC, Node-RED login, default deny, panel `403` for remote control. In LAN demo mode login pages are reachable without `fail2ban`. Loopback mode: 1×4 = 4 (Very Low). |
+| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 1×3 = 3 (Very Low) | **Mitigated / Accepted.** MQTT and oneM2M are TLS only. The web pages listen on `127.0.0.1` only; Grafana and Node-RED are reached through an SSH tunnel. |
+| **G08** | Unauthorised log/backup read | 3×4 = 12 | 2×4 = 8 (Low) | **Mitigated / Accepted.** MySQL loopback, private InfluxDB network, `0600` secrets and backups. Backups run daily. Backups and VM disk are not encrypted, backups stay on the same disk, and a restore was not tested. |
+| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 3×4 = 12 (Medium) | **Partly mitigated. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026.** Host-only broker, UFW, `fail2ban`, `brute-force` and `rate-anomaly` alerts. No broker connection or rate limit, one VM (2048 MB, 3 vCPU), no container memory limits. |
+| **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 (Low) | **Partly mitigated.** 30-day retention, disk 48 % used and shown in the Control Panel. `backup.sh` runs daily, no disk-full alert. Log rotation failed on 24 and 25 December, repaired on 25 December. |
+| **G11** | Bridge privilege escalation | 3×5 = 15 | 1×5 = 5 (Low) | **Reduced. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026.** `Cbridge` cannot delete or change ACPs (`403/4103`). On Windows the bridge runs with normal user rights. |
+| **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** Grafana RBAC, Node-RED login, Mobius default deny. All web pages are on loopback. The panel refuses requests with a foreign `Host` or `Origin` (`403`). |
 | **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 (Low) | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C` or `>10% RH`) is deferred until the board is connected; Control Panel `ESP32 Hardware` swap mode is implemented, not yet tested with a board. |
-| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High, sign-off OPEN.** No physical node yet; keys are files. Revocation (6.35 s recovery) limits damage, not extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. |
+| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026.** No physical node yet; keys are files. Revocation (6.35 s recovery) limits damage, not extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. |
 
-Totals: 1 High (`G14`), 3 Medium (`G04`, `G09`, `G11`), 8 Low, 2 Very Low. Sign-off by the risk owners for `G04`, `G09`, `G11` and `G14` is **OPEN**.
+Totals: 1 High (`G14`), 2 Medium (`G04`, `G09`), 7 Low (`G01`, `G03`, `G05`, `G08`, `G10`, `G11`, `G13`), 4 Very Low (`G02`, `G06`, `G07`, `G12`). `G04`, `G09`, `G11` and `G14`: Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026.
 
 **Explicitly Retained Lab Architectural Limitations:**
 1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). Production deployments must use on-device key generation with CSR signing.
 2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
 3. **Host-vs-VM clock offset:** about 0.75 s was observed in `A6` (`implausible-value` `<1 s`). The VM clock is now synchronized by NTP. The offset has not been measured again here.
-4. **LAN demo mode (since 23 December 2026):** the Control Panel, Grafana and Node-RED can be opened from the local network over plain HTTP. The panel is view-only for other devices, and Grafana and Node-RED keep their logins, but traffic and passwords are not encrypted on the LAN. Sign in only from the host, and return to loopback mode after demos.
-5. **Bridge rights:** on Windows the bridge runs with the administrator rights of the launcher, not as an unprivileged service.
-6. **Backups not scheduled:** `backup.sh` runs by hand (last backup 23 December 2026). Backups are not encrypted and stay on the VM disk.
+4. **Backup limits:** daily backups are not encrypted and stay on the VM disk. A restore was not tested.
 
 ---
 
@@ -69,11 +67,8 @@ Totals: 1 High (`G14`), 3 Medium (`G04`, `G09`, `G11`), 8 Low, 2 Very Low. Sign-
 |---|---|---|---|
 | **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-S3 + DHT22 + DHT11** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
 | **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
-| **P0** | Pre-Demo (Week 12–13) | Risk owners decide on sign-off | `G04`, `G09`, `G11`, `G14` |
 | **P1** | Near-Term Hardening | Measure the host-vs-VM time offset again (VM uses NTP) and keep the Windows clock synchronized | `G05`, `M10` forensic accuracy |
-| **P1** | Near-Term Hardening | Schedule `backup.sh`, add a disk-full alert, copy encrypted backups off the VM | `G08`, `G10` |
-| **P1** | Near-Term Hardening | Run the bridge without administrator rights | `G11` |
-| **P1** | Near-Term Hardening | Return to loopback mode after demos; use HTTPS if LAN viewing stays | `G07`, `G12` |
+| **P1** | Near-Term Hardening | Add a disk-full alert, copy encrypted backups off the VM | `G08`, `G10` |
 | **P1** | Near-Term Hardening | Set memory limits for the containers | `G09` |
 | **P1** | Near-Term Hardening | Add short-window Mosquitto/broker rate-limit (`max_inflight_messages` / connection rate controls) alongside Welford 60 s z-score detection | `G09` (flood mitigation) |
 | **P2** | Pre-Production | Provision devices via on-device keygen + CSR signing backed by hardware secure element (`ATECC608A` / ESP32 Secure Boot V2 + Flash Encryption) | `G01`, `G04`, `G14`, Controls 10–11 |

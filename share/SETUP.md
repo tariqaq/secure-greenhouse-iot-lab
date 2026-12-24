@@ -24,7 +24,7 @@ Mosquitto and Python are installed for you.
    ```
 
 3. Download `iot_ubuntu_server.zip` and `iotproject.zip` from the shared Drive folder. Keep both in one folder. Do not unzip them.
-4. Open `iotproject\Greenhouse.exe` and accept the administrator prompt. It appears each time you open the launcher.
+4. Open `iotproject\Greenhouse.exe` and accept the administrator prompt. It appears each time you open the launcher. The lab programs run with your normal rights.
 5. Click **Choose file** and select `iot_ubuntu_server.zip`. The keys are taken from `iotproject.zip` next to it.
 6. Wait. Unpacking and the first VM start take several minutes. The browser opens `http://127.0.0.1:8788` when readings arrive.
 
@@ -40,11 +40,11 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 | **Stop** | Stops everything and shuts the VM down cleanly. Use it before you turn off the laptop |
 | **Update** | Shows the number of new commits. A click gets them and restarts only what changed |
 | **Check** | Compares your settings with the original and lists what differs |
-| **LAN** | Lets other devices on the network view the pages. Applies at the next Start |
 
 - Closing the window keeps the launcher in the tray. The lab keeps running.
 - The launcher looks for updates when it opens and every 30 minutes. It installs nothing without a click.
-- LAN pages use plain HTTP, so turn LAN on only in a network you trust. Other devices can view and export, but cannot control.
+- The Control Panel, Grafana and Node-RED are for this computer only.
+- The VM backs up its databases daily at 02:30 VM time. **Check** shows if the backup timer is active.
 
 | Page | Address | Login |
 |---|---|---|
@@ -152,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start
 powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action stop
 ```
 
-Other actions: `check`, `update-check`, `update`. Add `-Lan` to `start` for other devices.
+Other actions: `check`, `update-check`, `update`.
 
 ## If something goes wrong
 
@@ -169,7 +169,7 @@ Click **Check** first.
 | Update says that files were changed | Run `git status` in `iotproject` and undo or commit your changes |
 | Another network uses `192.168.56.x` | Disconnect it, often another VM tool or a VPN |
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
-| Stop says that a program is still running | It was started as administrator. Use `Greenhouse.exe`, not a normal terminal |
+| Stop says that a program is still running | It was started from an administrator terminal. Close it there, then click Stop again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
 | Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027 |
 

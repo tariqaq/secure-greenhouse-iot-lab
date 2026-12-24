@@ -13,7 +13,6 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **G — 23 Dec Live-State Sync** | `root` | Checked live VM/host against repo and docs; corrected Mosquitto, Node-RED, Mobius bind, Lynis, harness counts, SSH role wording and Lab 6 DFD; synced VM `compose.yaml` to pinned `nodered/node-red:5.0.10` | `done` |
 
 | **H — Dashboard, Report, Slides & Videos** | `root` | World/Minimal 3D views, compact 3-page PDF report, 8-slide presentation, English and Malay showcase videos, explanatory text removed | `done` |
-| **I — LAN Viewing** | `root` | Control Panel `--lan` (view-only for other devices), Grafana and Node-RED tunnel on the LAN | `done` |
 | **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; kernel crash on 24 December solved by a restart; 2048 MB and 3 cores since then; watching for slowdowns | `monitoring` |
 | **K — Audit and Fixes** | `root` | 25 findings across panel, bridge, Node-RED and setup scripts; see `STATE.md` for the two known limits | `done` |
 | **L — 3D Speed** | `root` | Fewer draw calls, native refresh rate, 2.1 s transition, no trees in the camera path | `done` |
@@ -28,7 +27,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R4 — Live 3D Packets** | `W4` | Packets only from real events, red packets that shatter where they are blocked, alerts | `done: all 9 kinds of real denial seen in the 3D view, 165 fps during a burst` |
 | **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `done: shown live with real denials, no console errors` |
 | **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `done: 8 findings fixed; results and untested parts in STATE.md` |
-| **R7 — 3D External Client Node, Host-Only Defense Checks Panel & Unobstructed Layout** | `root` | 3D External Client node (World + Minimal), host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `GET /api/checks`, `POST /api/check`, 10 bounded checks + Run all, `403` on LAN), inline `.chart-bar` counters and 40-row scrollable Events + Defense Checks dock below 3D canvas | `done: 91/91 Python unit tests, node --check, node tests/monitoring.test.cjs PASS` |
+| **R7 — 3D External Client Node, Host-Only Defense Checks Panel & Unobstructed Layout** | `root` | 3D External Client node (World + Minimal), host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `GET /api/checks`, `POST /api/check`, 10 bounded checks + Run all), inline `.chart-bar` counters and 40-row scrollable Events + Defense Checks dock below 3D canvas | `done: 91/91 Python unit tests, node --check, node tests/monitoring.test.cjs PASS` |
 | **R8 — Defense Checks: Proof of Blocking, No DELETE** | `root`, Sonnet agents | A check passes only with a matching event, alert or exact response; `acp-denied` uses `GET`; pass or fail on each button | `done: 105 Python tests, live 10/10 with proof, forced failures detected; running in the panel since 03:07` |
 | **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs, a real touch screen and a real LAN viewer not tested` |
 
@@ -42,8 +41,9 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
 - [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
-- [ ] Sign-off by the risk owners: `G04` (Dasuki), `G09` (Fadhil), `G11` (Dasuki), `G14` (Dasuki).
-- [ ] Close gaps from the risk assessment: schedule `backup.sh` (`G08`, `G10`), disk-full alert (`G10`), bridge without administrator rights (`G11`), loopback mode after demos (`G07`, `G12`), memory limits for the containers (`G09`).
+- [x] `G04`, `G09`, `G11` and `G14` accepted by the Context & Risk Lead (25 December 2026).
+- [x] LAN viewing removed, bridge and other lab programs without administrator rights, daily backups on the VM (25 December 2026, see `STATE.md`).
+- [ ] Close gaps from the risk assessment: limits in the broker and memory limits for the containers (`G09`), disk-full alert (`G10`), encrypted copy of the backups off the VM and a restore test (`G08`).
 - [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).

@@ -9,9 +9,9 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 | VM and keys on a friend's laptop | Use the files they already have from Drive. A new person needs the Drive files once. Everything else comes from `git pull` |
 | Launcher | Small window with a tray icon. Closing the window keeps it running |
 | Mosquitto | One administrator prompt, then the launcher can start and stop the service |
-| Administrator rights | `Greenhouse.exe` always runs as administrator and asks when it opens (user, 24 December 2026). Pages open in the browser with normal rights |
+| Administrator rights | `Greenhouse.exe` asks for administrator rights once, when it opens. The Control Panel, bridge, sensors, log shipper and SSH tunnel run with the normal rights of the signed-in user. Pages open in the browser with normal rights |
 | Updates | An Update button. Nothing is pulled without a click |
-| Rejected packets | Show only what really happens. Host-only Lab 1–7 Defense Checks panel enabled (24 December 2026); `403` on LAN, no SSH brute-force. A check passes only with proof of blocking; no check uses a method that can change platform data |
+| Rejected packets | Show only what really happens. Host-only Lab 1–7 Defense Checks panel enabled (24 December 2026), no SSH brute-force. A check passes only with proof of blocking; no check uses a method that can change platform data |
 | 3D look | Red packets plus 3D External Client node outside the greenhouse in World and Minimal views (24 December 2026). The node is hidden until a denial or a check needs it |
 | 3D extras | Live counters, event feed, reason where the packet is blocked, Node-RED alerts |
 
@@ -22,7 +22,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 - No `Co-Authored-By` line or other AI attribution in commits.
 - Carbon Minimal theme: `#0c0c0c`, `#151515`, `#f5f5f3` and warm greys. No neon pills or blue-slate tints.
 - UI text is limited to labels, buttons, section titles, live values and error messages.
-- Start, stop, mode and log clearing work only on the host. LAN viewers can watch.
+- The Control Panel, Grafana and Node-RED answer on `127.0.0.1` only.
 - Only observed test results are recorded.
 - Tests never brute-force SSH: fail2ban would ban `192.168.56.1` for 30 minutes and cut off the panel.
 
@@ -38,7 +38,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.2 Window
 
-- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Switch: LAN (off by default, remembered).
+- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active and that the three pages listen on `127.0.0.1` only.
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
 - A progress line shows the current step. A failure shows the exact error.
 - Tray menu: Open window, Start, Stop, Control Panel, Exit. Exit asks whether to stop the lab when it is running.
@@ -90,7 +90,7 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 
 ### 4.3 Contract (frozen; all agents build against this)
 
-`GET /api/events` is a Server-Sent Events stream. It resumes with `Last-Event-ID` from a buffer of 500 events. It allows 16 clients on the host and 16 on the LAN, counted separately.
+`GET /api/events` is a Server-Sent Events stream. It resumes with `Last-Event-ID` from a buffer of 500 events. It allows 16 clients.
 
 ```json
 {"id": 1042, "ts": 1798040000.12, "stage": "broker", "verdict": "denied",
@@ -143,7 +143,7 @@ The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live t
 
 **Events:** unit tests with real log lines for every reason in 4.3. Live run of `scripts/verify-mqtt.py` and `scripts/verify-platform.py`: each known denial appears once, at the right stage, with the right reason, within 1 s. During 10 minutes of normal running, zero denials, and the accepted count equals the messages in the broker log.
 
-**3D:** denials checked with screenshots in both views; a limited burst from a test client of at least 100 messages per second for 10 s; no console errors; LAN viewer can watch and still gets `403` on control requests.
+**3D:** denials checked with screenshots in both views; a limited burst from a test client of at least 100 messages per second for 10 s; no console errors.
 
 **Regression:** all existing Python and Node tests, and the CSV and PDF exports.
 

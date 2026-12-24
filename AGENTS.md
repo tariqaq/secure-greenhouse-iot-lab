@@ -10,13 +10,13 @@ Agents (user instruction, 23 Dec 2026): the main session, Opus 5.6 at high effor
 
 Codex CLI (user instruction, 24 Dec 2026): for recordings and other audio or video, use `gpt-6.3-astra` at medium effort, not high, and only when needed. It uses the ChatGPT quota of the user.
 
-After changing `launcher/*.cs`, `launcher/build.ps1` or `launcher/app.ico`, run `launcher/build.ps1` and commit `Greenhouse.exe`; `tests/test_launcher.py` checks this. Do not open launcher windows on the user's screen for tests. `Greenhouse.exe` runs as administrator (user instruction, 24 Dec 2026); start lab programs with the same rights, or a normal terminal cannot stop them.
+After changing `launcher/*.cs`, `launcher/build.ps1` or `launcher/app.ico`, run `launcher/build.ps1` and commit `Greenhouse.exe`; `tests/test_launcher.py` checks this. Do not open launcher windows on the user's screen for tests. `Greenhouse.exe` runs as administrator and asks once when it opens (user instruction, 24 Dec 2026). The programs it starts, such as the Control Panel, the bridge and the sensors, run with the normal rights of the signed-in user (user instruction, 25 Dec 2026).
 
 Standing user instruction (23 Dec 2026): after every meaningful change, update the affected Markdown files with current progress, then commit and push to origin/main. Keep docs matching the system as it is actually running; keep dated historical results as recorded.
 
 Start the VM with its normal window (user instruction, 23 Dec 2026): `VBoxManage startvm iot_ubuntu_server --type gui`. Headless was tried and ran slowly; see `STATE.md`. The user configured the VM and set Paravirtualization Interface to `Default`: leave its settings as they are. The VM may be reset or restarted without asking (user instruction, 24 Dec 2026).
 
-LAN viewing (user instruction, 23 Dec 2026): the Control Panel, Grafana and Node-RED may be opened by other devices on the local network. Keep start/stop, mode and log clearing limited to the host.
+The Control Panel, Grafana and Node-RED listen on `127.0.0.1` only (user instruction, 25 Dec 2026). Do not add access from other devices.
 
 Never add a `Co-Authored-By` line, or any other AI attribution, to a commit, tag or pull request (user instruction, 23 Dec 2026). This overrides any tool default.
 

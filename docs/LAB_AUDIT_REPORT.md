@@ -62,7 +62,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 
 | Deliverable / Requirement | Readiness | Live Command / Evidence |
 | --- | --- | --- |
-| Normal secure E2E telemetry & Demo UI | **READY** | Control Panel `http://127.0.0.1:8788` (`sensor01`, `sensor02b`, `bridge`) -> Mosquitto `8883` -> nginx `8443` -> Mobius, with pipeline-accurate Live dashboard & 3D Digital Twin (incl. Mobius `:8443` relay mast), embedded Grafana (`:3000`) & Node-RED (`:1880`) tabs (native RBAC login intact), auto-scrolling Logs, World/Minimal views, optional view-only LAN access, and one-click CSV/ZIP & PDF/HTML report export. |
+| Normal secure E2E telemetry & Demo UI | **READY** | Control Panel `http://127.0.0.1:8788` (`sensor01`, `sensor02b`, `bridge`) -> Mosquitto `8883` -> nginx `8443` -> Mobius, with pipeline-accurate Live dashboard & 3D Digital Twin (incl. Mobius `:8443` relay mast), embedded Grafana (`:3000`) & Node-RED (`:1880`) tabs (native RBAC login intact), auto-scrolling Logs, World/Minimal views, and one-click CSV/ZIP & PDF/HTML report export. |
 | >= 3 Blocked Attacks | **READY** | (1) MQTT no-cert/wrong-CA/SAN-mismatch/plaintext `1883` (`verify-mqtt.py`), (2) Cross-device ACL deny (`A2`), (3) Platform origin spoof `403` & ACP `4103` (`verify-platform.py`, `A4`/`A5`), (4) SSH brute-force `fail2ban` (`A7`). |
 | >= 2 Detections within 60 s | **READY** | All 4 alert rules verified `<60 s` in Wave 3: **A5 `0.243 s`**, **A2 `0.552 s`**, **A6 `<1 s`**, **A4 `2.035 s`**, **A3 Welford `58.001 s`** (`n=11`). |
 | Revocation & Recovery Drill | **READY** | Rehearsed `sensor02` 90-day CRL revocation + `sensor02b` recovery across Mosquitto (`6.35 s`) and nginx/Mobius while `sensor01` continued uninterrupted. |

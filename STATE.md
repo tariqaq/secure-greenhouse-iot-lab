@@ -41,7 +41,6 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur).
 - Explanatory text removed from the Control Panel, report, slides and film: version hash, ports, addresses, PIDs, feature lists, captions and notes.
 - PDF report redesigned as a compact document (3 pages): one theme, numbered sections that flow on, side-by-side charts, no cover, no browser header or file path. Every page inspected.
 - `docs/presentation/Smart_Greenhouse_Presentation.pdf` (8 slides, source `deck.html`; two slides for each member: Tariq 1 and 2, Amjad 3 and 4, Dasuki 5 and 6, Fadhil 7 and 8; spoken text and likely questions in `SCRIPT.md`) describes every service for an IoT security class: real terms (mTLS, ACL, CRL, ACP, UFW ports) in short sentences, no everyday metaphors.
-- LAN access enabled at the user's request: panel run with `--lan`, tunnel bound to `0.0.0.0`. Checked from the VM as a second machine: all three pages load, control requests return `403`. The host is on the campus network and Windows Firewall is off for its Private profile, so these three ports are reachable by any device there. Accepted decision (24 Dec 2026): the user confirmed that LAN viewing with this firewall setting is on purpose.
 - 3D label "Gateway" renamed to "Broker & Bridge" (Mosquitto and the bridge on the laptop); "gateway" now always means the VM side, as in Lab 4 and the videos.
 - The panel shows the VM as offline after 15 seconds without data.
 - Showcase videos (23 Dec, second version), 1920x1080 at 60 fps with English captions, outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (1:28) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (1:29). Both voices are from ElevenLabs (`eleven_v4`; Tyler for English, Ijam for Malay; 2,551 credits for two takes each). The narration uses the real terms: MQTT without TLS, X.509, mutual TLS, ACL, JSON payload, CRL, SSH brute force, origin spoofing. Rendered on the RTX 4060. Frames sampled and both soundtracks checked by speech recognition; a listening check by the team is still needed.
@@ -69,7 +68,6 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Start and stop:** stop 8 to 9 s, full start 63 to 89 s until readings reach Mobius, without extra administrator prompts.
 - **New laptop, rehearsed here:** GitHub clone in a new folder with a space in its name, then setup from one chosen file: 86 s. 26 keys imported, Python environment built, lab running from the clone. The VM and Mosquitto already existed. Unpacking the 3.8 GB VM file was tested separately: 54 s.
 - **Update:** the clone was one commit behind. It pulled and restarted only what changed in 7 s.
-- **LAN switch:** changing it on a running lab and pressing Start moves the panel and tunnel between `127.0.0.1` and `0.0.0.0`. Other devices get `403` for controls (unit test).
 - **Real denials:** 9 of 9 kinds shown once, right layer and reason, in under 1 s. 1,000 bad messages in 10 s gave exactly 1,000 denials and a `brute-force` alert in 0.97 s.
 - **Independent review:** 8 findings, all fixed. 81 Python tests and `node tests/monitoring.test.cjs` pass.
 - **Normal run:** 10 minutes, 240 readings through broker, bridge and Mobius, 0 denied, all sources online.
@@ -80,7 +78,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 ## 24 Dec 2026 3D External Client Node, Host-Only Defense Checks Panel & Live Lab 1–7 Verification (observed)
 
-- **Host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `test_security_checks.py`):** `GET /api/checks` and `POST /api/check` expose 10 bounded Lab 1–7 negative security checks plus `Run all` (no SSH brute-force, to avoid fail2ban banning `192.168.56.1`). Host-only; LAN clients receive `403`.
+- **Host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `test_security_checks.py`):** `GET /api/checks` and `POST /api/check` expose 10 bounded Lab 1–7 negative security checks plus `Run all` (no SSH brute-force, to avoid fail2ban banning `192.168.56.1`).
 - **3D External Client node & unobstructed viewport:** 3D External Client node added outside the greenhouse in both World and Minimal views for unauthenticated/external denied packets. Live accepted/denied counters moved inline into `.chart-bar`, and the Events feed + Defense Checks controls moved to a dock below the 3D canvas so the viewport stays unobstructed.
 - **Offline verification:** 91/91 Python unit tests PASS, `node --check` PASS, and `node tests/monitoring.test.cjs` PASS.
 - **Live Lab 1–7 `all` defense check run (`POST /api/check {"id":"all"}`, 33.13 s, 10/10 steps `ok: true`):**
@@ -111,21 +109,23 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Running State (checked 25 Dec 2026, 00:38 +08:00)
+## Running State (checked 25 Dec 2026, 02:35 +08:00)
 
-- The lab was stopped cleanly at 00:07 on the user's request and started again at 00:36 with the launcher script (81 s until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run. 0 rejected.
-- `Greenhouse.exe` is open. LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
+- The lab was stopped and started again with the launcher script (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
+- **This computer only (user, 25 Dec):** LAN viewing is removed from the Control Panel, the launcher and the guides. `8788`, `3000` and `1880` listen on `127.0.0.1`. From the network address of the laptop, from `192.168.56.1` and from the VM all three are not reachable. The Control Panel answers `403` to a foreign Host or Origin.
+- **No administrator rights for lab programs (user, 25 Dec):** `Greenhouse.exe` still asks once when it opens. Tunnel, log shipper, Control Panel, bridge and sensors get the normal rights of the signed-in user (process tokens read after the start: no elevation). Stop from an administrator process ended all of them. Mosquitto stays a Windows service under LocalSystem. Not tested: an administrator account that is not the signed-in user.
+- **Daily backups on the VM (user, 25 Dec):** `greenhouse-backup.timer`, 02:30, a missed run follows after the next boot. Two runs started at the same moment both succeeded, one after the other (3.4 MB each, MySQL dump with 19 tables complete, archives readable). Not tested: a restore, and a run made up after boot. The backups are not encrypted and stay on the VM disk.
 - **`logrotate.service` fixed (00:38).** It failed at midnight on 24 and 25 December, because the MySQL account `debian-sys-maint` did not exist: it was lost when the database was initialized again on 16 December. The account exists again with the password of `/etc/mysql/debian.cnf` and only the `RELOAD` privilege. A forced rotation of the MySQL logs and a run of the service pass; the VM has no failed units. The next timer run is on 26 December, 00:00. Copies of the VM made before this fix still have the fault.
 - To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
 - Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
 
-### Risk assessment redone (25 Dec 2026, 01:20 +08:00)
+### Risk assessment (25 Dec 2026, 02:35 +08:00)
 
-- The user asked for a risk assessment that matches the running system. `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` now have the same 14 residual values: 1 High (`G14`), 3 Medium (`G04`, `G09`, `G11`), 8 Low, 2 Very Low. The values of 22 December stay listed in the Lab 6 document.
-- Evidence: all 10 Defense Checks passed on the live system (01:17 to 01:18, 34.8 s, evidence from the event stream of the panel); Grafana and Node-RED refuse anonymous access (`401`).
-- Gaps found and written down: LAN demo mode uses plain HTTP for `8788`, `3000` and `1880`; the bridge runs with the administrator rights of the launcher; `backup.sh` is not scheduled (last backup 23 December); no disk-full alert; no rate limit in the broker.
-- The DFD now has the Control Panel (`8.0`) and the LAN viewer (`E3`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
-- Open: sign-off by the risk owners for `G04`, `G09`, `G11` and `G14`.
+- `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 2 Medium (`G04`, `G09`), 7 Low, 4 Very Low. `G07`, `G12` and `G11` went down with the changes above. The values of 22 December stay listed in the Lab 6 document.
+- `G04`, `G09`, `G11` and `G14` are accepted by the user as Context & Risk Lead (25 December). Dasuki and Fadhil are the risk owners; no confirmation from them is recorded.
+- Evidence: all 10 Defense Checks passed on the live system at 01:17 (34.8 s) and again after the changes at 02:34 (34.9 s). Grafana and Node-RED refuse anonymous access (`401`).
+- Open gaps: no disk-full alert, no limits in the broker, no memory limits for the containers, backups not encrypted and on the same disk.
+- The DFD has the Control Panel (`8.0`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
 
 ### Clean shutdown (25 Dec 2026, 00:07 +08:00)
 
@@ -135,7 +135,6 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 - The Control Panel was restarted at 22:42 on 24 December with the launcher's update action and runs the code of `main` (`a52b104`). From then until 00:03: 1952 readings forwarded, 0 rejected, 0 denied.
 - The VM with 2048 MB and 3 cores is up for 1 h 42 min. All 7 services are active, 3 containers are up, no soft lockup, no out-of-memory message.
-- LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
 - The Mosquitto service restarts after a failure.
 
 
@@ -157,12 +156,12 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
-- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md`.
+- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window. Details: `docs/LIVE_REDESIGN.md`.
 - Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`).
 - Last checks before the merge (`d2a7567`, headless Chrome on the RTX 4060): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level, no failure. During one full turn of the scene no label covers the heading, the readings or the buttons.
 - After the merge (`5ac6f31`): viewer switches, state of silent sensors, reduced motion and forced colours fixed; Minimal has direct arcs from both sensors to the broker. Full check again: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. 105 of 105 Python tests pass.
 - 25 December, feedback of the user on the merged page: the blur sheet ends softly below Defense Checks, the grain is gone on all tabs, the cut in the World sky is closed (`991bb94`); the External Client is hidden and fades in only for a denied packet or a running Defense Check. Checks: the World run passed; the Minimal run had one failure in the scroll cue check, which then passed 13 of 13 repeats; 10 page loads and simulated denials at the low level without an error; 105 Python tests pass. The External Client was tested with simulated denials, not yet with a real Defense Check.
-- Not tested: integrated GPUs, a real touch screen, a real LAN viewer, screen readers. Camera flights between Overview, Zone A and Zone B still move with reduced motion.
+- Not tested: integrated GPUs, a real touch screen, screen readers. Camera flights between Overview, Zone A and Zone B still move with reduced motion.
 
 ### VM settings (user instruction, 23 Dec 2026)
 

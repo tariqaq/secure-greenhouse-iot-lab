@@ -129,6 +129,10 @@ Published: smaller heading, Events 14 px from the edge, Defense Checks below the
 
 - The External Client, its light, ring and label are hidden until a denial starts at it or a Defense Check runs on the page. It fades in over 0.4 s, its red packet leaves once it is visible, and it fades out over 0.8 s, 6 s after the last packet or chip. The camera does not move.
 
+### 25 December 2026
+
+- LAN viewing and the viewer mode are removed.
+
 ### Sensors in the model (user, 24 December 2026)
 
 The data starts at the real sensors of the cardboard model. There are no other sensor devices in the greenhouse.
@@ -191,5 +195,4 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 - Reduced motion for collapsing Events
 - Grafana and Node-RED after sign-in (the test browser saw the login pages)
 - Other browsers
-- A real LAN viewer
 - Screen readers

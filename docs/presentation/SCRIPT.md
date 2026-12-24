@@ -50,7 +50,7 @@ Amjad will now show you how the system is built.
 - **Why did you use STRIDE?**
   It gives six threat types to check on each part of the data flow diagram: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. This makes it harder to miss one.
 - **Which risk is still the highest?**
-  A stolen device key, at 15 out of 25, in the high band. No physical node is connected yet, and the keys are files. We can revoke a stolen key, but that does not prevent extraction. Three risks are medium: unsigned or old updates on the device, a message flood and a compromised bridge.
+  A stolen device key, at 15 out of 25, in the high band. No physical node is connected yet, and the keys are files. We can revoke a stolen key, but that does not prevent extraction. Two risks are medium: unsigned or old updates on the device and a message flood.
 - **Does the system hold personal data?**
   The sensor readings do not. Account names and login records do, so access to them is limited and the security events are deleted after 30 days.
 
@@ -84,7 +84,7 @@ The other tabs show the logs, the state of the VM and its services, and the Graf
 
 Below are two views of the same live data. On the left is the World view, a 3D model of the greenhouse. On the right is the Minimal view. It shows the farm as a line drawing with the devices and message paths, so you can follow each reading from the sensor to the broker, and then to Mobius.
 
-The panel can also be opened from other devices on the network, but those devices are view-only. Only the host laptop can start or stop anything.
+The panel and the monitoring pages open only on the host laptop, at 127.0.0.1.
 
 Now Dasuki will explain how we secured this data path.
 

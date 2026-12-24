@@ -30,7 +30,7 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 ### Start everything (after a clean shutdown)
 
-Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. Or run in an administrator terminal `powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start` (`-Action stop` shuts down, `-Lan` allows other devices).
+Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. Or run in an administrator terminal `powershell -ExecutionPolicy Bypass -File launcher\greenhouse.ps1 -Action start` (`-Action stop` shuts down).
 
 By hand, from the repo root, in this order. Keep the last three running in their own terminals or background tasks.
 
@@ -39,9 +39,9 @@ net start mosquitto                                                        # adm
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm iot_ubuntu_server --type gui
 # Wait until the SSH check below answers; VM services and containers start by themselves.
 # Check the VM clock: run "cat /proc/uptime" over SSH twice, 10 seconds apart. It must advance by about 10.
-# Then open the SSH tunnel (LAN version below), and run:
+# Then open the SSH tunnel (below) and run, in a terminal without administrator rights:
 .local\Scripts\python.exe src\logshipper.py --log C:/ProgramData/greenhouse-lab/mosquitto.log --host 192.168.56.1 --port 8883 --topic-host windows --ca .local/pki/ca.crt --cert .local/pki/logshipper.crt --key .local/pki/logshipper.key
-.local\Scripts\python.exe src\control_panel\server.py --lan
+.local\Scripts\python.exe src\control_panel\server.py
 # Open http://127.0.0.1:8788 and press Start all.
 ```
 
@@ -54,14 +54,8 @@ ssh -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o
 # Combined SSH tunnel for Grafana (:3000) and Node-RED (:1880)
 ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts -o StrictHostKeyChecking=yes labadmin@192.168.56.10
 
-# Same, reachable from other devices on the network (use with --lan below)
-ssh -N -L 0.0.0.0:3000:127.0.0.1:3000 -L 0.0.0.0:1880:127.0.0.1:1880 -i .local/lab-admin -o BatchMode=yes -o HostKeyAlias=greenhouse-installed -o UserKnownHostsFile=.local/known_hosts -o StrictHostKeyChecking=yes labadmin@192.168.56.10
-
 # Launch local Control Panel (http://127.0.0.1:8788)
 .local\Scripts\python.exe src\control_panel\server.py
-
-# Same, viewable from other devices on the network (controls stay host-only)
-.local\Scripts\python.exe src\control_panel\server.py --lan
 ```
 
 ---

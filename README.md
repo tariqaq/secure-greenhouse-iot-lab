@@ -74,7 +74,7 @@ A cardboard greenhouse for the ESP32-S3 node. The board slides into a compartmen
 
 **On a laptop that is already set up**
 
-Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
+Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. The lab programs run with your normal rights. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
 
 The commands behind it are in [RESUME.md](RESUME.md).
 
@@ -90,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase all -DryRu
 
 This prints the plan without changing anything. See the [setup guide](docs/REPRODUCIBLE_SETUP.md).
 
-**LAN viewing:** turn on **LAN** in the launcher before Start. Other devices can look and export, but only the host can control. The connection is plain HTTP, so sign in to Grafana and Node-RED only on the host.
+**Access:** the Control Panel, Grafana and Node-RED answer on this computer only (`127.0.0.1`).
 
 ## Tests
 

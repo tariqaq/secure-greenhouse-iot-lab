@@ -1,6 +1,6 @@
 # Monitoring Deployment (Verified — Wave 3)
 
-This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 2048 MB RAM / 3 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to the host only, or to the LAN in demo mode).
+This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 2048 MB RAM / 3 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to `127.0.0.1` on the host).
 
 ## Deployment & Security Controls
 
@@ -24,16 +24,22 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Retention & Backups (`backup.sh`)
 
 - **InfluxDB Retention**: `security` bucket verified live at `720h0m0s` (30 days, `SR-06`).
-- **Backups** (not scheduled): `deploy/monitoring/backup.sh` creates timestamped `0700`/`0600` backups under `/home/labadmin/backups/<UTC>/` containing:
+- **Backups** (daily): `deploy/monitoring/backup.sh` creates timestamped `0700`/`0600` backups under `/home/labadmin/backups/<UTC>/` containing:
   - `influxdb-security.tar.gz` (`influx backup` of org `greenhouse` / bucket `security` via `monitoring-influxdb-1`), and
   - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mobius-secret.json` without exposing credentials on the command line or stdout).
   - Automatically prunes backup snapshots older than `RETENTION_DAYS` (default `30`).
-- **Manual / Cron Usage on VM**:
+- **Schedule**: `greenhouse-backup.timer` starts `greenhouse-backup.service` daily at 02:30 VM time. A run missed while the VM was off starts after the next boot.
+- **Failure**: a run fails if either database is not backed up. It keeps no partial folder and prunes nothing. systemd retries after 2 minutes, at most 5 starts in 2 hours.
+- **Run now**:
   ```bash
-  sudo bash /home/labadmin/monitoring/backup.sh
-  # Optional daily cron at 02:30:
-  # 30 2 * * * root /bin/bash /home/labadmin/monitoring/backup.sh >/var/log/greenhouse-backup.log 2>&1
+  sudo systemctl start greenhouse-backup.service
   ```
+- **Last result**:
+  ```bash
+  systemctl list-timers greenhouse-backup.timer
+  sudo journalctl -u greenhouse-backup.service -n 50
+  ```
+- **Storage**: backups are not encrypted and stay on the VM disk.
 
 <!-- live-checkpoint -->
 Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
