@@ -132,7 +132,9 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
 - 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
-- Next: the user decides if the preview goes into `main`.
+- Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`, full browser check open).
+- Trial merge into `main` in a temporary worktree: no conflicts, 105 Python tests pass.
+- Next: direct Zone A path in Minimal, last browser checks, then the user decides if the preview goes into `main`.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
