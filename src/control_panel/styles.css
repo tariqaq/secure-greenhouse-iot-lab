@@ -2097,7 +2097,7 @@ body:not([data-tab="live"]) .popover {
 /* Long reading, and windows that lie over page text: quieter and more solid */
 :is(.log-shell, .doc-group) {
   background-color: color-mix(in srgb, var(--ac-solid) 90%, transparent);
-  background-image: var(--ac-noise);
+  background-image: none; /* no sheen */
 }
 .modal-card,
 body:not([data-tab="live"]) .popover {
@@ -2132,7 +2132,6 @@ body:not([data-tab="live"]),
 }
 .doc-body :is(pre, blockquote) {
   background-color: var(--ac-btn-press);
-  background-image: var(--ac-noise);
 }
 .doc-body pre {
   border-color: var(--ac-edge);
@@ -2808,7 +2807,8 @@ body[data-tab="live"] .lower {
   position: relative;
   width: min(1072px, 100% - 32px);
   margin: 0 auto;
-  padding-bottom: 64px;
+  --sheet-end: 52px; /* below the last panel; the sheet dissolves here */
+  padding-bottom: var(--sheet-end);
 }
 body[data-tab="live"]:not(.no-scene) .lower {
   margin-top: 40px;
@@ -2834,14 +2834,13 @@ body[data-tab="live"]:not(.no-scene) .lower::before {
   z-index: 0;
   pointer-events: none;
   background-color: var(--sheet);
-  background-image: var(--ac-noise);
   backdrop-filter: var(--sheet-filter);
-  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px, #000 calc(100% - var(--sheet-end)), transparent);
 }
 @media (min-width: 1352px) {
   body[data-tab="live"]:not(.no-scene) .lower::before {
     mask-image:
-      linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px),
+      linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px, #000 calc(100% - var(--sheet-end)), transparent),
       linear-gradient(to right, transparent, #000 140px, #000 calc(100% - 140px), transparent);
     mask-composite: intersect;
   }

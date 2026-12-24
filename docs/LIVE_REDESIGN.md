@@ -64,11 +64,11 @@ The user likes the design. Changes:
 2. **New 3D world.** The glasshouse is replaced by the cardboard greenhouse of the build guide (`docs/enclosure/index.html`). It stands on a farm, laid out like a real greenhouse site.
 3. The **Minimal** view shows the same farm as a line drawing. Since `69966e1` it does not show the cardboard model, see below.
 
-**Acrylic.** Recipe of the Fluent design system: blurred background, a luminosity layer, a tint, fine noise, a thin light edge ([Microsoft: Acrylic material](https://learn.microsoft.com/windows/apps/design/style/acrylic)).
+**Acrylic.** Recipe of the Fluent design system: blurred background, a luminosity layer, a tint, a thin light edge ([Microsoft: Acrylic material](https://learn.microsoft.com/windows/apps/design/style/acrylic)). The recipe's fine noise was removed on 25 December 2026, it looked grainy.
 
 - On Live, only surfaces directly over the 3D view use `backdrop-filter`, at most 8 on the screen at once. Buttons inside a panel use tint and edge only.
 - The other tabs use no `backdrop-filter`, except one strip behind the header while the page is scrolled. Behind them lies one very small picture (48 x 27 px) of the last World frame, scaled up, which is already blurred. Translucent panels over it look like acrylic at almost no cost.
-- The noise is one small tiled picture. No blur is animated.
+- The noise, one small tiled picture, was removed on 25 December 2026, it looked grainy. No blur is animated.
 
 **Site plan.** 1 unit = 1 m, y up, the greenhouse at the origin, its front towards +z. The camera circles at a radius of about 10 to 12 m, so nothing between radius 3.5 m and 16 m is higher than 0.7 m, except the lab devices.
 

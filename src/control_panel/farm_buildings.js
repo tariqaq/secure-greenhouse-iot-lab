@@ -165,19 +165,26 @@ function makeSky(rand) {
       const near = Math.max(0, 1 - Math.min(Math.abs(x - west), w - Math.abs(x - west)) / 260);
       const rgb = near > 0.25 && deg < 12 ? '232,128,96' : '108,120,164';
       const len = 30 + rand() * 110;
+      const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      r.addColorStop(0, `rgba(${rgb},${0.07 + near * 0.12})`);
+      r.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = r;
       for (let k = 0; k < 5; k++) {
-        ctx.save();
-        ctx.translate(x + (rand() - 0.5) * len, row(deg) + (rand() - 0.5) * 5);
-        ctx.scale(len * (0.4 + rand() * 0.5), 1.2 + rand() * 2.2);
-        const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        r.addColorStop(0, `rgba(${rgb},${0.07 + near * 0.12})`);
-        r.addColorStop(1, `rgba(${rgb},0)`);
-        ctx.fillStyle = r;
-        ctx.fillRect(-1, -1, 2, 2);
-        ctx.restore();
+        const cx = x + (rand() - 0.5) * len;
+        const cy = row(deg) + (rand() - 0.5) * 5;
+        const rx = len * (0.4 + rand() * 0.5);
+        const ry = 1.2 + rand() * 2.2;
+        for (const wrap of [-w, 0, w]) { // the picture closes to a ring: no cloud ends at its edge
+          ctx.save();
+          ctx.translate(cx + wrap, cy);
+          ctx.scale(rx, ry);
+          ctx.fillRect(-1, -1, 2, 2);
+          ctx.restore();
+        }
       }
     }
   });
+  tex.wrapS = THREE.RepeatWrapping; // the filter reads across the closing edge too
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(125, 48, 40),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false, dithering: true }),

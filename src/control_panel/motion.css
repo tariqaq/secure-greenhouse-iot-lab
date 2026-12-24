@@ -22,7 +22,6 @@ body:not([data-tab="live"]) .nav::before {
   z-index: -1;
   pointer-events: none;
   background-color: color-mix(in srgb, var(--ac-solid) 72%, transparent);
-  background-image: var(--ac-noise);
   backdrop-filter: var(--ac-filter);
   mask-image: linear-gradient(to bottom, #000 76%, transparent);
   visibility: hidden;

@@ -1,4 +1,4 @@
-/* Acrylic material: blurred backdrop, tint, light edge and fine noise.
+/* Acrylic material: blurred backdrop, tint and light edge.
    Tokens: --ac-tint and --ac-lum fill a window, --ac-edge and --ac-hi draw its rim, --ac-btn* fill a control.
    A window: background-color: var(--ac-tint); background-image: var(--ac-sheen); border: 1px solid var(--ac-edge);
    box-shadow: var(--ac-rim), var(--ac-shadow). Only a surface over the 3D view adds backdrop-filter: var(--ac-filter). */
@@ -22,8 +22,7 @@ body {
   --ac-btn-press: rgba(255, 255, 255, 0.045);
   --ac-solid: #1a1c1f;
   --ac-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-  --ac-noise: url("data:image/png;base64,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");
-  --ac-sheen: var(--ac-noise), linear-gradient(var(--ac-lum), var(--ac-lum));
+  --ac-sheen: linear-gradient(var(--ac-lum), var(--ac-lum));
   --ac-filter: blur(30px) saturate(1.3);
   --ac-rim: inset 0 1px 0 var(--ac-hi);
   --ac-radius: 18px;
@@ -65,7 +64,6 @@ body[data-tab="live"].scene-fade {
 /* Secondary buttons, pills and chips */
 :is(.pill-btn:not(.primary, .ghost), .quick-pill, .s-pill:not(.active, .is-running), .exp-chip) {
   background-color: var(--ac-btn);
-  background-image: var(--ac-noise);
   border-color: var(--ac-edge);
   box-shadow: var(--ac-rim);
 }
@@ -138,7 +136,6 @@ body[data-tab="live"].scene-fade {
 /* Tab bar, segmented switches and their tracks */
 :is(.tabs, .ev-seg, .exp-seg, .modal-tabs) {
   background-color: var(--ac-btn-press);
-  background-image: var(--ac-noise);
   border-color: var(--ac-edge);
   box-shadow: var(--ac-rim);
 }
@@ -165,7 +162,6 @@ body[data-tab="live"].scene-fade {
 }
 :is(.ev-search, .exp-input) {
   background-color: var(--ac-btn-press);
-  background-image: var(--ac-noise);
   border-color: var(--ac-edge);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
 }
@@ -206,7 +202,6 @@ body[data-tab="live"][data-gpu="low"] {
   body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
     --ac-tint: var(--ac-solid);
     --ac-lum: transparent;
-    --ac-noise: none;
     --ac-filter: none;
   }
 }
