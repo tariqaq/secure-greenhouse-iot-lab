@@ -60,8 +60,8 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 ### 3.4 First run
 
 - Looks for `.local` in the repository and for the VM in VirtualBox, then next to the repository.
-- If keys are missing, the user picks `iotproject.zip` from Drive. Only `.local/` is taken from it, without `Lib` or `Scripts`.
-- If the VM is missing, the user picks `iot_ubuntu_server.zip`. The existing size and SHA-256 checks stay.
+- If keys or the VM are missing, the user picks `iot_ubuntu_server.zip` or an unpacked `iot_ubuntu_server.vbox`. The keys come from `iotproject.zip` or an unpacked `iotproject\.local` in the same place. Only `.local/` is taken, without `Lib` or `Scripts`, and nothing that exists is replaced.
+- The size and SHA-256 checks of the VM file stay.
 - Members who already have the package run `git pull` once in `iotproject` and open `Greenhouse.exe`. Their folder is already a clone of this repository.
 
 ### 3.5 Update
@@ -70,7 +70,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 2. On click: stop if there are local changes or the branch cannot fast-forward, and show why. Nothing is overwritten.
 3. The running exe renames itself first, because Windows locks a running program and the pull would fail. Then `git pull --ff-only`, then restart the exe.
 4. Apply only files that changed: Python packages, Mosquitto configuration and ACL (administrator prompt only in this case), and on the VM the Node-RED flow, settings, Compose file, Grafana files, nginx configuration, log shipper, backup and restore scripts, backup timer units, backup certificate and GRUB settings. Each old file is kept as a backup, and nginx is tested with `nginx -t` before it reloads.
-5. Never touch `.env`, lab certificates, keys, databases or VM settings.
+5. Never touch `.env`, lab certificates, databases or VM settings. Keys are never replaced: Update only encrypts key files that are still plain and creates the backup key if it is missing.
 
 ## 4. Live events
 
@@ -107,7 +107,7 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 - `stage`: `broker`, `bridge`, `platform`, `host`, `alert`
 - `verdict`: `accepted`, `denied`, `alert`
 - `lane`: `sensor01`, `sensor02b`, `uplink` or `external`
-- `reason`: `ACL denied`, `No certificate`, `Unknown CA`, `Certificate revoked`, `Certificate rejected`, `TLS failed`, `Invalid reading`, `Not delivered`, `Origin mismatch`, `Access denied`, `SSH login failed`, `Firewall blocked`, `Address banned`, or the alert rule
+- `reason`: `ACL denied`, `No certificate`, `Unknown CA`, `Certificate revoked`, `Certificate rejected`, `TLS failed`, `Invalid reading`, `Rate limit`, `Not delivered`, `Origin mismatch`, `Access denied`, `SSH login failed`, `Firewall blocked`, `Address banned`, or the alert rule
 - `/api/state` gains `event_totals`: accepted and denied for each stage, and the rate over the last 10 s.
 - `detail` never holds a payload, key or password.
 - Under load the server joins equal events within 100 ms into one with `count` above 1. Totals stay exact.

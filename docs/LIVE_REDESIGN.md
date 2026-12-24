@@ -34,7 +34,7 @@ Status: **in `main`** (approved by the user and merged on 24 December 2026). Req
 | Touch | Vertical swipe scrolls, horizontal drag turns the scene |
 | Empty areas | Do not catch the mouse; dragging there turns the scene |
 | Labels | Device labels stay inside the free area. They fade out while the page scrolls down, so none shines through a panel |
-| Buttons on scroll | A group of the right column fades out where the lower content reaches it |
+| Buttons on scroll | Both groups of the right column fade out together when the lower content reaches the lower one |
 | Camera | The greenhouse fits the free area by camera zoom and a shifted projection centre. The camera distance does not change for this. The default camera looks down by 21 degrees |
 | Small windows | Below 1100 px the buttons become rows under the hero and scroll with the page; Events stands at the bottom of the first screen |
 | Fonts | Google Sans for text, Google Sans Code for numbers in logs and counters, both from Google Fonts like Inter today. Inter and the system monospace font stay as fallback |
@@ -149,7 +149,7 @@ The data starts at the real sensors of the cardboard model. There are no other s
 
 ## 3. Interface between the parts
 
-- `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. All new CSS is limited to `body[data-tab="live"]`.
+- `app.js` sets `body[data-tab="live"]` and `body[data-scene="world" | "minimal"]`. The full-page layout is limited to `body[data-tab="live"]`; the acrylic look applies to all tabs.
 - `window.Greenhouse3D.setInsets({top, right, bottom, left})` in CSS pixels: the part of the window that the interface covers at scroll position 0. The scene centres the greenhouse in the free area and keeps labels inside it. From 1100 px width, the insets start below the heading and readings if the space between them is under 1100 px. Otherwise they start below the header. `app.js` calls it at start, after a layout or size change and on return to Live, not while scrolling.
 - The **3D view** switch in Customize hides the scene and the right column. The page then has the plain dark background.
 

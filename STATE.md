@@ -121,6 +121,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Audit of all documents and code (25 Dec, 03:40 to 03:55):** four agents checked the lab documents, guides, Python and web code, and launcher; two others checked the result again; the main session reviewed every change.
   - Main finding: `scripts/setup-all.ps1` still built an older lab, without the backup timer, the backup certificate and the GRUB fix, and it started the lab programs with administrator rights. Corrected. `-Phase monitoring` was run on the live lab: exit code 0, all lab programs without administrator rights, all 10 Defense Checks passed afterwards. The phases `host`, `vm` and `platform` were not run on a new machine.
   - The script tested port 8883 with a bare TCP connection, which Mosquitto logs as a failed TLS handshake. The entry of 25 December, 03:45, in the event log comes from this test and is no attack. The script now reads the listener table.
+  - A complete read of the enclosure guide, `docs/LIVE_REDESIGN.md`, `docs/LAUNCHER_3D_SPEC.md` and `docs/OVERNIGHT_MISSION.md` followed: the 27 parts and 20 steps of the enclosure guide match its 3D model, six outdated statements in the other three were corrected.
 - To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
 - Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
 

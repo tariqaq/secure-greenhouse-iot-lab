@@ -1,6 +1,6 @@
 # Overnight Mission Specification — Smart Greenhouse IoT Project
 
-> Archive. The VM size in this file is old. The VM has 2048 MB RAM and 3 vCPUs since 24 December 2026.
+> Archive. The VM settings in this file are old. The VM has 2048 MB RAM and 3 vCPUs since 24 December 2026, and default paravirtualization since 23 December 2026.
 
 - **Created**: `2026-12-16 04:40 +08:00` (Asia/Kuala_Lumpur)
 - **Scheduled Start**: `2026-12-16 06:01 +08:00` (immediately after `2026-12-15T21:59:59Z` 5-hour quota reset to 100%)
