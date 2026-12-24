@@ -16,10 +16,11 @@ namespace Greenhouse
 {
     static class Program
     {
-        // Hidden test switches: --script <ps1>, --fake <status.json>, --scale <factor>, --no-update
-        public static string Script, Fake;
+        // Hidden test switches: --script <ps1>, --fake <status.json>, --scale <factor>, --no-update, --events <url>
+        // --background opens the window without activating it, behind all others
+        public static string Script, Fake, Events;
         public static float Scale;
-        public static bool NoUpdate;
+        public static bool NoUpdate, Background;
 
         [STAThread]
         static void Main(string[] args)
@@ -31,7 +32,9 @@ namespace Greenhouse
                 if (args[i] == "--script") Script = next;
                 else if (args[i] == "--fake") Fake = next;
                 else if (args[i] == "--scale") float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out Scale);
+                else if (args[i] == "--events") Events = next;
                 else if (args[i] == "--no-update") NoUpdate = true;
+                else if (args[i] == "--background") Background = true;
                 else if (args[i] == "--wait") int.TryParse(next, out wait);
             }
             // After an update the old launcher is still closing and holds the mutex
@@ -47,7 +50,7 @@ namespace Greenhouse
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show"))
             using (var mutex = new Mutex(true, name, out first))
             {
-                if (!first) { show.Set(); return; }
+                if (!first) { if (!Background) show.Set(); return; }
                 string exe = Application.ExecutablePath;
                 try { File.Delete(OldName(exe)); }
                 catch (IOException) { }

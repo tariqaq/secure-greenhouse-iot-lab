@@ -21,29 +21,41 @@ namespace Greenhouse
         readonly ManualResetEvent closing = new ManualResetEvent(false);
 
         readonly StatusList status = new StatusList("Mosquitto", "VM", "VM services", "Tunnel", "Log shipper", "Control Panel", "Sensors and bridge");
-        readonly Label need = new Label(), progress = new Label(), error = new Label();
+        readonly Label need = new Label();
         readonly FlatButton needButton = new FlatButton(""), start = new FlatButton("Start"), stop = new FlatButton("Stop"),
             update = new FlatButton("Update"), panel = new FlatButton("Control Panel"), grafana = new FlatButton("Grafana"),
             nodeRed = new FlatButton("Node-RED"), check = new FlatButton("Check");
-        readonly TextBox details = new TextBox();
+        readonly LogView log = new LogView();
+        readonly FileTail scriptLog;
+        readonly string repo;
+        readonly DateTime exeWritten;
+        EventFeed events;
         readonly NotifyIcon tray = new NotifyIcon();
         ToolStripItem trayStart, trayStop;
 
         Snapshot last;
-        string busy;                  // action in progress, or null
+        string busy;                  // action of this window, or null
+        string outside;               // action of a greenhouse.ps1 started elsewhere, or null
+        string readError;
+        bool newVersion, arranging;
+        int logHeight = 220, top;
+        int minHeight, maxHeight;     // window limits in pixels, 0 while the layout sets the size
         string needAction;
-        bool wanted, stoppedByUser, startFailed, exiting, renamed;
+        bool wanted, startFailed, exiting, renamed;
         DateTime idleSince = DateTime.UtcNow;
+        DateTime applied;             // when the last reading arrived
         int behind;
         string blocked;
         readonly Dictionary<string, int> downFor = new Dictionary<string, int>();
         readonly Dictionary<string, List<DateTime>> restarts = new Dictionary<string, List<DateTime>>();
         readonly HashSet<string> gaveUp = new HashSet<string>();
-        float factor = 1;
+        float factor = 1, fontFactor;
 
         public MainForm(EventWaitHandle show)
         {
-            string repo = Path.GetDirectoryName(exe);
+            repo = Path.GetDirectoryName(exe);
+            exeWritten = File.GetLastWriteTimeUtc(exe);
+            scriptLog = new FileTail(Path.Combine(repo, ".local", "launcher.log"));
             string baseDir = Path.GetDirectoryName(repo) ?? repo;
             probe = new Probe(repo, baseDir);
             script = new Script(this, Program.Script ?? Path.Combine(repo, "launcher", "greenhouse.ps1"), baseDir);
@@ -51,29 +63,22 @@ namespace Greenhouse
             Text = "Smart Greenhouse";
             BackColor = Theme.Back;
             ForeColor = Theme.Text;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            FormBorderStyle = FormBorderStyle.Sizable; // the height only, for the log
             MaximizeBox = false;
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Icon.ExtractAssociatedIcon(exe);
 
-            foreach (Label label in new[] { need, progress, error })
-            {
-                label.UseMnemonic = false;
-                label.ForeColor = label == error ? Theme.Red : label == need ? Theme.Text : Theme.Muted;
-            }
+            need.UseMnemonic = false;
+            need.ForeColor = Theme.Text;
             need.BackColor = Theme.Panel;
             need.TextAlign = ContentAlignment.MiddleLeft;
             start.Primary = true;
-            details.Multiline = true;
-            details.ReadOnly = true;
-            details.ScrollBars = ScrollBars.Vertical;
-            details.BorderStyle = BorderStyle.None;
-            details.BackColor = Theme.Panel;
-            details.ForeColor = Theme.Muted;
-            details.HandleCreated += (s, e) => SetWindowTheme(details.Handle, "DarkMode_Explorer", null);
-            need.Visible = needButton.Visible = error.Visible = details.Visible = false;
-            Controls.AddRange(new Control[] { status, need, needButton, start, stop, update, panel, grafana, nodeRed, check, progress, error, details });
+            need.Visible = needButton.Visible = false;
+            Controls.AddRange(new Control[] { status, need, needButton, start, stop, update, panel, grafana, nodeRed, check, log });
+            status.Changed = (name, before, now, light) =>
+                Log(name + ": " + before + " -> " + now, light == Light.Red ? Theme.Red : light == Light.Amber ? Theme.Amber : Theme.Muted);
+            for (int row = 0; row < status.Rows; row++) status.Set(row, Light.Off, "unknown");
 
             start.Click += (s, e) => StartLab();
             stop.Click += (s, e) => StopLab(null);
@@ -90,6 +95,7 @@ namespace Greenhouse
             Arrange();
             CenterToScreen();
             Buttons();
+            IntPtr logHandle = log.Handle; // lines arrive before the window is shown
 
             ThreadPool.RegisterWaitForSingleObject(show, (s, timedOut) => Post(ShowWindow), null, -1, false);
             var watcher = new Thread(Watch) { IsBackground = true };
@@ -98,7 +104,131 @@ namespace Greenhouse
             var timer = new System.Windows.Forms.Timer { Interval = 30 * 60 * 1000 };
             timer.Tick += (s, e) => CheckUpdates();
             timer.Start();
+            var second = new System.Windows.Forms.Timer { Interval = 500 };
+            second.Tick += (s, e) => Tick();
+            second.Start();
             CheckUpdates();
+        }
+
+        // --background: no activation, and behind every other window
+        protected override bool ShowWithoutActivation { get { return Program.Background; } }
+
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, int flags);
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            tray.Visible = true;
+            // HWND_BOTTOM; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+            if (Program.Background) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13);
+            // A test with a fake lab never asks the real panel
+            string url = Program.Events ?? (Program.Fake == null ? "http://127.0.0.1:8788/api/events" : null);
+            if (url != null) events = new EventFeed(url, closing);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (arranging || top == 0 || WindowState != FormWindowState.Normal) return;
+            log.Height = Math.Max(0, ClientSize.Height - S(top) - S(12));
+            logHeight = (int)(log.Height / factor);
+        }
+
+        // ---- log ----
+
+        void Log(string text, Color color, string key = null, int count = 1)
+        {
+            log.Add(DateTime.Now.ToString("HH:mm:ss"), text, color, key, count);
+        }
+
+        // A line of greenhouse.ps1, from its output or from the log file
+        void LogScript(string time, string line)
+        {
+            string text = line.Trim();
+            if (text.Length == 0) return;
+            Color color = text.StartsWith("[STOP]") ? Theme.Red : text.StartsWith("[WARN]") ? Theme.Amber
+                : text.StartsWith("==") ? Theme.Text : Theme.Muted;
+            foreach (string mark in new[] { "==", "[OK]", "[..]", "[WARN]", "[STOP]" })
+                if (text.StartsWith(mark)) { text = text.Substring(mark.Length).Trim(); break; }
+            log.Add(time, text, color);
+        }
+
+        void LogEvent(Dictionary<string, object> item)
+        {
+            bool alert = "alert".Equals(Snapshot.Get(item, "verdict"));
+            var parts = new List<string>();
+            foreach (string name in alert ? new[] { "reason", "source", "detail" } : new[] { "source", "reason", "detail" })
+            {
+                string value = Convert.ToString(Snapshot.Get(item, name));
+                if (value.Length > 0) parts.Add(value);
+            }
+            string text = (alert ? "Alert: " : "Denied: ") + string.Join(", ", parts);
+            object count = Snapshot.Get(item, "count");
+            Log(text, Theme.Red, text, count is int ? (int)count : 1);
+        }
+
+        // Everything that must not wait for the next status reading
+        void Tick()
+        {
+            foreach (string line in scriptLog.Read())
+            {
+                var part = line.TrimEnd('\r').Split(new[] { '\t' }, 3);
+                int pid;
+                if (part.Length < 3 || !int.TryParse(part[1], out pid)) continue;
+                lock (script.Started) if (script.Started.Contains(pid)) continue;
+                LogScript(part[0], part[2]);
+            }
+            Dictionary<string, object> item;
+            while (events != null && events.Queue.TryDequeue(out item)) LogEvent(item);
+            CheckOutside();
+            // A reading that does not come back leaves nothing that can be trusted
+            if (last != null && DateTime.UtcNow - applied > TimeSpan.FromSeconds(15))
+                for (int row = 0; row < status.Rows; row++) status.Set(row, Light.Off, "unknown");
+            if (!newVersion && busy == null && !renamed && File.Exists(exe) && File.GetLastWriteTimeUtc(exe) != exeWritten)
+            {
+                newVersion = true;
+                Log("New version installed", Theme.Amber);
+                ShowMissing();
+            }
+        }
+
+        void CheckOutside()
+        {
+            string now = busy == null ? Script.Running(repo) : null;
+            if (now == outside) return;
+            string ended = outside;
+            outside = now;
+            if (now != null)
+            {
+                Log("Running outside this window: " + now, Theme.Amber);
+                startFailed = false;
+            }
+            else if (busy == null)
+            {
+                Log("Ended outside this window: " + ended, Theme.Muted);
+                idleSince = DateTime.UtcNow; // supervision waits for a reading taken after this
+                restarts.Clear();
+                gaveUp.Clear();
+                if (ended == "stop") wanted = startFailed = false;
+                CheckUpdates();
+            }
+            Buttons();
+            ShowStatus();
+        }
+
+        void Restart()
+        {
+            string args = "--wait " + Process.GetCurrentProcess().Id;
+            if (ActiveForm != this) args += " --background";
+            if (Program.Script != null) args += " --script \"" + Program.Script + "\"";
+            if (Program.Fake != null) args += " --fake \"" + Program.Fake + "\"";
+            if (Program.NoUpdate) args += " --no-update";
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+                Quit();
+            }
+            catch (System.ComponentModel.Win32Exception e) { Log(e.Message, Theme.Red); }
         }
 
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
@@ -123,6 +253,13 @@ namespace Greenhouse
                 return;
             }
             base.WndProc(ref m);
+            if (m.Msg == 0x24 && maxHeight > 0) // WM_GETMINMAXINFO: the smallest and largest track size
+            {
+                Marshal.WriteInt32(m.LParam, 24, Width);
+                Marshal.WriteInt32(m.LParam, 28, minHeight);
+                Marshal.WriteInt32(m.LParam, 32, Width);
+                Marshal.WriteInt32(m.LParam, 36, maxHeight);
+            }
         }
 
         int S(int value) { return (int)Math.Round(value * factor); }
@@ -130,60 +267,54 @@ namespace Greenhouse
         // All sizes are in 96 dpi units and scaled here, so one method covers every display setting
         void Arrange()
         {
+            arranging = true;
             SuspendLayout();
-            Font old = Font;
-            Font = new Font("Segoe UI", 13 * factor, GraphicsUnit.Pixel);
-            details.Font = new Font("Consolas", 12 * factor, GraphicsUnit.Pixel);
+            // New fonts only for a new scale: the fonts in use must not be disposed
+            if (fontFactor != factor)
+            {
+                fontFactor = factor;
+                Font = new Font("Segoe UI", 13 * factor, GraphicsUnit.Pixel);
+                log.Font = new Font("Consolas", 12 * factor, GraphicsUnit.Pixel);
+            }
             status.Factor = factor;
 
-            int width = 380, pad = 16, inner = width - 2 * pad, gap = 8, third = (inner - 2 * gap) / 3, y = pad;
-            Action<Control, int, int, int, int> place = (c, x, top, w, h) => c.SetBounds(S(x), S(top), S(w), S(h));
+            int width = 380, pad = 16, inner = width - 2 * pad, gap = 6, third = (inner - 2 * gap) / 3, y = 12;
+            Action<Control, int, int, int, int> place = (c, x, at, w, h) => c.SetBounds(S(x), S(at), S(w), S(h));
 
             if (needAction != null)
             {
                 need.Padding = new Padding(S(12), 0, 0, 0);
-                place(need, pad, y, inner - 120, 44);
-                place(needButton, pad + inner - 120, y, 120, 44);
-                y += 44 + 12;
+                place(need, pad, y, inner - 120, 40);
+                place(needButton, pad + inner - 120, y, 120, 40);
+                y += 40 + 8;
             }
             int list = status.Rows * StatusList.RowHeight + 2 * StatusList.Pad;
             place(status, pad, y, inner, list);
             status.Invalidate();
-            y += list + 12;
-            place(start, pad, y, third, 36);
-            place(stop, pad + third + gap, y, third, 36);
-            place(update, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 36);
-            y += 36 + gap;
-            place(panel, pad, y, third, 32);
-            place(grafana, pad + third + gap, y, third, 32);
-            place(nodeRed, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 32);
+            y += list + 8;
+            place(start, pad, y, third, 32);
+            place(stop, pad + third + gap, y, third, 32);
+            place(update, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 32);
             y += 32 + gap;
-            place(check, pad, y, inner, 32);
-            y += 32 + 10;
+            place(panel, pad, y, third, 28);
+            place(grafana, pad + third + gap, y, third, 28);
+            place(nodeRed, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 28);
+            y += 28 + gap;
+            place(check, pad, y, inner, 28);
+            top = y + 28 + 8;
 
-            foreach (Label label in new[] { progress, error })
-            {
-                if (label.Text.Length == 0) continue;
-                Size size = TextRenderer.MeasureText(label.Text.Length == 0 ? " " : label.Text, Font,
-                    new Size(S(inner), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-                label.SetBounds(S(pad), S(y), S(inner), size.Height + S(2));
-                y += (int)Math.Ceiling((size.Height + S(2)) / factor) + 4;
-            }
-            if (details.Text.Length > 0)
-            {
-                place(details, pad, y, inner, 150);
-                y += 150 + 4;
-            }
-            ClientSize = new Size(S(width), S(y + pad - 6));
+            // The height that the screen can take, with the title bar and borders
+            var frame = new Size(Width - ClientSize.Width, Height - ClientSize.Height);
+            int room = Screen.FromControl(this).WorkingArea.Height - frame.Height;
+            int height = Math.Min(room, S(top + Math.Max(60, logHeight) + 12));
+            minHeight = maxHeight = 0;
+            ClientSize = new Size(S(width), height);
+            log.SetBounds(S(pad), S(top), S(inner), Math.Max(0, height - S(top) - S(12)));
+            // Not MinimumSize and MaximumSize: setting those activates the window and takes the focus
+            minHeight = Math.Min(room, S(top + 60 + 12)) + frame.Height;
+            maxHeight = room + frame.Height;
             ResumeLayout();
-            if (old != null && old != DefaultFont) old.Dispose();
-        }
-
-        void SetMessages(string step, string problem)
-        {
-            if (step != null) progress.Text = step;
-            if (problem != null) { error.Text = problem; error.Visible = problem.Length > 0; }
-            Arrange();
+            arranging = false;
         }
 
         void Post(Action action)
@@ -196,15 +327,17 @@ namespace Greenhouse
         {
             do
             {
-                Snapshot s;
-                try { s = probe.Read(); }
+                try
+                {
+                    Snapshot s = probe.Read();
+                    Post(() => { readError = null; Apply(s); });
+                }
                 catch (Exception e)
                 {
-                    Post(() => SetMessages(null, "Status: " + e.Message));
-                    continue;
+                    // The rows turn to unknown by themselves. The reason is written once.
+                    Post(() => { if (readError != e.Message) Log("Status: " + (readError = e.Message), Theme.Red); });
                 }
-                Post(() => Apply(s));
-            } while (!closing.WaitOne(3000));
+            } while (!closing.WaitOne(2000));
         }
 
         // ---- status ----
@@ -212,8 +345,11 @@ namespace Greenhouse
         void Apply(Snapshot s)
         {
             last = s;
-            // An exposed port counts as running, so that supervision restarts it on 127.0.0.1
-            if (!wanted && !stoppedByUser && busy == null && (s.AllUp || s.Exposed)) wanted = true;
+            applied = DateTime.UtcNow;
+            CheckOutside();
+            // A lab seen running is wanted, whoever started it. An exposed port counts, so that
+            // supervision restarts it on 127.0.0.1.
+            if (!wanted && busy == null && outside == null && s.Taken > idleSince && (s.AllUp || s.Exposed)) wanted = true;
             if (s.AllUp) startFailed = false;
             ShowStatus();
             ShowMissing();
@@ -223,8 +359,9 @@ namespace Greenhouse
 
         void Set(int row, bool up, bool partial, string upText, string downText)
         {
-            bool starting = busy == "start" || busy == "setup" || busy == "services";
-            if (up && busy == "stop") status.Set(row, Light.Amber, "stopping");
+            string doing = busy ?? outside;
+            bool starting = doing == "start" || doing == "setup" || doing == "services";
+            if (up && doing == "stop") status.Set(row, Light.Amber, "stopping");
             else if (up) status.Set(row, Light.Green, upText);
             else if (partial) status.Set(row, Light.Amber, downText);
             else if (starting) status.Set(row, Light.Amber, "starting");
@@ -255,7 +392,7 @@ namespace Greenhouse
                 Set(2, all, !all, active + " of " + services.Count,
                     active + " of " + services.Count + (containers < 3 ? ", " + containers + " of 3 containers" : ""));
             }
-            else if (s.Vm == "running") status.Set(2, busy == null ? Light.Off : Light.Amber, "unknown");
+            else if (s.Vm == "running") status.Set(2, (busy ?? outside) == null ? Light.Off : Light.Amber, "unknown");
             else Set(2, false, false, "", "off");
 
             Set(3, s.TunnelUp, s.Grafana || s.NodeRed, "running", s.Grafana || s.NodeRed ? "partly open" : "off");
@@ -266,7 +403,8 @@ namespace Greenhouse
             Set(5, s.PanelPort && s.State != null, s.PanelPort, "running", s.PanelPort ? "not answering" : "off");
 
             var processes = Snapshot.Get(s.State, "processes") as Dictionary<string, object>;
-            if (processes == null) Set(6, false, false, "", "off");
+            if (processes == null && s.PanelPort) status.Set(6, Light.Off, "unknown");
+            else if (processes == null) Set(6, false, false, "", "off");
             else
             {
                 bool hardware = !"virtual".Equals(Snapshot.Get(s.State, "mode") ?? "virtual");
@@ -281,7 +419,8 @@ namespace Greenhouse
         {
             Snapshot s = last;
             string message = null, action = null, button = null;
-            if (s != null)
+            if (newVersion) { message = "New version installed"; action = "restart"; button = "Restart"; }
+            else if (s != null)
             {
                 if (s.Vm == "novbox") { message = "VirtualBox is not installed"; action = "virtualbox"; button = "Download"; }
                 else if (!s.Keys || s.Vm == "missing" && !s.VmFiles) { message = "VM and keys are missing"; action = "choose"; button = "Choose file"; }
@@ -298,7 +437,7 @@ namespace Greenhouse
 
         void Buttons()
         {
-            bool idle = busy == null;
+            bool idle = busy == null && outside == null;
             start.Enabled = stop.Enabled = check.Enabled = needButton.Enabled = idle;
             start.Primary = last == null || !last.AllUp;
             start.Invalidate();
@@ -312,38 +451,16 @@ namespace Greenhouse
 
         void Run(string action, string file, Action<ScriptResult> after)
         {
-            if (busy != null) return;
+            if (busy != null || Script.Running(repo) != null) return;
             busy = action;
-            bool quiet = action == "services";
-            string title = "";
-            var lines = new List<string>();
-            bool warned = false;
-            if (!quiet)
-            {
-                details.Text = "";
-                details.Visible = false;
-                SetMessages(char.ToUpper(action[0]) + action.Substring(1).Replace('-', ' '), "");
-            }
+            outside = null;
             Buttons();
             ShowStatus();
+            string stopped = null;
             script.Run(action, file, line =>
             {
-                string text = line.Trim();
-                if (text.Length == 0 || quiet) return;
-                lines.Add(line);
-                if (text.StartsWith("==")) SetMessages(title = text.TrimStart('=', ' '), null);
-                else if (text.StartsWith("[OK]") || text.StartsWith("[..]"))
-                    SetMessages((title.Length > 0 ? title + ": " : "") + text.Substring(4).Trim(), null);
-                if (text.StartsWith("[WARN]")) warned = true;
-                if (action == "check" || warned)
-                {
-                    bool first = details.Text.Length == 0;
-                    details.Visible = true;
-                    details.Text = string.Join("\r\n", lines);
-                    details.SelectionStart = details.TextLength;
-                    details.ScrollToCaret();
-                    if (first) Arrange();
-                }
+                if (line.TrimStart().StartsWith("[STOP]")) stopped = line.Trim();
+                LogScript(DateTime.Now.ToString("HH:mm:ss"), line);
             }, result =>
             {
                 busy = null;
@@ -351,15 +468,10 @@ namespace Greenhouse
                 if (!result.Ok)
                 {
                     if (action == "start") startFailed = true;
-                    if (!quiet && lines.Count > 0)
-                    {
-                        details.Visible = true;
-                        details.Text = string.Join("\r\n", lines);
-                    }
-                    SetMessages(null, result.Error);
+                    if (stopped == null) Log(result.Error, Theme.Red);
                     if (!Visible) tray.ShowBalloonTip(5000, "Smart Greenhouse", result.Error, ToolTipIcon.Error);
                 }
-                else if (!quiet) SetMessages("Done: " + action.Replace('-', ' '), null);
+                else if (action != "services") Log("Done: " + action.Replace('-', ' '), Theme.Text);
                 if (after != null) after(result);
                 Buttons();
                 ShowStatus();
@@ -369,7 +481,6 @@ namespace Greenhouse
         void StartLab()
         {
             if (busy != null) return;
-            stoppedByUser = false;
             startFailed = false;
             wanted = false;
             restarts.Clear();
@@ -381,7 +492,8 @@ namespace Greenhouse
         void StopLab(Action<ScriptResult> after)
         {
             if (busy != null) return;
-            stoppedByUser = true;
+            string other = Script.Running(repo);
+            if (other != null) { Log("Running outside this window: " + other, Theme.Amber); return; }
             wanted = startFailed = false;
             Run("stop", null, after);
         }
@@ -390,7 +502,8 @@ namespace Greenhouse
         {
             string action = needAction;
             if (action == null) return;
-            if (action == "virtualbox") Open("https://www.virtualbox.org/wiki/Downloads");
+            if (action == "restart") Restart();
+            else if (action == "virtualbox") Open("https://www.virtualbox.org/wiki/Downloads");
             else if (action == "choose")
             {
                 // The keys come from the same folder
@@ -406,7 +519,7 @@ namespace Greenhouse
         {
             // Through the desktop, so that the browser does not get administrator rights
             try { Process.Start("explorer.exe", "\"" + url + "\""); }
-            catch (System.ComponentModel.Win32Exception e) { SetMessages(null, e.Message); }
+            catch (System.ComponentModel.Win32Exception e) { Log(e.Message, Theme.Red); }
         }
 
         // ---- supervision ----
@@ -414,7 +527,7 @@ namespace Greenhouse
         void Supervise(Snapshot s)
         {
             // A reading taken before the last action ended says nothing about its result
-            if (busy != null || !wanted || s.Taken <= idleSince || s.Vm != "running" || !s.MosquittoUp) { downFor.Clear(); return; }
+            if (busy != null || Script.Running(repo) != null || !wanted || s.Taken <= idleSince || s.Vm != "running" || !s.MosquittoUp) { downFor.Clear(); return; }
             var down = new Dictionary<string, bool>
             {
                 { "Tunnel", !s.TunnelUp },
@@ -435,17 +548,17 @@ namespace Greenhouse
                 else if (gaveUp.Add(item.Key))
                 {
                     string message = item.Key + " stopped again after " + Restarts + " restarts in 10 minutes";
-                    SetMessages(null, message);
+                    Log(message, Theme.Red);
                     tray.ShowBalloonTip(5000, "Smart Greenhouse", message, ToolTipIcon.Error);
                 }
             }
             if (retry.Count == 0) return;
             foreach (string name in retry) { restarts[name].Add(DateTime.UtcNow); gaveUp.Remove(name); }
             downFor.Clear();
-            SetMessages("Restarting: " + string.Join(", ", retry), null);
+            Log("Restarting: " + string.Join(", ", retry), Theme.Amber);
             Run("services", null, result =>
             {
-                if (result.Ok) SetMessages("Restarted: " + string.Join(", ", retry), null);
+                if (result.Ok) Log("Restarted: " + string.Join(", ", retry), Theme.Text);
             });
         }
 
@@ -467,10 +580,11 @@ namespace Greenhouse
 
         void UpdateNow()
         {
-            if (busy != null) return;
+            // Before the exe is renamed: Run would refuse, and it would stay renamed
+            if (busy != null || Script.Running(repo) != null) return;
             if (blocked != null)
             {
-                SetMessages(null, blocked);
+                Log(blocked, Theme.Amber);
                 CheckUpdates(); // the reason may be gone by the next click
                 return;
             }
@@ -484,30 +598,18 @@ namespace Greenhouse
                     File.Move(exe, old); // Windows cannot overwrite a running program, but it can rename it
                     renamed = true;
                 }
-                catch (IOException e) { SetMessages(null, e.Message); return; }
-                catch (UnauthorizedAccessException e) { SetMessages(null, e.Message); return; }
+                catch (IOException e) { Log(e.Message, Theme.Red); return; }
+                catch (UnauthorizedAccessException e) { Log(e.Message, Theme.Red); return; }
             }
             Run("update", null, result =>
             {
                 if (!File.Exists(exe))
                 {
                     try { File.Move(old, exe); renamed = false; }
-                    catch (IOException e) { SetMessages(null, e.Message); }
+                    catch (IOException e) { Log(e.Message, Theme.Red); }
                     if (result.Ok) { behind = 0; CheckUpdates(); }
                 }
-                else if (result.Ok)
-                {
-                    string args = "--wait " + Process.GetCurrentProcess().Id;
-                    if (Program.Script != null) args += " --script \"" + Program.Script + "\"";
-                    if (Program.Fake != null) args += " --fake \"" + Program.Fake + "\"";
-                    if (Program.NoUpdate) args += " --no-update";
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
-                        Quit();
-                    }
-                    catch (System.ComponentModel.Win32Exception e) { SetMessages(null, e.Message); }
-                }
+                else if (result.Ok) Restart();
                 // A new launcher arrived but a later step failed: keep it, so the repository stays clean
             });
         }
@@ -526,7 +628,6 @@ namespace Greenhouse
             tray.Text = "Smart Greenhouse";
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
-            tray.Visible = true;
         }
 
         void ShowWindow()

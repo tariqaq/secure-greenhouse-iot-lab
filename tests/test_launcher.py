@@ -50,6 +50,35 @@ class LauncherTest(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(out.stdout.split("\n")[:-1], ["True True True False", "False False False True"], out.stderr)
 
+    def powershell(self, code):
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-Command", "$ErrorActionPreference='Stop';"
+                              f"$a=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes('{EXE}'));"
+                              "$f=[Reflection.BindingFlags]'Public,NonPublic,Static,Instance';" + code],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.split("\n")[:-1]
+
+    def test_sees_an_action_that_runs_outside_the_window(self):
+        # The lock comes from greenhouse.ps1 itself, so both sides must build the same name
+        script = LAUNCHER / "greenhouse.ps1"
+        code = (f"$ast=[Management.Automation.Language.Parser]::ParseFile('{script}',[ref]$null,[ref]$null);"
+                "Invoke-Expression $ast.Find({$args[0].Name -eq 'ActionLock'},$false).Extent.Text;"
+                "$running=$a.GetType('Greenhouse.Script').GetMethod('Running',$f);"
+                "$Repo='C:\\No Such\\Lab';$seen={\"[$($running.Invoke($null,[object[]]@($Repo.ToUpper())))]\"};"
+                "& $seen;$lock=ActionLock 'stop';& $seen;$lock.Dispose();& $seen")
+        self.assertEqual(self.powershell(code), ["[]", "[stop]", "[]"])
+
+    def test_log_keeps_500_lines_and_counts_repeats(self):
+        code = ("$log=[Activator]::CreateInstance($a.GetType('Greenhouse.LogView'),$true);"
+                "$null=$log.Handle;$add=$log.GetType().GetMethod('Add',$f,$null,"
+                "[type[]]@([string],[string],[Drawing.Color],[string],[int]),$null);"
+                "function add($t,$key,$n){$null=$add.Invoke($log,[object[]]@('12:00:00',$t,[Drawing.Color]::White,$key,$n))};"
+                "foreach($i in 1..520){add \"line $i\" $null 1};"
+                "add 'Denied: a' 'a' 4;add 'other' $null 1;add 'Denied: a' 'a' 1;"
+                "$lines=$log.Text.Split([char]10);$lines.Count;$lines[0];$lines[-2];$lines[-1]")
+        self.assertEqual(self.powershell("Add-Type -AssemblyName System.Drawing;" + code),
+                         ["500", "12:00:00  line 23", "12:00:00  other", "12:00:00  Denied: a  x5"])
+
     def test_no_forbidden_calls(self):
         # A bare connection to 8883 shows up as a rejected client, and the VM settings are the user's
         for path in LAUNCHER.glob("*.cs"):

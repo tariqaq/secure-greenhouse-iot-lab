@@ -24,18 +24,10 @@ namespace Greenhouse
         public string Vm = "unknown";        // VirtualBox VMState, or missing, novbox, unknown
         public bool Grafana, NodeRed, PanelPort, Exposed; // Exposed: one of the three ports listens beyond 127.0.0.1
         public Dictionary<string, object> State; // /api/state, null when the panel does not answer
-        public bool? ShipperFound;               // from the process list, only read without the panel
+        public bool? Shipper;                    // from the process list
 
         public bool MosquittoUp { get { return Mosquitto == "running" && Listening; } }
         public bool TunnelUp { get { return Grafana && NodeRed; } }
-        public bool? Shipper
-        {
-            get
-            {
-                object v = Get(State, "host_stats", "logshipper_running");
-                return v is bool ? (bool?)v : ShipperFound;
-            }
-        }
         public bool AllUp
         {
             get { return MosquittoUp && Vm == "running" && TunnelUp && PanelPort && Shipper == true; }
@@ -79,7 +71,8 @@ namespace Greenhouse
             ReadListeners(s, listeners);
             s.Vm = VmState();
             if (s.PanelPort) s.State = PanelState();
-            if (s.State == null) s.ShipperFound = FindShipper();
+            // The panel reads this only every few seconds, so the process list is asked
+            s.Shipper = FindShipper();
             return s;
         }
 
@@ -120,6 +113,7 @@ namespace Greenhouse
             foreach (object item in (IEnumerable)f["listen"]) listeners.Add((string)item);
             ReadListeners(s, listeners);
             if (s.PanelPort) s.State = Snapshot.Get(f, "state") as Dictionary<string, object>;
+            s.Shipper = Snapshot.Get(f, "state", "host_stats", "logshipper_running") as bool?;
         }
 
         static void ReadListeners(Snapshot s, List<string> listeners)
@@ -182,7 +176,7 @@ namespace Greenhouse
                 {
                     var output = p.StandardOutput.ReadToEndAsync();
                     var errors = p.StandardError.ReadToEndAsync();
-                    if (!p.WaitForExit(10000)) { p.Kill(); return "unknown"; }
+                    if (!p.WaitForExit(5000)) { p.Kill(); return "unknown"; }
                     if (p.ExitCode != 0) return errors.Result.Contains("VBOX_E_OBJECT_NOT_FOUND") ? "missing" : "unknown";
                     foreach (string line in output.Result.Split('\n'))
                         if (line.StartsWith("VMState=")) return line.Substring(8).Trim().Trim('"');
@@ -192,7 +186,7 @@ namespace Greenhouse
             return "unknown";
         }
 
-        static Dictionary<string, object> Parse(string json)
+        public static Dictionary<string, object> Parse(string json)
         {
             var reader = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
             return reader.Deserialize<Dictionary<string, object>>(json);
@@ -204,7 +198,7 @@ namespace Greenhouse
             {
                 var request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8788/api/state");
                 request.Proxy = null;
-                request.Timeout = request.ReadWriteTimeout = 5000;
+                request.Timeout = request.ReadWriteTimeout = 2000;
                 using (var response = request.GetResponse())
                 using (var text = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                     return Parse(text.ReadToEnd());
@@ -236,6 +230,26 @@ namespace Greenhouse
     {
         readonly Control ui;
         readonly string path, baseDir;
+
+        // Their lines in the log file are already shown, from their output
+        public readonly HashSet<int> Started = new HashSet<int>();
+
+        // The action of a greenhouse.ps1 that runs right now, or null. The names match ActionLock there.
+        public static string Running(string repo)
+        {
+            foreach (string action in new[] { "stop", "start", "setup", "update", "services", "import-keys", "import-vm" })
+            {
+                Mutex held;
+                try
+                {
+                    if (!Mutex.TryOpenExisting("Local\\GreenhouseLab." + action + "." + repo.ToLowerInvariant().Replace('\\', '/'), out held)) continue;
+                    held.Dispose();
+                }
+                catch (UnauthorizedAccessException) { } // it exists
+                return action;
+            }
+            return null;
+        }
 
         public Script(Control ui, string path, string baseDir) { this.ui = ui; this.path = path; this.baseDir = baseDir; }
 
@@ -293,6 +307,7 @@ namespace Greenhouse
                         if (e.Data.Trim().Length > 0) lastError = e.Data.Trim();
                     };
                     p.Start();
+                    lock (Started) Started.Add(p.Id);
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
                     // Programs the script leaves running can keep the pipes open, so do not wait for their end

@@ -34,10 +34,23 @@ $VBoxManage = Join-Path $VBoxDir 'VBoxManage.exe'
 # Relative to $Repo, because ssh splits option values at spaces
 $SshOptions = @('-i', '.local/lab-admin', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'HostKeyAlias=greenhouse-installed', '-o', 'UserKnownHostsFile=.local/known_hosts', '-o', 'StrictHostKeyChecking=yes')
 
-function Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
-function Good([string]$Text) { Write-Host "  [OK]    $Text" -ForegroundColor Green }
-function Info([string]$Text) { Write-Host "  [..]    $Text" }
-function Warn([string]$Text) { Write-Host "  [WARN]  $Text" -ForegroundColor Yellow }
+# The launcher follows this file, so it also shows what is run outside its window
+function Record([string]$Text) {
+    if (-not $LogFile) { return }
+    # A line that cannot be written must never stop the lab
+    $line = "$([DateTime]::Now.ToString('HH:mm:ss'))`t$PID`t$Text`r`n"
+    # Another writer can hold the file for a moment
+    for ($i = 0; $i -lt 10; $i++) {
+        try { [IO.File]::AppendAllText($LogFile, $line); return } catch { Start-Sleep -Milliseconds 20 }
+    }
+}
+# Exists while an action runs. The launcher then shows it and restarts nothing.
+function ActionLock([string]$Name) { New-Object Threading.Mutex($false, "Local\GreenhouseLab.$Name.$($Repo.ToLowerInvariant().Replace('\', '/'))") }
+
+function Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan; Record "== $Text" }
+function Good([string]$Text) { Write-Host "  [OK]    $Text" -ForegroundColor Green; Record "[OK] $Text" }
+function Info([string]$Text) { Write-Host "  [..]    $Text"; Record "[..] $Text" }
+function Warn([string]$Text) { Write-Host "  [WARN]  $Text" -ForegroundColor Yellow; Record "[WARN] $Text" }
 
 # VBoxManage reports progress on stderr, which PowerShell 5.1 treats as an error under 'Stop'
 function VBox {
@@ -1089,8 +1102,14 @@ function ApplyUpdate([string[]]$Changed) {
     if (VmRunning) { SyncVm; WaitVm ((Get-Date).AddMinutes(3)) } else { Info 'The VM is off. It is updated at the next start.' }
 }
 
+$lock = $null
 try {
     $Base = [IO.Path]::GetFullPath($Base)
+    if (Test-Path -LiteralPath (Join-Path $Repo '.local')) {
+        $LogFile = Join-Path $Repo '.local\launcher.log'
+        if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 256KB) { Move-Item -LiteralPath $LogFile -Destination "$LogFile.1" -Force -ErrorAction SilentlyContinue }
+    }
+    if ($Action -notin 'check', 'update-check', 'admin', 'grant') { $lock = ActionLock $Action }
     switch ($Action) {
         'setup' {
             CheckLaptop
@@ -1125,6 +1144,10 @@ try {
         'admin' { Start-Transcript -Path (Join-Path $Base 'admin.log') -Force | Out-Null; try { DoAdmin } finally { Stop-Transcript | Out-Null } }
     }
 } catch {
-    Write-Host ''; Write-Host "  [STOP]  $($_.Exception.Message -replace '\s*[\r\n]+\s*', ' ')" -ForegroundColor Red
+    $reason = $_.Exception.Message -replace '\s*[\r\n]+\s*', ' '
+    Write-Host ''; Write-Host "  [STOP]  $reason" -ForegroundColor Red
+    Record "[STOP] $reason"
     exit 1
+} finally {
+    if ($lock) { $lock.Dispose() }
 }

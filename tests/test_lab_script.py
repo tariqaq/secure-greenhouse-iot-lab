@@ -418,6 +418,21 @@ class KeyAndBackupTests(Base):
         self.assertEqual(out, ["/home/labadmin/monitoring/restore-test.sh", "/etc/greenhouse/backup.crt"])
 
 
+class LogFileTests(Base):
+    def test_failures_are_written_for_the_launcher(self):
+        repo = self.tmp / "my copy"
+        self.copy_script(repo)
+        log = repo / ".local" / "launcher.log"
+        self.run_action(repo, "import-vm", "-File", str(self.tmp / "missing.zip"))
+        self.assertFalse(log.parent.exists())
+        log.parent.mkdir()
+        log.write_bytes(b"x" * 300_000)
+        code, out = self.run_action(repo, "import-vm", "-File", str(self.tmp / "missing.zip"))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(log.read_text(), r"(?m)^\d\d:\d\d:\d\d\t\d+\t\[STOP\] \S")
+        self.assertEqual((repo / ".local" / "launcher.log.1").stat().st_size, 300_000)
+
+
 class ImportTests(Base):
     def setUp(self):
         super().setUp()

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Greenhouse
@@ -50,7 +52,7 @@ namespace Greenhouse
 
     class StatusList : Control
     {
-        public const int RowHeight = 30, Pad = 6;
+        public const int RowHeight = 26, Pad = 6;
         public float Factor = 1;
         readonly string[] names;
         readonly string[] values;
@@ -66,13 +68,18 @@ namespace Greenhouse
 
         public int Rows { get { return names.Length; } }
 
+        // Called with the name, the old value and the new one when a value changes
+        public Action<string, string, string, Light> Changed;
+
         public void Set(int row, Light light, string value)
         {
             if (lights[row] == light && values[row] == value) return;
+            string before = values[row];
             lights[row] = light;
             values[row] = value;
             AccessibleDescription = string.Join(", ", Summary());
             Invalidate();
+            if (Changed != null && before != null && before != value) Changed(names[row], before, value, light);
         }
 
         string[] Summary()
@@ -99,6 +106,88 @@ namespace Greenhouse
                 TextRenderer.DrawText(g, values[i], Font, area, Theme.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix);
             }
+        }
+    }
+
+    // Selectable text, newest line last. It follows the end unless the user has scrolled up.
+    class LogView : RichTextBox
+    {
+        const int Limit = 500;
+
+        class Line { public string Key; public int Count, Length; public DateTime Added; }
+        readonly List<Line> lines = new List<Line>();
+
+        [StructLayout(LayoutKind.Sequential)] struct Position { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, ref Position l);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr window, string app, string ids);
+
+        public LogView()
+        {
+            ReadOnly = true;
+            HideSelection = false;
+            DetectUrls = false;
+            BorderStyle = BorderStyle.None;
+            ScrollBars = RichTextBoxScrollBars.Vertical;
+            BackColor = Theme.Panel;
+            ForeColor = Theme.Muted;
+            var menu = new ContextMenuStrip { ShowImageMargin = false };
+            menu.Items.Add("Copy", null, (s, e) => Copy());
+            menu.Items.Add("Select all", null, (s, e) => SelectAll());
+            ContextMenuStrip = menu;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            SetWindowTheme(Handle, "DarkMode_Explorer", null);
+        }
+
+        // A line with the same key as one of the last few, seen within 10 s, moves to the end with a count
+        public void Add(string time, string text, Color color, string key = null, int count = 1)
+        {
+            bool follow = TextLength == 0 || GetPositionFromCharIndex(TextLength - 1).Y < ClientSize.Height;
+            int from = SelectionStart, length = SelectionLength;
+            var scroll = new Position();
+            SendMessage(Handle, 0x4DD, IntPtr.Zero, ref scroll); // EM_GETSCROLLPOS
+            SendMessage(Handle, 0xB, IntPtr.Zero, IntPtr.Zero);  // WM_SETREDRAW off
+            ReadOnly = false;
+            for (int i = lines.Count - 1; key != null && i >= 0 && i >= lines.Count - 5; i--)
+            {
+                if (lines[i].Key != key || DateTime.UtcNow - lines[i].Added > TimeSpan.FromSeconds(10)) continue;
+                count += lines[i].Count;
+                Remove(i, ref from, ref scroll);
+                break;
+            }
+            string line = time + "  " + text + (count > 1 ? "  x" + count : "");
+            Select(TextLength, 0);
+            SelectionColor = color;
+            SelectedText = (lines.Count > 0 ? "\n" : "") + line;
+            lines.Add(new Line { Key = key, Count = count, Length = line.Length, Added = DateTime.UtcNow });
+            while (lines.Count > Limit) Remove(0, ref from, ref scroll);
+            ReadOnly = true;
+            BackColor = Theme.Panel;
+            if (follow && length == 0) Select(TextLength, 0);
+            else Select(Math.Max(0, from), length);
+            SendMessage(Handle, 0xB, (IntPtr)1, IntPtr.Zero);
+            if (follow) SendMessage(Handle, 0x115, (IntPtr)7, IntPtr.Zero); // WM_VSCROLL, to the bottom
+            else SendMessage(Handle, 0x4DE, IntPtr.Zero, ref scroll);
+            Invalidate();
+        }
+
+        void Remove(int index, ref int from, ref Position scroll)
+        {
+            int start = 0;
+            for (int i = 0; i < index; i++) start += lines[i].Length + 1;
+            // With its line break: the one before it, or after it for the first line
+            if (index > 0) start--;
+            int size = Math.Min(lines[index].Length + 1, TextLength - start);
+            int height = GetPositionFromCharIndex(start + size).Y - GetPositionFromCharIndex(start).Y;
+            if (from > start) from -= size;
+            if (GetPositionFromCharIndex(start).Y < 0) scroll.Y = Math.Max(0, scroll.Y - height);
+            Select(start, size);
+            SelectedText = "";
+            lines.RemoveAt(index);
         }
     }
 }
