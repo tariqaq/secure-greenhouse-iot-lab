@@ -2,7 +2,7 @@
 
 **Course:** IIB20804 IoT Application Security (UniKL MIIT, Semester October 2026)  
 **Project:** Secure Smart Greenhouse Temperature & Humidity Monitoring System  
-**Updated:** 23 December 2026  
+**Updated:** 25 December 2026  
 **Template Alignment:** `Mini_Project_Report_Template.docx` (§7 *Residual Risk and Recommendations* & *Appendix E: Individual Contribution Statement and AI-Use Declaration*) and *IoT Security Mini Project Brief and Rubrics* (§7, §10).
 
 ---
@@ -11,30 +11,34 @@
 
 ### 7.1 Post-Mitigation Residual Risk Summary
 
-Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores` during these tests; 2048 MB / 3 vCPU since 24 December 2026), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed against observed positive and negative test evidence:
+Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores` during these tests; 2048 MB / 3 vCPU since 24 December 2026), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed on 25 December 2026 against the running system:
 
 | Threat ID | Summary | Initial (L×I) | Residual (L×I) | Status & Honest Remaining Exposure |
 |---|---|---:|---:|---|
-| **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 | **Mitigated / Accepted** — Unique EC P-256 mTLS (`:8883`), plaintext `:1883` closed, per-device ACLs, 90-day CRL active (`sensor02` revoked). Residual: host-side private keys lack a hardware secure element until ESP32/SE deployment. |
-| **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 | **Mitigated / Accepted** — External `:7579` blocked by UFW; nginx `:8443` binds client-cert CN to `X-M2M-Origin` (`403` mismatch, `400` no cert). |
-| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 | **Mitigated / Accepted** — End-to-end TLS (`:8883` + `:8443`) plus `src/bridge.py` JSON/type/range/origin validation and `implausible-value` alerting (`<1 s`). Residual: a compromised authorised sensor sending plausible values within `[-10, 60] °C` requires dual-sensor comparison (`SR-13`). |
-| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 | **Mitigated / Accepted** — `src/updater.py` verifies ECDSA SHA-256 before JSON parsing and enforces atomic monotonic version state across restarts (`5/5 PASS`). Residual: filesystem-backed version state (no hardware eFuse anti-rollback until ESP32 Secure Boot V2). |
-| **G05** | Repudiation of admin changes | 3×3 = 9 | 2×3 = 6 | **Mitigated / Accepted** — Named VM & Grafana accounts (`secadmin`, `operator`, `auditor`), SSH key-only, `auth.log` + `onem2m.json` shipped to InfluxDB. Residual: no off-host WORM syslog server in lab testbed. |
-| **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 | **Mitigated / Accepted** — Mobius ACP-change subscription triggers critical `acp-changed` alert in **0.243 s** (`A5`) and nginx logs authenticated CN in `/var/log/nginx/onem2m.json`. |
-| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 1×3 = 3 | **Mitigated / Accepted** — Plaintext `:1883`, temporary PSK `:8884`, external `:7579`, and unused nginx `:80` closed; encrypted `:8883` capture verifies TLS Application Data only. |
-| **G08** | Unauthorised log/backup read | 3×4 = 12 | 2×4 = 8 | **Mitigated / Accepted** — MySQL loopback-only (`127.0.0.1:3306`), InfluxDB internal Docker `private` network, `0600`/`0640` secret/key ACLs, Grafana RBAC (`operator` edit denied `403`), backup script (`deploy/monitoring/backup.sh`) tested. Residual: backups are not yet encrypted at rest off-host. |
-| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 3×4 = 12 | **Partially Mitigated / Retained (Lab)** — Host-only firewall scoping, `fail2ban` sshd `30m` ban, and Welford `rate-anomaly` alert (**58.001 s**, `n=11`). Residual: authenticated sensor flood still consumes broker CPU before 60 s Welford bucket completes; short-window Mosquitto rate caps recommended for production. |
-| **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 | **Mitigated / Accepted** — InfluxDB 30-day (`720h0m0s`) retention enforced, Mobius `cin` 30-day expiry set, backup script created, disk usage monitored in Control Panel. |
-| **G11** | Bridge privilege escalation | 3×5 = 15 | 2×5 = 10 | **Mitigated / Accepted** — `Cbridge` restricted by `/telemetry-acp` (delete denied `403/4103`), no admin ACP rights; optional Linux unit hardened with `ProtectSystem=strict` / `ProtectHome=true`. |
-| **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 | **Mitigated / Accepted** — `Cdashboard` create/ACP-update denied (`403/4103`), Grafana `operator`/`auditor` Viewer-only (`403` on dashboard edit), Node-RED `adminAuth` (`401` unauth). |
-| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C` or `>10% RH`) is deferred until the board is connected; Control Panel `ESP32 Hardware` swap mode is implemented, not yet tested with a board. |
-| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 | **Deferred (Hardware) / Compensated** — Layered CRL revocation (`sensor02`→`sensor02b`, 6.35 s broker recovery + nginx CRL `400`) limits blast radius; physical enclosure, ESP32 Flash Encryption, and hardware secure element remain required prior to field deployment. |
+| **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** mTLS `:8883`, `:1883` closed, per-device ACLs, CRL. Keys are files on the laptop with no hardware secure element. |
+| **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** UFW blocks `:7579`. nginx `:8443` binds CN to `X-M2M-Origin` (`403` mismatch, `400` no certificate). |
+| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** TLS on `:8883` and `:8443`, bridge validation, `implausible-value` alert. A compromised authorised sensor can send plausible values; the two-sensor comparison (`SR-13`) is not in use. |
+| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced, sign-off OPEN.** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot until the ESP32 is in use. |
+| **G05** | Repudiation of admin changes | 3×3 = 9 | 2×3 = 6 (Low) | **Mitigated / Accepted.** Named accounts, key-only SSH, shipped logs. No off-host write-once log. |
+| **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** `acp-changed` alert (**0.243 s**, `A5`) and authenticated CN in the nginx log. |
+| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 2×3 = 6 (Low) | **Partly mitigated.** MQTT and oneM2M are TLS only. In LAN demo mode (on now) `:8788`, `:3000`, `:1880` are plain HTTP. Sign in only on the host. Loopback mode: 1×3 = 3 (Very Low). |
+| **G08** | Unauthorised log/backup read | 3×4 = 12 | 2×4 = 8 (Low) | **Mitigated / Accepted.** MySQL loopback, private InfluxDB network, `0600` secrets and backups. Backups and VM disk are not encrypted; backups stay on the same disk. |
+| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 3×4 = 12 (Medium) | **Partly mitigated, sign-off OPEN.** Host-only broker, UFW, `fail2ban`, `brute-force` and `rate-anomaly` alerts. No broker connection or rate limit, one VM (2048 MB, 3 vCPU), no container memory limits. |
+| **G10** | VM storage exhaustion | 3×4 = 12 | 2×4 = 8 (Low) | **Partly mitigated.** 30-day retention, disk 48 % used and shown in the Control Panel. `backup.sh` is not scheduled, no disk-full alert. Log rotation failed on 24 and 25 December, repaired on 25 December. |
+| **G11** | Bridge privilege escalation | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced, sign-off OPEN.** `Cbridge` cannot delete or change ACPs (`403/4103`). On Windows the bridge runs with administrator rights; the hardened Linux unit is not in use. |
+| **G12** | Viewer alters protected resources | 3×4 = 12 | 2×4 = 8 (Low) | **Mitigated / Accepted.** Grafana RBAC, Node-RED login, default deny, panel `403` for remote control. In LAN demo mode login pages are reachable without `fail2ban`. Loopback mode: 1×4 = 4 (Very Low). |
+| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 (Low) | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C` or `>10% RH`) is deferred until the board is connected; Control Panel `ESP32 Hardware` swap mode is implemented, not yet tested with a board. |
+| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High, sign-off OPEN.** No physical node yet; keys are files. Revocation (6.35 s recovery) limits damage, not extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. |
+
+Totals: 1 High (`G14`), 3 Medium (`G04`, `G09`, `G11`), 8 Low, 2 Very Low. Sign-off by the risk owners for `G04`, `G09`, `G11` and `G14` is **OPEN**.
 
 **Explicitly Retained Lab Architectural Limitations:**
 1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). Production deployments must use on-device key generation with CSR signing.
 2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
-3. **Host-vs-VM clock skew (~0.75 s):** Observed in `A6` (`implausible-value` `<1 s`). Production requires synchronized NTP/chrony across all hosts.
+3. **Host-vs-VM clock offset:** about 0.75 s was observed in `A6` (`implausible-value` `<1 s`). The VM clock is now synchronized by NTP. The offset has not been measured again here.
 4. **LAN demo mode (since 23 December 2026):** the Control Panel, Grafana and Node-RED can be opened from the local network over plain HTTP. The panel is view-only for other devices, and Grafana and Node-RED keep their logins, but traffic and passwords are not encrypted on the LAN. Sign in only from the host, and return to loopback mode after demos.
+5. **Bridge rights:** on Windows the bridge runs with the administrator rights of the launcher, not as an unprivileged service.
+6. **Backups not scheduled:** `backup.sh` runs by hand (last backup 23 December 2026). Backups are not encrypted and stay on the VM disk.
 
 ---
 
@@ -65,7 +69,12 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 |---|---|---|---|
 | **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-S3 + DHT22 + DHT11** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
 | **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
-| **P1** | Near-Term Hardening | Enable synchronized `chrony`/NTP across Windows host and Ubuntu VM to eliminate ~0.75 s cross-host timestamp skew observed in `A6` | `G05`, `M10` forensic accuracy |
+| **P0** | Pre-Demo (Week 12–13) | Risk owners decide on sign-off | `G04`, `G09`, `G11`, `G14` |
+| **P1** | Near-Term Hardening | Measure the host-vs-VM time offset again (VM uses NTP) and keep the Windows clock synchronized | `G05`, `M10` forensic accuracy |
+| **P1** | Near-Term Hardening | Schedule `backup.sh`, add a disk-full alert, copy encrypted backups off the VM | `G08`, `G10` |
+| **P1** | Near-Term Hardening | Run the bridge without administrator rights | `G11` |
+| **P1** | Near-Term Hardening | Return to loopback mode after demos; use HTTPS if LAN viewing stays | `G07`, `G12` |
+| **P1** | Near-Term Hardening | Set memory limits for the containers | `G09` |
 | **P1** | Near-Term Hardening | Add short-window Mosquitto/broker rate-limit (`max_inflight_messages` / connection rate controls) alongside Welford 60 s z-score detection | `G09` (flood mitigation) |
 | **P2** | Pre-Production | Provision devices via on-device keygen + CSR signing backed by hardware secure element (`ATECC608A` / ESP32 Secure Boot V2 + Flash Encryption) | `G01`, `G04`, `G14`, Controls 10–11 |
 | **P2** | Pre-Production | Segment sensors onto dedicated isolated VLAN with per-device IPs, ship encrypted immutable logs off-host, and automate periodic backup restore drills | `G05`, `G08`, `G10`, Controls 14, 15, 19 |
@@ -100,5 +109,5 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 
 <!-- live-checkpoint -->
-Checked on 23 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

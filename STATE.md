@@ -119,6 +119,14 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
 - Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
 
+### Risk assessment redone (25 Dec 2026, 01:20 +08:00)
+
+- The user asked for a risk assessment that matches the running system. `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` now have the same 14 residual values: 1 High (`G14`), 3 Medium (`G04`, `G09`, `G11`), 8 Low, 2 Very Low. The values of 22 December stay listed in the Lab 6 document.
+- Evidence: all 10 Defense Checks passed on the live system (01:17 to 01:18, 34.8 s, evidence from the event stream of the panel); Grafana and Node-RED refuse anonymous access (`401`).
+- Gaps found and written down: LAN demo mode uses plain HTTP for `8788`, `3000` and `1880`; the bridge runs with the administrator rights of the launcher; `backup.sh` is not scheduled (last backup 23 December); no disk-full alert; no rate limit in the broker.
+- The DFD now has the Control Panel (`8.0`) and the LAN viewer (`E3`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
+- Open: sign-off by the risk owners for `G04`, `G09`, `G11` and `G14`.
+
 ### Clean shutdown (25 Dec 2026, 00:07 +08:00)
 
 - Order: sensors and bridge, Mosquitto, nginx, Mobius, MySQL, then Control Panel, log shipper, SSH tunnel and VM. MySQL logged "Shutdown complete", VirtualBox showed `poweroff`. This run had forwarded 2008 readings and rejected 0.

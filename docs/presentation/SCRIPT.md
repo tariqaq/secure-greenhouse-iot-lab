@@ -41,7 +41,7 @@ Third, no identity check. Sensor 01 could publish on sensor 02's topic. On the p
 
 From these findings I built the threat model. I drew a data flow diagram with four trust boundaries and applied STRIDE to it. That gave us 14 threats, each scored by likelihood times impact. Spoofing a sensor scored 16 out of 25, which is in the high band. In the attack tree, the cheapest path was simply an anonymous connection to port 1883.
 
-After we added the controls and tested again, that score went from 16 down to 4.
+After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys are still files on the laptop.
 
 Amjad will now show you how the system is built.
 
@@ -50,7 +50,7 @@ Amjad will now show you how the system is built.
 - **Why did you use STRIDE?**
   It gives six threat types to check on each part of the data flow diagram: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. This makes it harder to miss one.
 - **Which risk is still the highest?**
-  Denial of service, physical tampering with a sensor, and a stolen device key all remain at 8 out of 25. We can detect a flood and revoke a stolen key, but we cannot fully prevent these attacks.
+  A stolen device key, at 15 out of 25, in the high band. No physical node is connected yet, and the keys are files. We can revoke a stolen key, but that does not prevent extraction. Three risks are medium: unsigned or old updates on the device, a message flood and a compromised bridge.
 - **Does the system hold personal data?**
   The sensor readings do not. Account names and login records do, so access to them is limited and the security events are deleted after 30 days.
 

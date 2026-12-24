@@ -41,7 +41,9 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
-- [ ] Risk owners: choose one residual value for nine more risks. `docs/LAB6_THREAT_MODEL.md` / `docs/MINI_PROJECT_REPORT_APPENDICES.md`: G01 4/8, G03 4/8, G04 5/10, G05 3/6, G08 6/8, G09 8/12, G10 6/8, G11 5/10, G14 8/15. The appendix gives a reason for each higher value.
+- [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
+- [ ] Sign-off by the risk owners: `G04` (Dasuki), `G09` (Fadhil), `G11` (Dasuki), `G14` (Dasuki).
+- [ ] Close gaps from the risk assessment: schedule `backup.sh` (`G08`, `G10`), disk-full alert (`G10`), bridge without administrator rights (`G11`), loopback mode after demos (`G07`, `G12`), memory limits for the containers (`G09`).
 - [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).

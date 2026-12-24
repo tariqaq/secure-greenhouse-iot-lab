@@ -27,7 +27,7 @@ Trust boundaries separate: (1) **Device ↔ Windows Host (`:8883`)**, (2) **Wind
 ### Telemetry Schema & Retention
 - **Topics:** `greenhouse/<device>/telemetry` (publish) and `greenhouse/+/telemetry` (bridge subscription); `secmon/<host>/events` (security logs).
 - **Payload Fields:** `device`, `temperature`, `hum`, `unit`, `ts` — validated by `src/bridge.py` for JSON structure, topic-to-`device` match, finite numeric types, and humidity `0–100%` (extra fields stripped).
-- **Thresholds & Retention:** Planned DHT22 + DHT11 hardware (`SR-13`) flags paired differences `> 2 °C` or `> 10 % RH` and stale readings (diagnostic thresholds, not horticultural advice). Telemetry `cin` expiry (`et`) and InfluxDB `security` bucket retention are set to **30 days (`720h0m0s`)**, paired with 30-day backup pruning (`backup.sh`; daily cron optional) and a 10-minute recovery objective.
+- **Thresholds & Retention:** Planned DHT22 + DHT11 hardware (`SR-13`) flags paired differences `> 2 °C` or `> 10 % RH` and stale readings (diagnostic thresholds, not horticultural advice). Telemetry `cin` expiry (`et`) and InfluxDB `security` bucket retention are set to **30 days (`720h0m0s`)**, paired with 30-day backup pruning (`backup.sh`; not scheduled, daily cron optional) and a 10-minute recovery objective.
 
 ---
 
@@ -65,7 +65,7 @@ Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 I
 | G07 | Information disclosure / MQTT | Local observer reads telemetry or credentials | 4 × 3 | MQTT mTLS `:8883` & plaintext `:1883` closed (`verify-mqtt.json`). |
 | G08 | Information disclosure / database | Unauthorized user reads logs or backups | 3 × 4 | Loopback MySQL `127.0.0.1:3306`, `0640` secrets, internal Docker InfluxDB, RBAC log restrictions. |
 | G09 | Denial of service / broker | Flooding prevents new readings | 4 × 4 | Host-only firewalling, `fail2ban`, and Welford `rate-anomaly` detection (`58.001 s` in A3). |
-| G10 | Denial of service / VM | Disk exhaustion stops ingestion | 3 × 4 | Verified 30-day (`720h0m0s`) InfluxDB retention, 30-day Mobius `et`, and backup rotation. |
+| G10 | Denial of service / VM | Disk exhaustion stops ingestion | 3 × 4 | Verified 30-day (`720h0m0s`) InfluxDB retention, 30-day Mobius `et`, and backup pruning (`backup.sh` is not scheduled). |
 | G11 | Elevation of privilege / bridge | Compromised bridge alters platform administration | 3 × 5 | Least-privilege `Cbridge` identity & scoped `/telemetry-acp` (delete denied `403/4103`). |
 | G12 | Elevation of privilege / dashboard | Viewer changes protected resources | 3 × 4 | Separate roles & default deny: `Cdashboard` create denied `403/4103`; Grafana `operator` edit `403`. |
 | G13 | Tampering / physical sensor | Sensor is disconnected or manipulated | 3 × 4 | Planned supervised enclosure + DHT22 + DHT11 disagreement/stale checks (`SR-13`, `DEFERRED-HW`). |

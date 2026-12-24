@@ -24,7 +24,7 @@
         "cells": [
           {
             "position": { "x": 20, "y": 40 },
-            "size": { "width": 250, "height": 540 },
+            "size": { "width": 250, "height": 680 },
             "shape": "trust-boundary-box",
             "id": "tb1-field",
             "zIndex": 1,
@@ -37,20 +37,20 @@
           },
           {
             "position": { "x": 310, "y": 40 },
-            "size": { "width": 320, "height": 540 },
+            "size": { "width": 320, "height": 680 },
             "shape": "trust-boundary-box",
             "id": "tb2-host",
             "zIndex": 1,
             "data": {
               "type": "tm.BoundaryBox",
               "name": "TB2: Windows Host Gateway (192.168.56.1)",
-              "description": "Mosquitto mTLS broker (:8883), Python bridge (src/bridge.py), Windows logshipper, offline PKI CA.",
+              "description": "Mosquitto mTLS broker (:8883), Python bridge (src/bridge.py), Windows logshipper, Control Panel (:8788), offline PKI CA.",
               "isTrustBoundary": true
             }
           },
           {
             "position": { "x": 670, "y": 40 },
-            "size": { "width": 520, "height": 540 },
+            "size": { "width": 520, "height": 560 },
             "shape": "trust-boundary-box",
             "id": "tb3-vm",
             "zIndex": 1,
@@ -63,14 +63,14 @@
           },
           {
             "position": { "x": 1230, "y": 40 },
-            "size": { "width": 220, "height": 540 },
+            "size": { "width": 220, "height": 680 },
             "shape": "trust-boundary-box",
             "id": "tb4-users",
             "zIndex": 1,
             "data": {
               "type": "tm.BoundaryBox",
-              "name": "TB4: Operators & Admins",
-              "description": "Named human accounts for VM and Grafana roles; SSH is key-only and restricted to the sudo group, UIs use loopback tunnels.",
+              "name": "TB4: Operators, Admins & LAN Viewers",
+              "description": "Named human accounts for VM and Grafana roles; SSH is key-only and restricted to the sudo group, UIs use loopback tunnels, open to the LAN in demo mode. LAN viewers can view and export only.",
               "isTrustBoundary": true
             }
           },
@@ -85,7 +85,7 @@
               "name": "1.0 Sensor Nodes\n(sensor01, sensor02b)",
               "description": "Two Python sensor simulators (physical ESP32 + DHT22 + DHT11 planned under SR-13) publishing JSON temperature/humidity telemetry.",
               "outOfScope": false,
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "threats": [
                 {
                   "id": "G04",
@@ -93,8 +93,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Tampering",
-                  "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 1x5=5 Low).",
-                  "mitigation": "ECDSA SHA-256 signature verification prior to parsing + persistent monotonic anti-rollback state in src/updater.py (SR-09, Lab 3)."
+                  "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 2x5=10 Medium, assessed 25 December 2026).",
+                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot until the ESP32 is in use. Sign-off by the risk owner: OPEN."
                 },
                 {
                   "id": "G13",
@@ -102,7 +102,7 @@
                   "status": "Open",
                   "severity": "Medium",
                   "type": "Tampering",
-                  "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained Residual 2x4=8 Low; Risk Owner Sign-Off: Tariq).",
+                  "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained residual 2x4=8 Low; signed off by the Risk Owner on 22 December 2026).",
                   "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and planned DHT22 + DHT11 disagreement check (SR-13)."
                 }
               ]
@@ -119,16 +119,16 @@
               "name": "D1 Device Certs &\nUpdater State",
               "description": "Per-device EC P-256 leaf certs/keys and monotonic update version file.",
               "outOfScope": false,
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "threats": [
                 {
                   "id": "G14",
                   "title": "Physical extraction of device private key",
-                  "status": "Mitigated",
+                  "status": "Open",
                   "severity": "High",
                   "type": "Information disclosure",
-                  "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 2x4=8 Low).",
-                  "mitigation": "Layered CRL revocation (Mosquitto 8883 + Nginx 8443), ACL/ACP removal, replacement cert sensor02b (6.35s recovery), and ESP32 Flash Encryption planned (SR-01, SR-12)."
+                  "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
+                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: no physical node is connected yet and keys are files. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Sign-off by the risk owner: OPEN."
                 }
               ]
             }
@@ -152,8 +152,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Spoofing",
-                  "description": "Rogue client connects without cert or publishes to another sensor's topic (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
-                  "mitigation": "Unique EC P-256 mTLS certs, :1883 closed, use_identity_as_username + per-device ACL, and CRL revocation (SR-01, SR-02, SR-03, Lab 3)."
+                  "description": "Rogue client connects without cert or publishes to another sensor's topic (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
+                  "mitigation": "mTLS with one EC P-256 certificate per device on :8883, :1883 closed, per-device topic ACL and CRL (SR-01, SR-02, SR-03, Lab 3). Gap: private keys are files on the laptop, with no hardware secure element."
                 },
                 {
                   "id": "G09",
@@ -161,8 +161,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Denial of service",
-                  "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 2x4=8 Low).",
-                  "mitigation": "Host-only segmentation, fail2ban sshd jail, Node-RED Welford z-score rate-anomaly alert (58.001s), and layered CRL revocation (SR-08, SR-10, SR-12)."
+                  "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 3x4=12 Medium, assessed 25 December 2026).",
+                  "mitigation": "Mosquitto listens only on the host-only address. UFW, fail2ban, brute-force and rate-anomaly alerts (SR-08, SR-10). Gap: no connection or rate limit in the broker, one VM with 2048 MB and 3 vCPU, no memory limits for the containers. Sign-off by the risk owner: OPEN."
                 }
               ]
             }
@@ -186,8 +186,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Elevation of privilege",
-                  "description": "Compromised bridge attempts to delete resources or alter Mobius ACPs (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 1x5=5 Low).",
-                  "mitigation": "Least-privilege Cbridge ACP (create/retrieve telemetry only; DELETE and ACP PUT return 403/4103) and unprivileged execution (SR-04, SR-05, Lab 5)."
+                  "description": "Compromised bridge attempts to delete resources or alter Mobius ACPs (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 2x5=10 Medium, assessed 25 December 2026).",
+                  "mitigation": "Limited Cbridge ACP: DELETE and ACP change are denied with 403/4103 (SR-04, SR-05, Labs 4 and 5). Gap: on the Windows host the bridge runs with the administrator rights of the launcher, not as an unprivileged service. The hardened Linux unit is optional and not in use. Sign-off by the risk owner: OPEN."
                 }
               ]
             }
@@ -241,8 +241,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Spoofing",
-                  "description": "Attacker sends forged X-M2M-Origin to bypass AE isolation (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
-                  "mitigation": "Nginx :8443 mTLS maps client CN to X-M2M-Origin (403 on mismatch, 400 on missing cert) and UFW blocks :7579 externally (SR-02, SR-05, Lab 5)."
+                  "description": "Attacker sends forged X-M2M-Origin to bypass AE isolation (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
+                  "mitigation": "nginx :8443 mTLS binds the client certificate CN to X-M2M-Origin (403 on mismatch, 400 without a certificate). UFW blocks :7579 from outside (SR-02, SR-05, Lab 5)."
                 }
               ]
             }
@@ -266,8 +266,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Repudiation",
-                  "description": "ACP modification occurs without audit trail or real-time alert (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low).",
-                  "mitigation": "Structured Nginx onem2m.json audit log + Mobius ACP subscription firing critical acp-changed alert in 0.243s (SR-05, SR-10, Labs 5 & 7)."
+                  "description": "ACP modification occurs without audit trail or real-time alert (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
+                  "mitigation": "Explicit ACPs, nginx onem2m.json audit log and Mobius ACP subscription with a critical acp-changed alert, measured at 0.243 s (SR-05, SR-10, Labs 5 and 7)."
                 }
               ]
             }
@@ -291,8 +291,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Information disclosure",
-                  "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 2x3=6 Low).",
-                  "mitigation": "MySQL loopback-only, InfluxDB private Docker network, 0600 .env and backup.sh snapshots, zero secrets in Git (SR-06, SR-07, SR-08)."
+                  "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 2x4=8 Low, assessed 25 December 2026).",
+                  "mitigation": "MySQL on loopback, InfluxDB on a private Docker network, .env and backups 0600, no secrets in Git (SR-06, SR-07, SR-08). Gap: backups are not encrypted and lie on the same VM disk; the disk has no encryption."
                 }
               ]
             }
@@ -331,8 +331,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Elevation of privilege",
-                  "description": "Read-only operator/auditor modifies Grafana panels, Node-RED flows, or Mobius data (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low).",
-                  "mitigation": "Grafana Viewer RBAC (operator edit -> 403, anon -> 401), Node-RED adminAuth (401), and Mobius default-deny ACPs (4103) (SR-04, SR-05, Labs 5 & 7)."
+                  "description": "Read-only operator/auditor modifies Grafana panels, Node-RED flows, or Mobius data (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 2x4=8 Low in LAN demo mode (on now); 1x4=4 Very Low in loopback mode, assessed 25 December 2026).",
+                  "mitigation": "Grafana RBAC, Node-RED login, Mobius default deny (SR-04, SR-05, Labs 5 and 7). The Control Panel refuses control requests from other devices (403). Gap: in LAN demo mode the login pages can be reached from the LAN and fail2ban does not protect them."
                 }
               ]
             }
@@ -356,8 +356,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Denial of service",
-                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 2x3=6 Low).",
-                  "mitigation": "InfluxDB 30-day retention (720h0m0s), logrotate, and 30-day backup pruning via backup.sh (SR-06, Lab 7)."
+                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 2x4=8 Low, assessed 25 December 2026).",
+                  "mitigation": "InfluxDB 30-day retention, disk 48 % used, usage shown in the Control Panel (SR-06, Lab 7). Gap: backup.sh has 30-day pruning but is not scheduled (last backup 23 December 2026); no alert for a full disk. The VM log rotation failed on 24 and 25 December and was repaired on 25 December."
                 }
               ]
             }
@@ -381,8 +381,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Repudiation",
-                  "description": "Admin denies modifying configuration or executing commands (MTSFB T-Sec-3; Initial 3x3=9 Low -> Residual 1x3=3 Very Low).",
-                  "mitigation": "Named RBAC accounts, key-only SSH audit logging, greenhouse-logshipper.service -> InfluxDB 30-day retention (SR-04, SR-10, Labs 4 & 7)."
+                  "description": "Admin denies modifying configuration or executing commands (MTSFB T-Sec-3; Initial 3x3=9 Low -> Residual 2x3=6 Low, assessed 25 December 2026).",
+                  "mitigation": "Named accounts, key-only SSH and log shipping to InfluxDB with 30-day retention (SR-04, SR-10, Labs 4 and 7). Gap: no off-host write-once log."
                 }
               ]
             }
@@ -426,8 +426,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Tampering",
-                  "description": "On-path attacker alters sensor readings between node and broker (MTSFB T-Sec-4; Initial 4x4=16 High -> Residual 1x4=4 Very Low).",
-                  "mitigation": "Enforced mTLS on :8883 and :8443, bridge schema validation, and Node-RED implausible-value alerting (SR-02, SR-03, SR-10)."
+                  "description": "On-path attacker alters sensor readings between node and broker (MTSFB T-Sec-4; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
+                  "mitigation": "TLS with mutual authentication on :8883 and :8443, bridge schema and range validation, Node-RED implausible-value alert (SR-02, SR-03, SR-10). Gap: a compromised authorised sensor can still send plausible values. The comparison of two sensors (SR-13) is not in use yet."
                 },
                 {
                   "id": "G07",
@@ -435,8 +435,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Information disclosure",
-                  "description": "Passive sniffing reads plaintext telemetry or headers (MTSFB T-Sec-4; Initial 4x3=12 Medium -> Residual 1x3=3 Very Low).",
-                  "mitigation": "Close :1883, UFW-block :7579, enforce TLS 1.2/1.3 mTLS on :8883 and :8443 (SR-02, Labs 3 & 5)."
+                  "description": "Passive sniffing reads plaintext telemetry or headers (MTSFB T-Sec-4; Initial 4x3=12 Medium -> Residual 2x3=6 Low in LAN demo mode (on now); 1x3=3 Very Low in loopback mode, assessed 25 December 2026).",
+                  "mitigation": "MQTT and oneM2M traffic is TLS only; :1883 closed, :7579 blocked (SR-02, Labs 3 and 5). In LAN demo mode (on purpose) Control Panel :8788, Grafana :3000 and Node-RED :1880 are plain HTTP on the LAN: readings, and passwords if somebody signs in from another device, can be read. Compensating: sign in only on the host and use loopback mode after a demo."
                 }
               ]
             }
@@ -635,6 +635,136 @@
               "name": "F11: SSH tunnel -> Grafana :3000 (Viewer RBAC)",
               "protocol": "SSH tunnel + Grafana Viewer RBAC",
               "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 385, "y": 600 },
+            "size": { "width": 170, "height": 85 },
+            "shape": "process",
+            "id": "p8-control-panel",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "8.0 Control Panel\n(src/control_panel/server.py, :8788)",
+              "description": "Web dashboard for status, logs, export and start/stop. Loopback by default, on the LAN in demo mode. Control requests from other devices are refused (403). See G07 and G12.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 1265, "y": 590 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "actor",
+            "id": "e3-lan-viewer",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E3 LAN Viewer\n(view and export only)",
+              "description": "Another device on the LAN in demo mode. Can view and export, cannot control. See G07 and G12.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f12-viewer-panel",
+            "zIndex": 3,
+            "source": { "cell": "e3-lan-viewer" },
+            "target": { "cell": "p8-control-panel" },
+            "labels": [
+              { "attrs": { "text": { "text": "F12: HTTP :8788 (plain, LAN demo mode; control 403)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F12: HTTP :8788 (plain, LAN demo mode; control 403)",
+              "protocol": "HTTP (plain)",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f13-viewer-ui",
+            "zIndex": 3,
+            "source": { "cell": "e3-lan-viewer" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F13: HTTP :3000 / :1880 via host SSH tunnel (plain on LAN, login)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F13: HTTP :3000 / :1880 via host SSH tunnel (plain on LAN, login)",
+              "protocol": "HTTP on the LAN, SSH tunnel from host to VM",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f14-panel-ssh",
+            "zIndex": 3,
+            "source": { "cell": "p8-control-panel" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F14: SSH :22 (key only; status and logs)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F14: SSH :22 (key only; status and logs)",
+              "protocol": "SSH v2 key-only",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f15-panel-sensors",
+            "zIndex": 3,
+            "source": { "cell": "p8-control-panel" },
+            "target": { "cell": "p1-sensors" },
+            "labels": [
+              { "attrs": { "text": { "text": "F15: local start/stop" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F15: local start/stop",
+              "protocol": "Local process control",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f15-panel-bridge",
+            "zIndex": 3,
+            "source": { "cell": "p8-control-panel" },
+            "target": { "cell": "p3-bridge" },
+            "labels": [
+              { "attrs": { "text": { "text": "F15: local start/stop" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F15: local start/stop",
+              "protocol": "Local process control",
+              "isEncrypted": false,
               "isPublicNetwork": false,
               "outOfScope": false,
               "hasOpenThreats": false,

@@ -24,7 +24,7 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Retention & Backups (`backup.sh`)
 
 - **InfluxDB Retention**: `security` bucket verified live at `720h0m0s` (30 days, `SR-06`).
-- **Automated Backups**: `deploy/monitoring/backup.sh` creates timestamped `0700`/`0600` backups under `/home/labadmin/backups/<UTC>/` containing:
+- **Backups** (not scheduled): `deploy/monitoring/backup.sh` creates timestamped `0700`/`0600` backups under `/home/labadmin/backups/<UTC>/` containing:
   - `influxdb-security.tar.gz` (`influx backup` of org `greenhouse` / bucket `security` via `monitoring-influxdb-1`), and
   - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mobius-secret.json` without exposing credentials on the command line or stdout).
   - Automatically prunes backup snapshots older than `RETENTION_DAYS` (default `30`).
