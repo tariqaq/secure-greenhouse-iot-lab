@@ -43,7 +43,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
 - [x] `G04`, `G09`, `G11` and `G14` accepted by the Context & Risk Lead (25 December 2026).
 - [x] LAN viewing removed, bridge and other lab programs without administrator rights, daily backups on the VM (25 December 2026, see `STATE.md`).
-- [ ] Close gaps from the risk assessment: limits in the broker and memory limits for the containers (`G09`), disk-full alert (`G10`), encrypted copy of the backups off the VM and a restore test (`G08`).
+- [ ] In progress (25 December 2026), software fixes for the risk assessment, chosen by the user: limits in the broker, bridge, nginx and containers (`G09`); encrypted backups with a copy on the laptop and a restore test (`G08`); disk-full alert (`G10`); encrypted key files on the laptop (`G01`); second copy of the logs on the laptop (`G05`).
 - [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
