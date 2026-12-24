@@ -2,10 +2,10 @@
  * Minimal view: a white void that keeps only the devices, message lanes and packets.
  *
  * Every world material is patched with one shared "memory front": a sphere that
- * grows from the glasshouse. Fragments on one side of the front render as the
+ * grows from the greenhouse. Fragments on one side of the front render as the
  * real farm, fragments on the other side as the white construct. The front is
- * broken into triangular cells. The greenhouse and the farm break away as it
- * passes and stay as a line drawing.
+ * broken into triangular cells. The farm breaks away as it passes and stays as
+ * a line drawing. The cardboard greenhouse goes; its board and sensors stay.
  */
 import * as THREE from 'three';
 

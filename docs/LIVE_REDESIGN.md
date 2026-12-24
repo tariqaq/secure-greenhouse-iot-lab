@@ -26,7 +26,7 @@ Status: **preview** (24 December 2026). Requested by the user in a screen record
 | Right column | Overview, Zone A and Zone B in one row, World / Minimal below, 240 px wide, 20 px under the readings. The free area for the camera is the same with Events open or collapsed |
 | Tab changes | View Transitions API: cross-fade of about 340 ms, the pill glides to the active tab. A newer click replaces a running change. Browsers without the API get a short fade |
 | Loading | The scene is built and compiled in small steps and fades in; the page is usable before that. Interface colours change when the scene starts its change |
-| Lower content | Defense Checks, metrics and cards in the centred column. A blur sheet lies behind the column. Its top edge is soft. From 1352 px width the side edges are soft too, so the sharp world stays visible beside it |
+| Lower content | Metrics, cards and, at the end, Defense Checks in the centred column. A blur sheet lies behind the column. Its top edge is soft. From 1352 px width the side edges are soft too, so the sharp world stays visible beside it |
 | Panels | Events, Defense Checks and the cards are frosted glass: translucent background and a thin border, no solid boxes |
 | Minimal view | The scene is light, so the Live interface switches to dark text on light glass together with the scene transition |
 | Mouse wheel | Scrolls the page everywhere. `Ctrl` + wheel or pinch zooms the scene |
@@ -62,7 +62,7 @@ The user likes the design. Changes:
 
 1. **Acrylic look** for the windows and buttons of the whole web app, optimized for the GPU.
 2. **New 3D world.** The glasshouse is replaced by the cardboard greenhouse of the build guide (`docs/enclosure/index.html`). It stands on a farm, laid out like a real greenhouse site.
-3. The **Minimal** view shows the same new model and farm as a line drawing.
+3. The **Minimal** view shows the same farm as a line drawing. Since `69966e1` it does not show the cardboard model, see below.
 
 **Acrylic.** Recipe of the Fluent design system: blurred background, a luminosity layer, a tint, fine noise, a thin light edge ([Microsoft: Acrylic material](https://learn.microsoft.com/windows/apps/design/style/acrylic)).
 
@@ -116,7 +116,13 @@ The page has to run well on the GPU that the browser uses, integrated or dedicat
 
 ### Small changes after round 3 (user, 24 December 2026)
 
-Published: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all button, GitHub icon, scroll cue "Checks & Metrics" at the bottom (scrolls down on a click, hidden after the first scroll).
+Published: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all button, GitHub icon, scroll cue at the bottom (scrolls down on a click, hidden after the first scroll).
+
+### Changes in the evening (user, 24 December 2026)
+
+- `85e330f`: the default camera looks down by 21 degrees and the free area starts right under the heading, so the picture shows less sky. Order below the first screen: metrics, cards, Defense Checks. The scroll cue says "Metrics & Checks". 59 of 59 browser checks passed in World and in Minimal, 105 Python tests passed.
+- `69966e1`: Minimal shows only devices, sensors, wires and message paths, with the light line drawing of the farm. The cardboard model, planters and flowers are gone there. Full browser check still open.
+- Open: a direct path from the DHT22 to the broker in Minimal. The present path still goes round a front window that is not drawn any more.
 
 ### Sensors in the model (user, 24 December 2026)
 

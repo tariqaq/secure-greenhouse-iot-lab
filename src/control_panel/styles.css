@@ -580,9 +580,6 @@ body {
 .ev-rate {
   color: var(--ink-3);
 }
-.ev-sep {
-  color: var(--hair-hi);
-}
 .ev-off {
   color: var(--lag);
 }
