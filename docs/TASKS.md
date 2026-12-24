@@ -45,8 +45,8 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] LAN viewing removed, bridge and other lab programs without administrator rights, daily backups on the VM (25 December 2026, see `STATE.md`).
 - [x] Software fixes for the risk assessment, live and tested (25 December 2026, see `STATE.md`): flood limits (`G09`), encrypted backups with a copy on the laptop and a restore test (`G08`), disk-full alert (`G10`), encrypted key files (`G01`), log archive on the laptop (`G05`).
 - [x] `Greenhouse.exe` shows the real state also when the lab is started or stopped outside its window, and has a live log at the bottom (25 December 2026).
-- [ ] Recovery file for the encrypted keys on a USB stick (`share/SETUP.md`).
-- [ ] Remove or encrypt the unencrypted keys in the setup package (`G01` then goes from 8 to 4).
+- Skipped by the user (25 December 2026): recovery file for the encrypted keys on a USB stick (`share/SETUP.md` describes it).
+- Skipped by the user (25 December 2026): moving the setup package with the unencrypted keys off the laptop. `G01` stays at 8.
 - [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).

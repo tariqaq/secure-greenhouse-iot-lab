@@ -125,7 +125,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Message flood (`G09`):** Mosquitto limits connections (40), packet size (16 KB), queues and memory. The bridge accepts 1 message per second for each device (burst 10). nginx allows 10 requests per second and 10 connections for each certificate, then `429`. The containers have memory and process limits. Measured: 324 of 393 flood messages dropped, the other sensor not affected; 12 of 45 extra connections refused; 253 of 300 fast HTTPS requests got `429`.
 - **Backups (`G08`):** encrypted on the VM (OpenSSL CMS, AES-256-GCM); the private key is only on the laptop. Start and Stop copy new backups to `.local/backup/copies/`, kept 30 days. Restore test into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. The four older unencrypted backups were converted and removed. Not tested: a restore over the live data.
 - **Disk-full alert (`G10`):** from 80 % on, critical from 90 % on. Test at 84 %: alert in the Control Panel after 46 s.
-- **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). Open: the recovery file on a USB stick (`python src/keystore.py recovery FILE`); without it a reset Windows password locks all keys, also `ca.key`. The setup package in `Share_With_Friends` still holds unencrypted key copies.
+- **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). The user decided against a recovery file on a USB stick (`python src/keystore.py recovery FILE` makes one). After a reset Windows password the leaf keys can be imported again from the setup package; `ca.key` and the backup key would be lost. The setup package in `Share_With_Friends` still holds unencrypted key copies.
 - **Log archive (`G05`):** the Control Panel writes every security event, now also `sudo` commands on the VM, to `.local/log-archive/` with a hash chain. `python src/control_panel/archive.py verify` found a changed line in a copy.
 - 147 Python tests and the Node-RED function tests pass. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s).
 - A restart of Node-RED clears the baseline of the `rate-anomaly` rule: it needs 10 minutes of normal data before it can raise an alert.
@@ -134,7 +134,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 - `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 1 Medium (`G04`), 5 Low, 7 Very Low. The values of 22 December stay listed in the Lab 6 document.
 - `G04`, `G11` and `G14` are accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December, agreement reported by the user).
-- `G01` stays at 8 until the unencrypted keys in the setup package are gone; then it is 4.
+- `G01` stays at 8, because the setup package with unencrypted keys stays on the laptop (user decision, 25 December).
 - The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
 
 ### Clean shutdown (25 Dec 2026, 00:07 +08:00)
