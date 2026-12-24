@@ -40,8 +40,9 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 ## Remaining Items
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
-- [ ] Agree on the residual risk of `G13`: `docs/LAB6_THREAT_MODEL.md` says 2 × 4 = 8 (signed off), `docs/MINI_PROJECT_REPORT_APPENDICES.md` says 3 × 4 = 12.
-- [ ] Repair the MySQL maintenance account in the VM, so that `logrotate.service` stops failing at midnight (see `STATE.md`).
+- [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
+- [ ] Risk owners: choose one residual value for nine more risks. `docs/LAB6_THREAT_MODEL.md` / `docs/MINI_PROJECT_REPORT_APPENDICES.md`: G01 4/8, G03 4/8, G04 5/10, G05 3/6, G08 6/8, G09 8/12, G10 6/8, G11 5/10, G14 8/15. The appendix gives a reason for each higher value.
+- [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.

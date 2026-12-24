@@ -111,13 +111,17 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Not changed:** `scripts/verify-platform.py` still sends the real `DELETE` as test N2 of Lab 5.
 - **Not tested:** the new result display with the live panel. It was checked in headless Chrome with sample results at 1366 and 390 px.
 
-## Lab stopped (25 Dec 2026, 00:07 +08:00)
+## Running State (checked 25 Dec 2026, 00:38 +08:00)
 
-- The user asked for a clean shutdown. Order: sensors and bridge, Mosquitto, nginx, Mobius, MySQL, then Control Panel, log shipper, SSH tunnel and VM. MySQL logged "Shutdown complete". VirtualBox shows the VM as `poweroff` with 2048 MB and 3 cores.
-- Last count of this run: 2008 readings forwarded, 0 rejected.
-- Ports 8883, 8788, 3000 and 1880 are closed. The VM services and containers start by themselves with the VM. Start the lab with **Start** in `Greenhouse.exe`.
-- When `Greenhouse.exe` is open, stop the lab there, or stop Mosquitto first: the launcher restarts the panel, tunnel and log shipper while the VM and Mosquitto run.
+- The lab was stopped cleanly at 00:07 on the user's request and started again at 00:36 with the launcher script (81 s until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run. 0 rejected.
+- `Greenhouse.exe` is open. LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
+- **`logrotate.service` fixed (00:38).** It failed at midnight on 24 and 25 December, because the MySQL account `debian-sys-maint` did not exist: it was lost when the database was initialized again on 16 December. The account exists again with the password of `/etc/mysql/debian.cnf` and only the `RELOAD` privilege. A forced rotation of the MySQL logs and a run of the service pass; the VM has no failed units. The next timer run is on 26 December, 00:00. Copies of the VM made before this fix still have the fault.
+- To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
 - Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
+
+### Clean shutdown (25 Dec 2026, 00:07 +08:00)
+
+- Order: sensors and bridge, Mosquitto, nginx, Mobius, MySQL, then Control Panel, log shipper, SSH tunnel and VM. MySQL logged "Shutdown complete", VirtualBox showed `poweroff`. This run had forwarded 2008 readings and rejected 0.
 
 ### Last running state (checked 25 Dec 2026, 00:03 +08:00)
 
@@ -126,7 +130,6 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - LAN viewing is on, on purpose (user, 24 Dec): `8788`, `3000` and `1880` listen on `0.0.0.0`. Other devices cannot control the panel.
 - The Mosquitto service restarts after a failure.
 
-- **Open: `logrotate.service` in the VM fails at midnight** (seen on 24 and 25 December). Its MySQL step is refused: `Access denied for user 'debian-sys-maint'@'localhost'`. The password in `/etc/mysql/debian.cnf` does not match the database. The nginx logs were rotated. Telemetry is not affected. Not fixed yet.
 
 ### Earlier check (24 Dec 2026, 03:07 +08:00)
 
