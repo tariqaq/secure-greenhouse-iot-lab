@@ -64,27 +64,4 @@ namespace Greenhouse
             return Path.Combine(Path.GetDirectoryName(exe), Path.GetFileNameWithoutExtension(exe) + ".old.exe");
         }
     }
-
-    static class Settings
-    {
-        static string FilePath
-        {
-            get { return Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "GreenhouseLab", "settings"); }
-        }
-
-        public static bool Lan
-        {
-            get
-            {
-                try { return File.Exists(FilePath) && Array.IndexOf(File.ReadAllLines(FilePath), "lan=1") >= 0; }
-                catch (IOException) { return false; }
-                catch (UnauthorizedAccessException) { return false; }
-            }
-            set
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-                File.WriteAllText(FilePath, "lan=" + (value ? "1" : "0") + "\r\n");
-            }
-        }
-    }
 }

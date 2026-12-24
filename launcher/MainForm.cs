@@ -21,11 +21,10 @@ namespace Greenhouse
         readonly ManualResetEvent closing = new ManualResetEvent(false);
 
         readonly StatusList status = new StatusList("Mosquitto", "VM", "VM services", "Tunnel", "Log shipper", "Control Panel", "Sensors and bridge");
-        readonly Label need = new Label(), progress = new Label(), error = new Label(), note = new Label();
+        readonly Label need = new Label(), progress = new Label(), error = new Label();
         readonly FlatButton needButton = new FlatButton(""), start = new FlatButton("Start"), stop = new FlatButton("Stop"),
             update = new FlatButton("Update"), panel = new FlatButton("Control Panel"), grafana = new FlatButton("Grafana"),
             nodeRed = new FlatButton("Node-RED"), check = new FlatButton("Check");
-        readonly Switch lan = new Switch("LAN");
         readonly TextBox details = new TextBox();
         readonly NotifyIcon tray = new NotifyIcon();
         ToolStripItem trayStart, trayStop;
@@ -33,7 +32,7 @@ namespace Greenhouse
         Snapshot last;
         string busy;                  // action in progress, or null
         string needAction;
-        bool wanted, stoppedByUser, startFailed, activeLan, exiting, renamed;
+        bool wanted, stoppedByUser, startFailed, exiting, renamed;
         DateTime idleSince = DateTime.UtcNow;
         int behind;
         string blocked;
@@ -58,7 +57,7 @@ namespace Greenhouse
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Icon.ExtractAssociatedIcon(exe);
 
-            foreach (Label label in new[] { need, progress, error, note })
+            foreach (Label label in new[] { need, progress, error })
             {
                 label.UseMnemonic = false;
                 label.ForeColor = label == error ? Theme.Red : label == need ? Theme.Text : Theme.Muted;
@@ -73,11 +72,9 @@ namespace Greenhouse
             details.BackColor = Theme.Panel;
             details.ForeColor = Theme.Muted;
             details.HandleCreated += (s, e) => SetWindowTheme(details.Handle, "DarkMode_Explorer", null);
-            need.Visible = needButton.Visible = error.Visible = note.Visible = details.Visible = false;
-            Controls.AddRange(new Control[] { status, need, needButton, start, stop, update, panel, grafana, nodeRed, lan, check, note, progress, error, details });
+            need.Visible = needButton.Visible = error.Visible = details.Visible = false;
+            Controls.AddRange(new Control[] { status, need, needButton, start, stop, update, panel, grafana, nodeRed, check, progress, error, details });
 
-            lan.Checked = Settings.Lan;
-            lan.CheckedChanged += (s, e) => LanChanged();
             start.Click += (s, e) => StartLab();
             stop.Click += (s, e) => StopLab(null);
             update.Click += (s, e) => UpdateNow();
@@ -137,7 +134,7 @@ namespace Greenhouse
             Font old = Font;
             Font = new Font("Segoe UI", 13 * factor, GraphicsUnit.Pixel);
             details.Font = new Font("Consolas", 12 * factor, GraphicsUnit.Pixel);
-            status.Factor = lan.Factor = factor;
+            status.Factor = factor;
 
             int width = 380, pad = 16, inner = width - 2 * pad, gap = 8, third = (inner - 2 * gap) / 3, y = pad;
             Action<Control, int, int, int, int> place = (c, x, top, w, h) => c.SetBounds(S(x), S(top), S(w), S(h));
@@ -160,11 +157,9 @@ namespace Greenhouse
             place(panel, pad, y, third, 32);
             place(grafana, pad + third + gap, y, third, 32);
             place(nodeRed, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 32);
-            y += 32 + 12;
-            place(lan, pad, y, 90, 30);
-            place(check, pad + inner - third, y, third, 30);
-            place(note, pad + 92, y + 6, inner - 100 - third, 20);
-            y += 30 + 10;
+            y += 32 + gap;
+            place(check, pad, y, inner, 32);
+            y += 32 + 10;
 
             foreach (Label label in new[] { progress, error })
             {
@@ -217,7 +212,8 @@ namespace Greenhouse
         void Apply(Snapshot s)
         {
             last = s;
-            if (!wanted && !stoppedByUser && busy == null && s.AllUp) { wanted = true; activeLan = s.Lan; }
+            // An exposed port counts as running, so that supervision restarts it on 127.0.0.1
+            if (!wanted && !stoppedByUser && busy == null && (s.AllUp || s.Exposed)) wanted = true;
             if (s.AllUp) startFailed = false;
             ShowStatus();
             ShowMissing();
@@ -330,8 +326,7 @@ namespace Greenhouse
             }
             Buttons();
             ShowStatus();
-            bool useLan = action == "services" ? activeLan : lan.Checked && (action == "start" || action == "setup");
-            script.Run(action, useLan, file, line =>
+            script.Run(action, file, line =>
             {
                 string text = line.Trim();
                 if (text.Length == 0 || quiet) return;
@@ -380,8 +375,6 @@ namespace Greenhouse
             restarts.Clear();
             gaveUp.Clear();
             downFor.Clear();
-            activeLan = lan.Checked;
-            note.Visible = false;
             Run("start", null, result => { wanted = result.Ok; });
         }
 
@@ -390,7 +383,6 @@ namespace Greenhouse
             if (busy != null) return;
             stoppedByUser = true;
             wanted = startFailed = false;
-            note.Visible = false;
             Run("stop", null, after);
         }
 
@@ -408,16 +400,6 @@ namespace Greenhouse
                 }
             }
             else Run(action, null, null);
-        }
-
-        void LanChanged()
-        {
-            try { Settings.Lan = lan.Checked; }
-            catch (IOException e) { SetMessages(null, e.Message); }
-            catch (UnauthorizedAccessException e) { SetMessages(null, e.Message); }
-            bool running = wanted || busy == "start" || busy == "setup";
-            note.Text = "Applies at next start";
-            note.Visible = running && lan.Checked != activeLan;
         }
 
         void Open(string url)
@@ -472,7 +454,7 @@ namespace Greenhouse
         void CheckUpdates()
         {
             if (Program.NoUpdate || busy != null) return;
-            script.Run("update-check", false, null, null, result =>
+            script.Run("update-check", null, null, result =>
             {
                 if (!result.Ok) return; // no network: ask again later
                 int count;

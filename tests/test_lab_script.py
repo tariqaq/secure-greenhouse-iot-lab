@@ -128,16 +128,72 @@ class ScriptTests(unittest.TestCase):
                               "@(HiddenOwner @(@{ProcessId=7;CommandLine='node app'}) 3000).Count")
         self.assertEqual(out.split(), ["7", "0"], out)
 
-    def test_start_applies_the_lan_switch(self):
-        def run(lan, panel, tunnel):
-            code, out = functions("function Procs{1};function Good{};function StopPanel{'panel'|Write-Host};function EndProcesses($P){'tunnel'|Write-Host};"
-                                  f"function Panel($A){{@{{CommandLine='{panel}'}}}};function Tunnel($A){{@{{CommandLine='{tunnel}'}}}};$Lan={lan};MatchLan")
+    def services(self, exposed, which="'tunnel','panel'", elevated=""):
+        """Runs StartServices with a tunnel and panel already running, and returns what it did."""
+        mocks = ("$panel=$true;$tunnel=$true;function Procs{1};function Good{};"
+                 f"function ListenAddresses($Port){{if(@({exposed}) -contains $Port){{'0.0.0.0'}}else{{'127.0.0.1'}}}};"
+                 "function Panel{if($script:panel){'panel'}};function Tunnel{if($script:tunnel){'tunnel'}};function Shipper{'shipper'};"
+                 "function StopPanel{'stop panel'|Write-Host;$script:panel=$false};"
+                 "function EndProcesses($P){if($P){\"end $P\"|Write-Host;if($P -eq 'tunnel'){$script:tunnel=$false}}};"
+                 f"function Elevated($P){{@({elevated}) -contains \"$P\"}};"
+                 "function Feeders{};function Listening{$script:panel};"
+                 "function StartHidden($Exe,$A){\"start $Exe $($A -join ' ')\"|Write-Host;if($Exe -ne 'ssh'){$script:panel=$true}};"
+                 "$Python='python';$VmIp='vm';$SshOptions=@();")
+        code, out = functions(f"{mocks}StartServices @({which})|Out-Null")
+        self.assertEqual(code, 0, out)
+        return out.split("\n")[:-1]
+
+    def test_start_moves_programs_open_to_the_network_to_this_computer(self):
+        out = self.services("3000,8788")
+        self.assertEqual(out[:2], ["end tunnel", "stop panel"])
+        self.assertIn("-L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880", out[2])
+        self.assertEqual(out[3:], ["start python src/control_panel/server.py"])
+        self.assertEqual(self.services(""), [])
+        self.assertEqual(self.services("3000,8788", "'shipper'"), [])
+
+    def test_start_replaces_programs_with_administrator_rights(self):
+        out = self.services("", "'tunnel','shipper','panel'", "'tunnel','shipper','panel'")
+        self.assertEqual(out[:3], ["end tunnel", "end shipper", "stop panel"])
+        self.assertEqual(len([line for line in out if line.startswith("start ")]), 2, out)
+
+    def test_arguments_are_quoted_for_windows(self):
+        out = functions("'plain','C:\\a b\\x.py','say \"hi\"','end \\ ' | ForEach-Object { QuoteArgument $_ }")[1]
+        self.assertEqual(out.split("\n")[:-1], ["plain", '"C:\\a b\\x.py"', '"say \\"hi\\""', '"end \\ "'])
+
+    def test_programs_start_without_administrator_rights(self):
+        """Starts one short own process through Launch and reads its token."""
+        with tempfile.TemporaryDirectory(prefix="green house ") as folder:
+            code, out = functions(
+                f"$Repo='{folder}';$p=Launch 'ping' @('-n','30','127.0.0.1');"
+                "try{UserType;\"$(IsAdmin) $([Greenhouse.User]::Elevated($PID)) $([Greenhouse.User]::Elevated($p.Id))\"}"
+                "finally{Stop-Process -Id $p.Id -Force}")
             self.assertEqual(code, 0, out)
-            return out.split()
-        local, lan = ("server.py", "-L 127.0.0.1:3000:x"), ("server.py --lan", "-L 0.0.0.0:3000:x")
-        self.assertEqual(run("$false", *lan), ["panel", "tunnel"])
-        self.assertEqual(run("$true", *local), ["panel", "tunnel"])
-        self.assertEqual(run("$true", *lan) + run("$false", *local), [])
+            admin, mine, started = out.split()
+            self.assertEqual((mine, started), (admin, "False"), out)
+            if admin == "True":
+                # The error text of a program that stops right away still arrives
+                code, out = functions(f"$Repo='{folder}';StartHidden 'ping' @('-n','1','no-such-host.invalid')")
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("stopped right after starting", out)
+
+    def test_backup_timer_is_installed_and_checked(self):
+        files = "@(@{Local='deploy/monitoring/greenhouse-backup.timer';Remote='/etc/systemd/system/greenhouse-backup.timer';Text='a'})"
+        out = functions(f"(VmApplyScript {files} 's') -join [char]10")[1]
+        self.assertIn("systemctl daemon-reload", out)
+        self.assertIn("systemctl enable --now greenhouse-backup.timer", out)
+        self.assertIn("FAIL the backup timer was not enabled", out)
+
+    def test_check_fails_a_port_open_to_the_network(self):
+        mocks = ("$HostIp='h';$VmIp='v';$Python='p';function Step{};function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};"
+                 "function AdapterName{};function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};"
+                 "function Listening{$true};function PythonWorks{$true};function InVm{'inactive'};"
+                 "function ListenAddresses($Port){if($Port -eq 1880){'127.0.0.1';'192.168.1.5'}else{'127.0.0.1'}};CheckLab")
+        code, out = functions(mocks)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Node-RED 1880: open to the network, expected open", out)
+        self.assertIn("Grafana 3000: open\n", out)
+        self.assertIn("Control Panel 8788: open\n", out)
+        self.assertIn("VM backup timer: inactive, expected active", out)
 
     def test_start_applies_broker_files_left_by_a_declined_prompt(self):
         mocks = ("function Get-Service{@{Status='Running'}};function Listening{$true};function LogReadable{$true};function Good{};"

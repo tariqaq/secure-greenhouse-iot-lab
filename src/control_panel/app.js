@@ -82,7 +82,6 @@
   const CHECK_RESULTS = new Map(); // id -> {ok, detail}
   let CHECK_SUMMARY = "";
   let CHECK_SEEN = "";
-  let CHECKS_ALLOWED = false;
   let CHECK_CATALOG = [];
   let CHECK_RUNNING = null;
   let CHECK_ERROR = "";
@@ -151,11 +150,11 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function isFreshTelemetry(t, lastSeenMap, key, maxAgeMs = 30000, now = Date.now()) {
+  function isFreshTelemetry(t, lastSeenMap, key, maxAgeMs = 30000) {
     const rawTs = lastSeenMap?.[key] ?? t?.ts;
     const ms = parseTimestampMs(rawTs);
     if (ms == null) return false;
-    return (now - ms) <= maxAgeMs;
+    return (Date.now() - ms) <= maxAgeMs;
   }
 
   function formatBytes(n) {
@@ -657,9 +656,7 @@
       return false;
     }
     if (FIRST_SEEN[key]?.pid !== proc.pid) FIRST_SEEN[key] = { pid: proc.pid, at: Date.now() };
-    // Reading age by the panel's clock, so a viewer's wrong clock changes nothing
-    const now = parseTimestampMs(d.timestamp) ?? Date.now();
-    return Date.now() - FIRST_SEEN[key].at < 30000 || isFreshTelemetry(d.telemetry?.[key], d.last_seen_ts, key, 30000, now);
+    return Date.now() - FIRST_SEEN[key].at < 30000 || isFreshTelemetry(d.telemetry?.[key], d.last_seen_ts, key, 30000);
   }
 
   function computePipelineState(d) {
@@ -762,7 +759,6 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = await res.json();
       LAST_STATE = d;
-      document.body.classList.toggle("viewer", d.can_control === false);
 
       const procs = d.processes || {};
       const vm = d.vm_stats || {};
@@ -885,10 +881,7 @@
 
       // Sensors View (.sw switches + understated monospace live/offline/stopped status)
       const swEsp = document.getElementById("sw-esp32");
-      if (swEsp) {
-        swEsp.disabled = d.can_control === false;
-        if (swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
-      }
+      if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
 
       const sRows = [
         { key: "sensor01", short: "s01", hwLocked: st.isEsp32, active: st.sensor01Running },
@@ -935,7 +928,7 @@
         }
 
         if (sw) {
-          sw.disabled = item.hwLocked || d.can_control === false;
+          sw.disabled = item.hwLocked;
           if (sw.checked !== procRunning) sw.checked = procRunning;
         }
       }
@@ -1257,7 +1250,7 @@
     window.Greenhouse3D?.setCheck?.(CHECK_RUNNING); // the External Client shows while a check runs
     if (!panel || !list) return;
 
-    if (!CHECKS_ALLOWED || !CHECK_CATALOG.length) {
+    if (!CHECK_CATALOG.length) {
       panel.classList.add("hidden");
       return;
     }
@@ -1311,9 +1304,6 @@
 
   function syncCheckState(d) {
     if (!d) return;
-    if (d.can_control === false) {
-      CHECKS_ALLOWED = false;
-    }
     if ("check_running" in d) {
       const prevRunning = CHECK_RUNNING;
       CHECK_RUNNING = d.check_running || null;
@@ -1333,7 +1323,6 @@
       const res = await fetch("/api/checks", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      CHECKS_ALLOWED = Boolean(data.allowed);
       CHECK_CATALOG = Array.isArray(data.checks) ? data.checks : [];
       CHECK_RUNNING = data.running || null;
       if (!CHECK_RUNNING && data.last && data.last.ok === false && data.last.error) {
@@ -1343,13 +1332,12 @@
       else applyCheckResult(data.last);
       renderChecks();
     } catch {
-      CHECKS_ALLOWED = false;
       renderChecks();
     }
   }
 
   async function triggerCheck(id) {
-    if (isViewer() || !CHECKS_ALLOWED || CHECK_RUNNING) return;
+    if (CHECK_RUNNING) return;
     CHECK_ERROR = "";
     CHECK_RUNNING = id;
     clearCheckResults(id);
@@ -1624,11 +1612,7 @@
   /* ========================================================================
      Control Panel Actions & Markdown Docs Renderer
      ======================================================================== */
-  // Another device on the network only looks (body.viewer, from can_control): it sends no control request
-  const isViewer = () => document.body.classList.contains("viewer");
-
   async function sendControl(target, action) {
-    if (isViewer()) return;
     await fetch("/api/control", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1638,7 +1622,6 @@
   }
 
   async function sendMode(mode) {
-    if (isViewer()) return;
     await fetch("/api/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1944,7 +1927,6 @@
     });
 
     document.getElementById("btn-log-clear")?.addEventListener("click", async () => {
-      if (isViewer()) return;
       await fetch("/api/logs/clear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

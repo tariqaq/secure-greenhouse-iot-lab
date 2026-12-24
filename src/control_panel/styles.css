@@ -2159,13 +2159,6 @@ body:not([data-tab="live"]),
   }
 }
 
-/* Another device on the network: view only */
-body.viewer #btn-start-all,
-body.viewer #btn-stop-all,
-body.viewer #btn-log-clear,
-body.viewer #check-panel {
-  display: none;
-}
 .p-s:empty,
 .tile-s:empty {
   display: none;
@@ -2745,10 +2738,6 @@ body[data-tab="live"]:not(.is-scrolled, .no-scene) .lower::before {
 }
 
 /* Tells that there is more below; gone once the page scrolls */
-body.viewer .cue-checks,
-body:not(.viewer) .cue-metrics {
-  display: none;
-}
 body[data-tab="live"] .scroll-cue {
   position: fixed;
   bottom: 16px;
@@ -2822,10 +2811,6 @@ body[data-tab="live"] .stage-dock {
 }
 body[data-tab="live"] .chart-stage {
   margin-top: 12px;
-}
-/* A viewer has no Defense Checks: no empty box in their place */
-body.viewer[data-tab="live"] .chart-stage {
-  display: none;
 }
 body[data-tab="live"]:not(.no-scene) .lower::before {
   content: "";

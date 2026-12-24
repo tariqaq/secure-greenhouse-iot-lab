@@ -22,7 +22,7 @@ namespace Greenhouse
         public string Mosquitto = "missing"; // missing, running, pending, stopped
         public bool Listening, Permission = true, Keys = true, Python = true, VmFiles = true;
         public string Vm = "unknown";        // VirtualBox VMState, or missing, novbox, unknown
-        public bool Grafana, NodeRed, PanelPort, Lan;
+        public bool Grafana, NodeRed, PanelPort, Exposed; // Exposed: one of the three ports listens beyond 127.0.0.1
         public Dictionary<string, object> State; // /api/state, null when the panel does not answer
         public bool? ShipperFound;               // from the process list, only read without the panel
 
@@ -125,11 +125,12 @@ namespace Greenhouse
         static void ReadListeners(Snapshot s, List<string> listeners)
         {
             s.Listening = listeners.Contains(HostIp + ":" + MqttPort);
-            Func<int, bool> local = port => listeners.Contains("127.0.0.1:" + port) || listeners.Contains("0.0.0.0:" + port);
+            Func<int, bool> local = port => listeners.Contains("127.0.0.1:" + port);
             s.Grafana = local(3000);
             s.NodeRed = local(1880);
             s.PanelPort = local(8788);
-            s.Lan = listeners.Contains("0.0.0.0:8788");
+            s.Exposed = listeners.Exists(end => (end.EndsWith(":3000") || end.EndsWith(":1880") || end.EndsWith(":8788"))
+                && !end.StartsWith("127.0.0.1:"));
         }
 
         static void ReadService(Snapshot s)
@@ -243,10 +244,10 @@ namespace Greenhouse
             return "\"" + value + (value.EndsWith("\\") ? "\\" : "") + "\"";
         }
 
-        public void Run(string action, bool lan, string file, Action<string> onLine, Action<ScriptResult> done)
+        public void Run(string action, string file, Action<string> onLine, Action<ScriptResult> done)
         {
             string args = "-NoProfile -ExecutionPolicy Bypass -File " + Quote(path) + " -Action " + action + " -Base " + Quote(baseDir)
-                + (lan ? " -Lan" : "") + (file == null ? "" : " -File " + Quote(file));
+                + (file == null ? "" : " -File " + Quote(file));
             var thread = new Thread(() =>
             {
                 ScriptResult result = Execute(args, line => Post(() => { if (onLine != null) onLine(line); }));

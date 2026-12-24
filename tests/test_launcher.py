@@ -1,5 +1,6 @@
 import hashlib
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -33,6 +34,21 @@ class LauncherTest(unittest.TestCase):
         self.assertLess(len(data), 300_000)
         self.assertIn(b'level="requireAdministrator"', data)
         self.assertIn(b"PerMonitorV2", data)
+
+    def test_only_127_0_0_1_counts_as_running(self):
+        # Calls the port reading of the built exe. No window opens.
+        code = ("$ErrorActionPreference='Stop';"
+                f"$a=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes('{EXE}'));"
+                "$f=[Reflection.BindingFlags]'NonPublic,Static';"
+                "$read=$a.GetType('Greenhouse.Probe').GetMethod('ReadListeners',$f);"
+                "foreach($ip in '127.0.0.1','0.0.0.0'){"
+                "$s=[Activator]::CreateInstance($a.GetType('Greenhouse.Snapshot'),$true);"
+                "$list=[Collections.Generic.List[string]]@(\"${ip}:3000\",\"${ip}:1880\",\"${ip}:8788\");"
+                "$read.Invoke($null,[object[]]@($s,$list));"
+                "\"$($s.Grafana) $($s.NodeRed) $($s.PanelPort) $($s.Exposed)\"}")
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", code],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.stdout.split("\n")[:-1], ["True True True False", "False False False True"], out.stderr)
 
     def test_no_forbidden_calls(self):
         # A bare connection to 8883 shows up as a rejected client, and the VM settings are the user's

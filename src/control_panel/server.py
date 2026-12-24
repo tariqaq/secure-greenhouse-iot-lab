@@ -2,13 +2,11 @@
 """Smart Greenhouse Control Panel — non-blocking stdlib HTTP server."""
 
 from collections import deque
-import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -29,11 +27,10 @@ except ImportError:
     import exporters
     import security_checks
 
-HOST = "127.0.0.1"  # --lan listens on every interface; other devices are view-only
+HOST = "127.0.0.1"
 PORT = 8788
 VM_STALE_SECONDS = 15
 LOG_TAIL_BYTES = 262144
-LOCAL_ONLY_PATHS = ("/api/control", "/api/mode", "/api/logs/clear", "/api/check")
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent.parent
 INDEX_FILE = BASE_DIR / "index.html"
@@ -975,25 +972,21 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             raise ValueError("JSON body must be an object")
         return parsed
 
-    def _is_local(self) -> bool:
-        """True for a browser on this computer, by loopback or by its own LAN address."""
-        client = self.client_address[0]
-        return client.startswith("127.") or client == self.connection.getsockname()[0]
+    def _is_own_host(self) -> bool:
+        """True if the Host header names this computer. Another name is refused (DNS rebinding)."""
+        ports = {PORT, self.server.server_address[1]}
+        return self.headers.get("Host", "").lower() in {f"{n}:{p}" for n in ("127.0.0.1", "localhost") for p in ports}
 
     def _is_same_site(self) -> bool:
-        """Refuse control requests that another website makes through this browser."""
-        host = self.headers.get("Host", "")
-        name = urlparse(f"//{host}").hostname or ""
-        try:
-            ipaddress.ip_address(name)
-        except ValueError:
-            if name not in ("localhost", socket.gethostname().lower()):
-                return False
+        """Refuse requests that another website makes through this browser."""
         origin = self.headers.get("Origin")
-        return origin is None or urlparse(origin).netloc == host
+        return self._is_own_host() and (origin is None or urlparse(origin).netloc == self.headers["Host"])
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path.startswith("/api/") and not self._is_own_host():
+            self._send_json(403, {"error": "Forbidden host"})
+            return
         if parsed.path in STATIC_FILES:
             fpath, ctype = STATIC_FILES[parsed.path]
             if not fpath.exists():
@@ -1001,12 +994,10 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, ctype, fpath.read_bytes())
         elif parsed.path == "/api/state":
-            self._send_json(200, {**build_state(), "can_control": self._is_local()})
+            self._send_json(200, build_state())
         elif parsed.path == "/api/checks":
             chk_status = CHECKS.status()
             self._send_json(200, {
-                "host_only": True,
-                "allowed": self._is_local(),
                 "running": chk_status["running"],
                 "last": chk_status["last"],
                 "checks": security_checks.list_checks(),
@@ -1031,8 +1022,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             return True
 
     def _stream_events(self):
-        # Separate limits, so LAN viewers cannot use up the slots of the host
-        slots = self.server.event_slots if self._is_local() else self.server.lan_event_slots
+        slots = self.server.event_slots
         if not slots.acquire(blocking=False):
             self._send_json(503, {"error": "Too many event clients"})
             return
@@ -1075,10 +1065,7 @@ class ControlPanelHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": str(exc) or "Invalid JSON"})
             return
 
-        if parsed.path in LOCAL_ONLY_PATHS and not self._is_local():
-            self._send_json(403, {"ok": False, "error": "Controls are available on the host computer only"})
-            return
-        if parsed.path in LOCAL_ONLY_PATHS and not self._is_same_site():
+        if not self._is_same_site():
             self._send_json(403, {"ok": False, "error": "Request came from another site"})
             return
 
@@ -1131,7 +1118,6 @@ class PanelServer(ThreadingHTTPServer):
 
     def __init__(self, *args, **kwargs):
         self.event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
-        self.lan_event_slots = threading.BoundedSemaphore(MAX_EVENT_CLIENTS)
         super().__init__(*args, **kwargs)
 
     def server_bind(self):
@@ -1165,11 +1151,8 @@ def kill_children_on_exit():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Smart Greenhouse Control Panel")
-    parser.add_argument("--lan", action="store_true", help="let other devices on the network view the panel")
-    host = "0.0.0.0" if parser.parse_args().lan else HOST
     try:
-        server = PanelServer((host, PORT), ControlPanelHandler)
+        server = PanelServer((HOST, PORT), ControlPanelHandler)
     except OSError:
         raise SystemExit(f"Port {PORT} is already in use. Is the panel already running?")
     kill_children_on_exit()
@@ -1177,7 +1160,7 @@ def main():
     BROKER.start()
     MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, "192.168.56.1", 8883,
                                           PKI_DIR / "ca.crt", PKI_DIR / "dashboard.crt", PKI_DIR / "dashboard.key")
-    print(f"Smart Greenhouse Control Panel listening on http://{host}:{PORT}", flush=True)
+    print(f"Smart Greenhouse Control Panel listening on http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()
     finally:

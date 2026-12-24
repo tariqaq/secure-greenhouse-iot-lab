@@ -46,38 +46,6 @@ namespace Greenhouse
         }
     }
 
-    class Switch : CheckBox
-    {
-        public float Factor = 1;
-
-        public Switch(string text)
-        {
-            Text = text;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(Theme.Back);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float h = 18 * Factor, w = 34 * Factor, y = (Height - h) / 2, knob = h - 6 * Factor;
-            using (var path = new GraphicsPath())
-            {
-                path.AddArc(1, y, h, h, 90, 180);
-                path.AddArc(w - h, y, h, h, 270, 180);
-                path.CloseFigure();
-                using (var fill = new SolidBrush(Checked ? Theme.Text : Theme.Line)) g.FillPath(fill, path);
-                if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Muted)) g.DrawPath(pen, path);
-            }
-            using (var dot = new SolidBrush(Checked ? Theme.Back : Theme.Muted))
-                g.FillEllipse(dot, Checked ? w - knob - 3 * Factor : 1 + 3 * Factor, y + 3 * Factor, knob, knob);
-            int left = (int)(w + 8 * Factor);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(left, 0, Width - left, Height), Theme.Text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        }
-    }
-
     enum Light { Off, Green, Amber, Red }
 
     class StatusList : Control

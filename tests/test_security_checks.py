@@ -380,8 +380,6 @@ class SecurityCheckEndpointTests(unittest.TestCase):
     def test_get_checks_and_state_fields(self):
         status, data = self._request("GET", "/api/checks")
         self.assertEqual(status, 200)
-        self.assertTrue(data["host_only"])
-        self.assertTrue(data["allowed"])
         self.assertIsNone(data["running"])
         self.assertIsNone(data["last"])
         self.assertEqual(len(data["checks"]), len(security_checks.CHECK_IDS))
@@ -391,16 +389,6 @@ class SecurityCheckEndpointTests(unittest.TestCase):
         self.assertIn("check_running", state)
         self.assertIn("last_check", state)
         self.assertIsNone(state["check_running"])
-
-    def test_post_check_host_only_403_for_lan_viewer(self):
-        with mock.patch.object(server.ControlPanelHandler, "_is_local", return_value=False):
-            status, data = self._request("POST", "/api/check", {"id": "no-cert"})
-            self.assertEqual(status, 403)
-            self.assertFalse(data["ok"])
-
-            status, info = self._request("GET", "/api/checks")
-            self.assertEqual(status, 200)
-            self.assertFalse(info["allowed"])
 
     def test_post_check_csrf_origin_403(self):
         status, data = self._request(

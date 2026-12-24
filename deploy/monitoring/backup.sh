@@ -23,15 +23,33 @@ set -a +u
 . "${MONITORING_DIR}/.env"
 set +a -u
 
+if [ ! -r "${MOBIUS_SECRET_FILE}" ]; then
+  echo "ERROR: ${MOBIUS_SECRET_FILE} not readable" >&2
+  exit 1
+fi
+
+mkdir -p "${BACKUP_ROOT}"
+chmod 0700 "${BACKUP_ROOT}"
+# one run at a time; a second run waits
+exec 9<"${BACKUP_ROOT}"
+flock -w 600 9
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-DEST="${BACKUP_ROOT}/${STAMP}"
-mkdir -p "${BACKUP_ROOT}" "${DEST}"
-chmod 0700 "${BACKUP_ROOT}" "${DEST}"
+FINAL="${BACKUP_ROOT}/${STAMP}"
+DEST="${BACKUP_ROOT}/.partial-${STAMP}"
+CONTAINER_TMP="/tmp/influx-backup-${STAMP}"
+cleanup() {
+  rm -rf "${DEST}"
+  docker exec "${INFLUX_CONTAINER}" rm -rf "${CONTAINER_TMP}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+# left over from a run that was cut off by power loss
+rm -rf "${BACKUP_ROOT}"/.partial-*
+mkdir "${DEST}"
 
 # 1. InfluxDB 2.7 bucket backup (token passed inside container env, never printed)
-CONTAINER_TMP="/tmp/influx-backup-${STAMP}"
 docker exec "${INFLUX_CONTAINER}" sh -c \
-  'rm -rf "$1" && influx backup "$1" --org "$DOCKER_INFLUXDB_INIT_ORG" --bucket "$DOCKER_INFLUXDB_INIT_BUCKET" --token "$DOCKER_INFLUXDB_INIT_ADMIN_TOKEN" >/dev/null' \
+  'rm -rf /tmp/influx-backup-* && INFLUX_TOKEN="$DOCKER_INFLUXDB_INIT_ADMIN_TOKEN" influx backup "$1" --org "$DOCKER_INFLUXDB_INIT_ORG" --bucket "$DOCKER_INFLUXDB_INIT_BUCKET" >/dev/null' \
   _ "${CONTAINER_TMP}"
 docker cp "${INFLUX_CONTAINER}:${CONTAINER_TMP}" "${DEST}/influxdb" >/dev/null
 docker exec "${INFLUX_CONTAINER}" rm -rf "${CONTAINER_TMP}"
@@ -40,19 +58,17 @@ rm -rf "${DEST}/influxdb"
 chmod 0600 "${DEST}/influxdb-${INFLUX_BUCKET:-security}.tar.gz"
 
 # 2. Mobius MySQL dump (MYSQL_PWD loaded from secret file, never passed on CLI)
-if [ -r "${MOBIUS_SECRET_FILE}" ]; then
-  MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MOBIUS_SECRET_FILE}")"
-  export MYSQL_PWD
-  mysqldump --single-transaction --routines --triggers -h 127.0.0.1 -u "${MYSQL_USER}" "${MYSQL_DB}" \
-    | gzip -c > "${DEST}/${MYSQL_DB}.sql.gz"
-  unset MYSQL_PWD
-  chmod 0600 "${DEST}/${MYSQL_DB}.sql.gz"
-else
-  echo "WARN: ${MOBIUS_SECRET_FILE} not readable; skipping MySQL backup" >&2
-fi
+MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MOBIUS_SECRET_FILE}")"
+export MYSQL_PWD
+mysqldump --single-transaction --routines --triggers -h 127.0.0.1 -u "${MYSQL_USER}" "${MYSQL_DB}" \
+  | gzip -c > "${DEST}/${MYSQL_DB}.sql.gz"
+unset MYSQL_PWD
+chmod 0600 "${DEST}/${MYSQL_DB}.sql.gz"
+
+mv -T "${DEST}" "${FINAL}"
 
 # 3. Prune snapshots older than RETENTION_DAYS (aligned with SR-06 30-day policy)
 find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -mtime "+${RETENTION_DAYS}" -exec rm -rf {} +
 
-echo "BACKUP_OK dir=${DEST}"
-ls -lh "${DEST}"
+echo "BACKUP_OK dir=${FINAL}"
+ls -lh "${FINAL}"

@@ -1,4 +1,5 @@
 import csv
+import http.client
 from http.server import ThreadingHTTPServer
 import io
 import json
@@ -446,6 +447,42 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
                 urllib.request.urlopen(req, timeout=5)
             self.assertEqual(caught.exception.code, 403)
 
+    def _status(self, method, path, headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            body = json.dumps({"mode": "virtual"}).encode("utf-8") if method == "POST" else None
+            conn.request(method, path, body=body, headers=headers)
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
+    def test_foreign_host_and_origin_are_refused(self):
+        with mock.patch.object(server, "MANAGER") as manager, \
+             mock.patch.object(server, "build_state", return_value={}):
+            for host in ("evil.example", f"evil.example:{self.port}", "192.168.56.1:8788", "127.0.0.1:1"):
+                self.assertEqual(self._status("GET", "/api/state", {"Host": host}), 403, host)
+                self.assertEqual(self._status("POST", "/api/mode", {"Host": host}), 403, host)
+            self.assertEqual(self._status("POST", "/api/mode", {"Origin": "http://evil.example"}), 403)
+            self.assertEqual(manager.mock_calls, [])
+
+    def test_requests_from_this_computer_are_accepted(self):
+        with mock.patch.object(server, "MANAGER") as manager, \
+             mock.patch.object(server, "build_state", return_value={}):
+            manager.set_mode.return_value = {"ok": True}
+            for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", "127.0.0.1:8788", "localhost:8788"):
+                self.assertEqual(self._status("GET", "/api/state", {"Host": host}), 200, host)
+                self.assertEqual(self._status("POST", "/api/mode", {"Host": host, "Origin": f"http://{host}"}), 200, host)
+                self.assertEqual(self._status("POST", "/api/mode", {"Host": host}), 200, host)
+
+    def test_panel_binds_loopback_only(self):
+        # A launcher from before 25 December 2026 still passes --lan during its update
+        for arguments in (["server.py"], ["server.py", "--lan"]):
+            with mock.patch("sys.argv", arguments), \
+                 mock.patch.object(server, "PanelServer", side_effect=OSError) as panel:
+                with self.assertRaises(SystemExit):
+                    server.main()
+            self.assertEqual(panel.call_args.args[0], ("127.0.0.1", server.PORT))
+
     def _request(self, method: str, path: str, body: dict | None = None):
         data = json.dumps(body).encode("utf-8") if body is not None else None
         headers = {"Content-Type": "application/json"} if data is not None else {}
@@ -521,23 +558,6 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
                 self.assertEqual(hdrs_pdf.get("Content-Type"), "application/pdf")
                 self.assertRegex(hdrs_pdf.get("Content-Disposition", ""), r'attachment; filename="greenhouse-report-\d{8}-\d{6}Z\.pdf"')
                 self.assertTrue(raw_pdf.startswith(b"%PDF-"))
-
-    def test_other_devices_are_view_only(self):
-        with mock.patch.object(server.ControlPanelHandler, "_is_local", return_value=False), \
-             mock.patch.object(server, "MANAGER") as manager, \
-             mock.patch.object(server, "build_state", return_value={}):
-            for path, body in (
-                ("/api/control", {"target": "all", "action": "stop"}),
-                ("/api/mode", {"mode": "esp32"}),
-                ("/api/logs/clear", {}),
-            ):
-                st, _, _ = self._request("POST", path, body)
-                self.assertEqual(st, 403, path)
-            manager.assert_not_called()
-            self.assertEqual(manager.mock_calls, [])
-            st, _, raw = self._request("GET", "/api/state")
-            self.assertEqual(st, 200)
-            self.assertFalse(json.loads(raw.decode("utf-8"))["can_control"])
 
     def test_http_validation_errors(self):
         st, _, raw = self._request("POST", "/api/export/csv", {"datasets": ["invalid_ds"]})

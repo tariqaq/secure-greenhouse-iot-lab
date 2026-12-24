@@ -2009,12 +2009,12 @@ class GreenhouseScene {
       if (this._pendingEvents.length > MAX_PACKETS) this._pendingEvents.shift();
       return;
     }
-    // Age is measured against the freshest event seen, so a viewer's wrong clock drops nothing
+    // Age is measured against the freshest event seen, so a wrong browser clock drops nothing
     const lag = Date.now() / 1000 - Number(ev.ts);
     if (Number.isFinite(lag)) {
       this._clockSkew = Math.min(this._clockSkew, lag);
       if (lag - this._clockSkew > 2) {
-        // A short run of old events is a replay; if it lasts, the viewer's clock was corrected
+        // A short run of old events is a replay; if it lasts, the clock was corrected
         const now = performance.now();
         this._staleSince ||= now;
         if (now - this._staleSince < 3000) return;

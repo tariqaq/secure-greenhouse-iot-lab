@@ -2,7 +2,6 @@
 param(
     [ValidateSet('setup', 'start', 'stop', 'check', 'admin', 'grant', 'import-keys', 'import-vm', 'update-check', 'update', 'services')][string]$Action = 'setup',
     [string]$Base,
-    [switch]$Lan,
     [switch]$NoBrowser,
     [string]$File,
     [string]$LabUser = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -74,6 +73,12 @@ function Listening([string]$Address, [int]$Port) {
     $false
 }
 
+# The Control Panel, Grafana and Node-RED are for this computer only
+function ListenAddresses([int]$Port) {
+    @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $Port } | ForEach-Object { "$($_.Address)" })
+}
+function Exposed([int[]]$Ports) { [bool]($Ports | ForEach-Object { ListenAddresses $_ } | Where-Object { $_ -ne '127.0.0.1' }) }
+
 function AdapterName {
     $name = $null
     foreach ($line in (VBox list hostonlyifs)) {
@@ -124,15 +129,141 @@ function StopPanel {
     EndProcesses (Monitors $all)
 }
 
+# Starts a program with the normal rights of the signed-in user, taken from the desktop shell
+function UserType {
+    if ('Greenhouse.User' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Greenhouse
+{
+    public static class User
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct StartupInfo
+        {
+            public int Size;
+            public IntPtr Reserved, Desktop, Title;
+            public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+            public short Show, ReservedSize;
+            public IntPtr ReservedData, Input, Output, Error;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ProcessInformation { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int id);
+        [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr thread);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int needed);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr token, int access, IntPtr attributes, int level, int type, out IntPtr copy);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateProcessWithTokenW(IntPtr token, int logon, string application, StringBuilder command, int flags,
+            IntPtr environment, string folder, ref StartupInfo startup, out ProcessInformation started);
+
+        static IntPtr Token(int id, int access)
+        {
+            IntPtr process = OpenProcess(0x1000, false, id), token;
+            if (process == IntPtr.Zero) throw new Win32Exception();
+            try
+            {
+                if (!OpenProcessToken(process, access, out token)) throw new Win32Exception();
+                return token;
+            }
+            finally { CloseHandle(process); }
+        }
+
+        public static bool Elevated(int id)
+        {
+            IntPtr token;
+            try { token = Token(id, 0x8); }
+            catch (Win32Exception) { return false; } // it has ended
+            try
+            {
+                int elevated, needed;
+                if (!GetTokenInformation(token, 20, out elevated, 4, out needed)) throw new Win32Exception();
+                return elevated != 0;
+            }
+            finally { CloseHandle(token); }
+        }
+
+        public static Process Start(string command, string folder)
+        {
+            int shell;
+            GetWindowThreadProcessId(GetShellWindow(), out shell);
+            if (shell == 0) throw new InvalidOperationException("No desktop shell is running");
+            if (Elevated(shell)) throw new InvalidOperationException("The desktop has administrator rights. Turn on User Account Control.");
+            IntPtr token = Token(shell, 0x2), copy;
+            try
+            {
+                if (!DuplicateTokenEx(token, 0x18B, IntPtr.Zero, 2, 1, out copy)) throw new Win32Exception();
+            }
+            finally { CloseHandle(token); }
+            try
+            {
+                var startup = new StartupInfo { Flags = 1 }; // use Show, which is 0: hidden
+                startup.Size = Marshal.SizeOf(startup);
+                ProcessInformation started;
+                // Suspended until .NET holds a handle, so that an early exit can still be seen
+                if (!CreateProcessWithTokenW(copy, 0, null, new StringBuilder(command), 0x4, IntPtr.Zero, folder, ref startup, out started))
+                    throw new Win32Exception();
+                Process process = Process.GetProcessById(started.ProcessId);
+                IntPtr held = process.Handle;
+                ResumeThread(started.Thread);
+                CloseHandle(started.Thread);
+                CloseHandle(started.Process);
+                return process;
+            }
+            finally { CloseHandle(copy); }
+        }
+    }
+}
+'@
+}
+
+function Elevated($Processes) {
+    if (-not (IsAdmin)) { return $false }
+    UserType
+    [bool](@($Processes | Where-Object { $_ }) | Where-Object { [Greenhouse.User]::Elevated($_.ProcessId) })
+}
+
+# Quoting as CommandLineToArgvW reads it
+function QuoteArgument([string]$Text) {
+    if ($Text -and $Text -notmatch '[\s"]') { return $Text }
+    '"' + (($Text -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+
+# Lab programs never get administrator rights. $Errors collects what the program prints.
+function Launch([string]$Exe, [string[]]$Arguments, [string]$Errors) {
+    if (-not (IsAdmin)) {
+        $redirect = @{}
+        if ($Errors) { $redirect = @{ RedirectStandardError = $Errors; RedirectStandardOutput = "$Errors.out" } }
+        return Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru @redirect
+    }
+    $path = @(Get-Command $Exe -CommandType Application)[0].Source
+    $line = (@($path) + $Arguments | ForEach-Object { QuoteArgument $_ }) -join ' '
+    # Only cmd can redirect for a program that is started with another token
+    if ($Errors) { $line = """$env:ComSpec"" /d /s /c ""$line 2>""$Errors"" >""$Errors.out""""" }
+    try { UserType; [Greenhouse.User]::Start($line, $Repo) }
+    catch { throw "Could not start $Exe without administrator rights: $($_.Exception.GetBaseException().Message)" }
+}
+
 # Arguments must not contain spaces: Start-Process does not quote them
 function StartHidden([string]$Exe, [string[]]$Arguments) {
-    $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru
+    $proc = Launch $Exe $Arguments
     if (-not $proc.WaitForExit(4000)) { return }
     # Run it once more only to read the error. A normal start keeps its own hidden window.
     $name = if ($Arguments[0] -like '*.py') { [IO.Path]::GetFileNameWithoutExtension($Arguments[0]) } else { 'SSH tunnel' }
     $errors = Join-Path $env:TEMP 'greenhouse-error.log'
-    $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -PassThru -RedirectStandardError $errors -RedirectStandardOutput "$errors.out"
-    if (-not $proc.WaitForExit(8000)) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    $proc = Launch $Exe $Arguments $errors
+    # The whole tree, because the program can be a child of cmd
+    if (-not $proc.WaitForExit(8000)) { & taskkill.exe /T /F /PID $proc.Id | Out-Null }
     $reason = Get-Content -LiteralPath $errors -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 1
     throw "$name stopped right after starting. $reason Details: $errors"
 }
@@ -142,12 +273,14 @@ function LogReadable {
     try { [IO.File]::Open($BrokerLog, 'Open', 'Read', 'ReadWrite, Delete').Close(); $true } catch { $false }
 }
 
-# Starts only what is missing. Returns $true when the panel was started.
+# Starts only what is missing, and restarts what is open to the network or has administrator rights. Returns $true when the panel was started.
 function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
+    if ($Which -contains 'tunnel' -and ((Exposed 3000, 1880) -or (Elevated (Tunnel)))) { EndProcesses (Tunnel) }
+    if ($Which -contains 'shipper' -and (Elevated (Shipper))) { EndProcesses (Shipper) }
+    if ($Which -contains 'panel' -and (Panel) -and ((Exposed 8788) -or (Elevated (Panel)))) { StopPanel }
     $all = Procs
     if ($Which -contains 'tunnel' -and -not (Tunnel $all)) {
-        $bind = if ($Lan) { '0.0.0.0' } else { '127.0.0.1' }
-        StartHidden 'ssh' (@('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-L', "${bind}:3000:127.0.0.1:3000", '-L', "${bind}:1880:127.0.0.1:1880") + $SshOptions + "labadmin@$VmIp")
+        StartHidden 'ssh' (@('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-L', '127.0.0.1:3000:127.0.0.1:3000', '-L', '127.0.0.1:1880:127.0.0.1:1880') + $SshOptions + "labadmin@$VmIp")
         Good 'SSH tunnel started'
     }
     if ($Which -contains 'shipper' -and -not (Shipper $all)) {
@@ -157,21 +290,13 @@ function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
     if ($Which -notcontains 'panel' -or (Panel $all)) { return $false }
     if (Listening '127.0.0.1' 8788) { throw 'Port 8788 is used by another program' }
     EndProcesses (Feeders $all)
-    StartHidden $Python (@('src/control_panel/server.py') + $(if ($Lan) { '--lan' }))
+    StartHidden $Python @('src/control_panel/server.py')
     for ($i = 0; $i -lt 20 -and -not (Listening '127.0.0.1' 8788); $i++) { Start-Sleep 1 }
     if (-not (Listening '127.0.0.1' 8788)) { throw 'The Control Panel does not listen on 8788' }
     Good 'Control Panel started'
     $true
 }
 
-# Start keeps running programs, except those that listen on the wrong side of the LAN switch
-function MatchLan {
-    $all = Procs
-    $open = @(Panel $all | Where-Object { [bool]($_.CommandLine -match '--lan') -ne [bool]$Lan })
-    if ($open) { StopPanel; Good 'Control Panel stopped to change LAN access' }
-    $open = @(Tunnel $all | Where-Object { [bool]($_.CommandLine -match '0\.0\.0\.0:3000') -ne [bool]$Lan })
-    if ($open) { EndProcesses $open; Good 'SSH tunnel stopped to change LAN access' }
-}
 function LfText([string]$Path) { [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path)).Replace("$([char]13)", '') }
 
 function SameFile([string]$A, [string]$B) {
@@ -534,6 +659,7 @@ function VmFiles {
     }
     $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
     $map += , @('deploy\platform\grub-greenhouse.cfg', '/etc/default/grub.d/99-greenhouse.cfg')
+    foreach ($name in @('greenhouse-backup.service', 'greenhouse-backup.timer')) { $map += , @("deploy\monitoring\$name", "/etc/systemd/system/$name") }
     $map += , @('src\logshipper.py', '/opt/greenhouse-logshipper/logshipper.py')
     $map += , @('deploy\platform\greenhouse-logshipper.service', '/etc/systemd/system/greenhouse-logshipper.service')
     foreach ($pair in $map) {
@@ -585,6 +711,10 @@ function VmApplyScript($Files, [string]$Stamp) {
     $names = @($Files | ForEach-Object { $_.Local })
     if ($names -match 'grub-greenhouse\.cfg$') { "update-grub >/dev/null 2>&1 || { echo 'FAIL update-grub failed'; fail=1; }" }
     if ($names -match 'greenhouse-logshipper\.service$') { 'systemctl daemon-reload || fail=1' }
+    if ($names -match 'greenhouse-backup\.(service|timer)$') {
+        'systemctl daemon-reload || fail=1'
+        "systemctl enable --now greenhouse-backup.timer >/dev/null 2>&1 || { echo 'FAIL the backup timer was not enabled'; fail=1; }"
+    }
     if ($names -match 'logshipper') { "systemctl restart greenhouse-logshipper || { echo 'FAIL the log shipper did not restart'; fail=1; }" }
     if ($names -match 'compose\.yaml$') { "(cd /home/labadmin/monitoring && docker compose up -d) >/dev/null 2>&1 || { echo 'FAIL docker compose up failed'; fail=1; }" }
     $containers = @()
@@ -681,7 +811,6 @@ function StartLab {
     if ($drift -gt 30) { Warn "The VM clock is $drift s away from Windows. Certificates and graphs can fail." }
 
     if (-not (PackagesCurrent)) { try { InstallPackages } catch { Warn $_.Exception.Message } }
-    MatchLan
     StartServices | Out-Null
     PanelControl 'start'
     for ($i = 0; $i -lt 30; $i++) {
@@ -769,7 +898,9 @@ function CheckLab {
     $rows += , @('Plain MQTT 1883', 'closed', "$(if (Listening $HostIp 1883) { 'open' } else { 'closed' })")
     $rows += , @('VM SSH 22', 'open', "$(if (PortOpen $VmIp 22) { 'open' } else { 'closed' })")
     $rows += , @('VM nginx 8443', 'open', "$(if (PortOpen $VmIp 8443) { 'open' } else { 'closed' })")
-    foreach ($item in @(@('Grafana 3000', 3000), @('Node-RED 1880', 1880), @('Control Panel 8788', 8788))) { $rows += , @($item[0], 'open', "$(if (Listening '127.0.0.1' $item[1]) { 'open' } else { 'closed' })") }
+    $timer = "$(InVm 'systemctl is-active greenhouse-backup.timer')"
+    $rows += , @('VM backup timer', 'active', $(if ($timer) { $timer } else { 'unknown' }))
+    foreach ($item in @(@('Grafana 3000', 3000), @('Node-RED 1880', 1880), @('Control Panel 8788', 8788))) { $rows += , @($item[0], 'open', "$(if (Exposed $item[1]) { 'open to the network' } elseif (Listening '127.0.0.1' $item[1]) { 'open' } else { 'closed' })") }
     $rows += , @('Python environment', 'works', "$(if (PythonWorks $Python 'import paho.mqtt, requests, cryptography') { 'works' } else { 'broken' })")
     $bad = 0
     foreach ($row in $rows) {
@@ -854,8 +985,6 @@ function ApplyUpdate([string[]]$Changed) {
     $shipper = (Shipper $all) -and ($packages -or $Changed -contains 'src/logshipper.py')
     $tunnel = (Tunnel $all) -and $Changed -contains 'launcher/greenhouse.ps1'
     $sensors = $panel -and (SensorsRunning)
-    # Restarted the way they were running
-    if ((Panel $all).CommandLine -match '--lan') { $script:Lan = $true }
     # Stopped before pip, which cannot replace a module that is loaded
     if ($panel) { StopPanel }
     if ($shipper) { EndProcesses (Shipper) }
