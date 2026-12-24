@@ -424,13 +424,18 @@
     if (WIDE.matches) {
       // The camera column stands right under the readings
       document.querySelector("#view-live .chart-bar").style.top = `${Math.round(box(".hero-r").bottom + y + 20)}px`;
-      // The labels keep inside this area: unless heading and readings are far apart, it starts below both
-      const l = box(".hero-l");
-      const r = box(".hero-r");
-      if (r.left - l.right < 1100) top = Math.max(top, l.bottom + y, r.bottom + y);
       // The same area with Events open or collapsed, so the camera stays still
       if (events) left = events.getBoundingClientRect().right;
       right = width - box("#view-live .chart-bar").left;
+      // The labels keep inside this area: unless heading and readings are far apart, it starts below
+      // what reaches into it. Beside Events that is only the heading
+      const l = box(".hero-l");
+      const r = box(".hero-r");
+      if (r.left - l.right < 1100) {
+        const parts = [...document.querySelectorAll(".hero-l > *, .hero-r")].map(el => el.getBoundingClientRect());
+        const inside = parts.filter(p => p.right > left + 4 && p.left < width - right - 4);
+        top = Math.max(top, ...inside.map(p => p.bottom + y + 8));
+      }
     } else {
       top = box(".chart-bar").bottom + y;
     }
@@ -476,9 +481,11 @@
     document.getElementById("ev-collapse").addEventListener("click", () => setEventsCollapsed(!EV_COLLAPSED));
     document.getElementById("ev-expand").addEventListener("click", () => setEventsCollapsed(false));
     document.getElementById("scroll-cue").addEventListener("click", () => {
-      const top = document.querySelector("#view-live .lower").getBoundingClientRect().top + window.scrollY;
+      const lower = document.querySelector("#view-live .lower").getBoundingClientRect();
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({ top: top - window.innerHeight * 0.4, behavior: still ? "instant" : "smooth" });
+      // All of it if it fits under the header
+      const from = Math.max(document.querySelector(".nav").offsetHeight + 16, Math.min(window.innerHeight * 0.4, window.innerHeight - lower.height));
+      window.scrollTo({ top: lower.top + window.scrollY - from, behavior: still ? "instant" : "smooth" });
     });
     document.fonts.ready.then(scheduleLayout);
   }

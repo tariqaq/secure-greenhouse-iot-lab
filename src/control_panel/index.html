@@ -136,22 +136,9 @@
         </div>
       </div>
 
-      <button class="scroll-cue" id="scroll-cue" type="button" aria-label="Scroll down to checks and metrics"><span class="cue-checks">Checks &amp; Metrics</span><span class="cue-metrics">Metrics</span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
+      <button class="scroll-cue" id="scroll-cue" type="button" aria-label="Scroll down to metrics and checks"><span class="cue-checks">Metrics &amp; Checks</span><span class="cue-metrics">Metrics</span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
 
       <div class="lower">
-        <div class="chart-stage">
-        <div class="stage-dock">
-          <div class="dock-panel check-panel hidden" id="check-panel">
-            <div class="dock-head">
-              <span class="dock-title">Defense Checks</span>
-              <span class="check-status" id="check-status" aria-live="polite"></span>
-              <button class="s-pill check-all" id="btn-check-all" type="button" data-check-id="all">Run all</button>
-            </div>
-            <div class="check-list" id="check-list" role="group" aria-label="Defense checks"></div>
-          </div>
-        </div>
-        </div>
-
         <!-- Unboxed 6-col Probe Strip -->
         <div class="probes" data-widget="probes">
           <div class="probe" id="r-mosq">
@@ -223,6 +210,19 @@
             <div class="tile-v" id="tile-logs-val">0 lines</div>
             <div class="tile-s" id="tile-logs-sub">0 readings</div>
           </button>
+        </div>
+
+        <div class="chart-stage">
+        <div class="stage-dock">
+          <div class="dock-panel check-panel hidden" id="check-panel">
+            <div class="dock-head">
+              <span class="dock-title">Defense Checks</span>
+              <span class="check-status" id="check-status" aria-live="polite"></span>
+              <button class="s-pill check-all" id="btn-check-all" type="button" data-check-id="all">Run all</button>
+            </div>
+            <div class="check-list" id="check-list" role="group" aria-label="Defense checks"></div>
+          </div>
+        </div>
         </div>
       </div>
     </section>

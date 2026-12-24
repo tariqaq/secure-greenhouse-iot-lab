@@ -93,7 +93,7 @@ const COLORS = {
 };
 
 const CAMERA_PRESETS = {
-  overview: { pos: [7.2, 5.1, 8.6], target: [0, 2.3, 0] },
+  overview: { pos: [6.9, 6.5, 8.25], target: [0, 2.3, 0] }, // looks down by 21 degrees: more farm, less sky
   gateway: { pos: [6.4, 3.4, 1.6], target: [3.0, 2.2, -1.4] },
   platform: { pos: [-7.8, 5.0, 2.4], target: [-3.5, 3.0, -1.7] },
   external: { pos: [-6.3, 2.9, 4.6], target: [-3.3, 1.5, 1.6] },

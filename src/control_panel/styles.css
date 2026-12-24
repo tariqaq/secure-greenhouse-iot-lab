@@ -2418,14 +2418,14 @@ body[data-tab="live"] .hero::before {
   background: var(--veil);
   mask-image:
     linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.6) var(--nav-h), transparent calc(var(--nav-h) + 36px)),
-    radial-gradient(min(780px, 52vw) 190px at 0 140px, #000 55%, transparent),
-    radial-gradient(min(500px, 40vw) 210px at 100% 140px, #000 55%, transparent);
+    radial-gradient(min(640px, 43vw) 160px at 0 125px, #000 55%, transparent), /* leaves the device labels clear */
+    radial-gradient(min(400px, 32vw) 200px at 100% 140px, #000 60%, transparent);
 }
 body[data-tab="live"] .hero::after {
   backdrop-filter: blur(18px);
   mask-image:
     linear-gradient(to bottom, #000, transparent var(--nav-h)),
-    radial-gradient(min(620px, 40vw) 170px at 0 150px, #000 35%, transparent),
+    radial-gradient(min(560px, 37vw) 130px at 0 120px, #000 35%, transparent),
     radial-gradient(min(380px, 30vw) 170px at 100% 140px, #000 45%, transparent);
 }
 /* Scrolled, the header's veil takes over */
@@ -2814,7 +2814,7 @@ body[data-tab="live"].is-scrolled .scroll-cue {
   }
 }
 
-/* Lower content on one soft sheet. Starts under the first screen: Defense Checks comes up with the first scroll */
+/* Lower content on one soft sheet: metrics, cards, Defense Checks. Starts under the first screen */
 body[data-tab="live"] .lower {
   position: relative;
   width: min(1072px, 100% - 32px);
@@ -2831,12 +2831,12 @@ body[data-tab="live"] .lower > * {
 body[data-tab="live"] .stage-dock {
   grid-template-columns: 1fr;
 }
+body[data-tab="live"] .chart-stage {
+  margin-top: 12px;
+}
 /* A viewer has no Defense Checks: no empty box in their place */
 body.viewer[data-tab="live"] .chart-stage {
   display: none;
-}
-body.viewer[data-tab="live"] .probes {
-  margin-top: 0;
 }
 body[data-tab="live"]:not(.no-scene) .lower::before {
   content: "";
@@ -2877,7 +2877,7 @@ body[data-tab="live"] .tile:active {
   transform: scale(0.99);
 }
 body[data-tab="live"] .probes {
-  margin-top: 12px;
+  margin-top: 0;
   padding: 18px 20px;
   border-radius: 18px;
 }
