@@ -1,5 +1,5 @@
 """Live MQTT verification (Lab 3 T1-T7); writes evidence only when explicitly executed."""
-import argparse, json, socket, ssl, tempfile, time, uuid
+import argparse, json, socket, ssl, sys, tempfile, time, uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import paho.mqtt.client as mqtt
@@ -8,10 +8,14 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
+import keystore
+
 
 def client(name, ca, cert=None, key=None):
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=name)
-    c.tls_set(ca_certs=ca, certfile=cert, keyfile=key, tls_version=ssl.PROTOCOL_TLS_CLIENT)
+    c.tls_set(ca_certs=ca, certfile=cert, keyfile=key, tls_version=ssl.PROTOCOL_TLS_CLIENT,
+              keyfile_password=keystore.password_for(key) or '' if key else None)
     return c
 
 
@@ -53,7 +57,7 @@ def make_throwaway_client_cert(tmpdir: Path):
 def test_hostname_mismatch(host, port, ca, cert, key, bad_hostname="wrong-host.invalid"):
     """Lab 3 T7: connect to an address/hostname not in broker SAN; expect Certificate verify failed."""
     ctx = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=ca)
-    ctx.load_cert_chain(certfile=cert, keyfile=key)
+    ctx.load_cert_chain(certfile=cert, keyfile=key, password=keystore.password_for(key) or '')
     ctx.check_hostname = True
     try:
         with socket.create_connection((host, port), timeout=5) as raw:

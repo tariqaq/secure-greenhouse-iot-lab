@@ -1,6 +1,26 @@
 import json
 import unittest
-from src.bridge import validate_payload
+from unittest.mock import patch
+from src.bridge import RateLimiter, validate_payload
+
+class RateLimitTests(unittest.TestCase):
+    def test_bucket_and_one_line_in_ten_seconds(self):
+        now = [0.0]
+        limiter = RateLimiter(clock=lambda: now[0])
+        with patch("builtins.print") as out:
+            self.assertEqual(sum(limiter.allow("sensor01") for _ in range(25)), 10)
+            self.assertTrue(limiter.allow("sensor02"))
+            out.assert_called_once_with("rejected or failed: rate limit exceeded, 1 dropped (device sensor01)", flush=True)
+            now[0] = 10.0
+            self.assertTrue(limiter.allow("sensor01"))
+            out.assert_called_with("rejected or failed: rate limit exceeded, 14 dropped (device sensor01)", flush=True)
+            self.assertEqual(out.call_count, 2)
+    def test_normal_load_is_not_limited(self):
+        now = [0.0]
+        limiter = RateLimiter(clock=lambda: now[0])
+        for _ in range(100):
+            now[0] += 5
+            self.assertTrue(limiter.allow("sensor01"))
 
 class ValidationTests(unittest.TestCase):
     def setUp(self):

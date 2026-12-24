@@ -6,6 +6,8 @@ x-logging: &logging
 services:
   influxdb:
     image: influxdb:2.7
+    mem_limit: 384m
+    pids_limit: 200
     restart: unless-stopped
     logging: *logging
     env_file: .env
@@ -22,6 +24,8 @@ services:
     networks: [private]
   nodered:
     image: nodered/node-red:5.0.10
+    mem_limit: 256m
+    pids_limit: 200
     restart: unless-stopped
     logging: *logging
     env_file: .env
@@ -36,6 +40,8 @@ services:
     networks: [private, egress]
   grafana:
     image: grafana/grafana:11.4.0
+    mem_limit: 256m
+    pids_limit: 200
     restart: unless-stopped
     logging: *logging
     env_file: .env

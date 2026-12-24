@@ -1,17 +1,22 @@
 """Create a lab CRL; revoked serials persist locally across invocations."""
 import argparse
 import json
+import sys
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
+
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+import keystore
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--revoke',choices=['sensor01','sensor02','sensor02b','bridge','dashboard','logshipper','admin'])
 args=parser.parse_args()
 folder=Path('.local/pki')
 ca=x509.load_pem_x509_certificate((folder/'ca.crt').read_bytes())
-key=serialization.load_pem_private_key((folder/'ca.key').read_bytes(),password=None)
+password=keystore.password_for(folder/'ca.key')
+key=serialization.load_pem_private_key((folder/'ca.key').read_bytes(),password=password.encode() if password else None)
 state=folder/'revoked.json'
 revoked=json.loads(state.read_text()) if state.exists() else {}
 now=datetime.now(timezone.utc)

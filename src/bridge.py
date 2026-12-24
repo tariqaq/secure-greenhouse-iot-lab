@@ -3,12 +3,44 @@ import math
 import os
 import re
 import ssl
+import time
 from datetime import datetime,timedelta,timezone
 from urllib.parse import quote
 import paho.mqtt.client as mqtt
 import requests
 
+if __package__:
+    from src import keystore
+else:
+    import keystore
+
 DEVICE = re.compile(r"[A-Za-z0-9_-]+\Z")
+RATE = 1.0  # messages per second for one device
+BURST = 10
+REPORT_SECONDS = 10
+
+
+class RateLimiter:
+    """Token bucket for each device."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.devices = {}
+
+    def allow(self, device):
+        now = self.clock()
+        state = self.devices.setdefault(device, {"tokens": BURST, "seen": now, "dropped": 0, "reported": None})
+        state["tokens"] = min(BURST, state["tokens"] + (now - state["seen"]) * RATE)
+        state["seen"] = now
+        allowed = state["tokens"] >= 1
+        if allowed:
+            state["tokens"] -= 1
+        else:
+            state["dropped"] += 1
+        if state["dropped"] and (state["reported"] is None or now - state["reported"] >= REPORT_SECONDS):
+            print(f'rejected or failed: rate limit exceeded, {state["dropped"]} dropped (device {device})', flush=True)
+            state["dropped"], state["reported"] = 0, now
+        return allowed
 
 
 def is_number(value):
@@ -42,12 +74,12 @@ def validate_payload(topic, raw, allowed_devices):
 
 def main():
     allowed = set(os.environ["ALLOWED_DEVICES"].split(","))
-    session = requests.Session()
-    session.trust_env = False
-    session.cert = (os.environ["CSE_CERT"], os.environ["CSE_KEY"])
-    session.verify = os.environ["CSE_CA"]
+    session = keystore.https_session(os.environ["CSE_CA"], os.environ["CSE_CERT"], os.environ["CSE_KEY"])
+    limiter = RateLimiter()
     base = os.getenv("CSE_BASE", "https://192.168.56.10:8443/Mobius").rstrip("/")
     def on_message(client, userdata, message):
+        if not limiter.allow(message.topic.split("/")[1]):
+            return
         try:
             data = validate_payload(message.topic, message.payload, allowed)
             url = f'{base}/{quote(data["device"], safe="")}/telemetry'
@@ -60,7 +92,7 @@ def main():
         except (ValueError, requests.RequestException) as exc:
             print("rejected or failed:", exc, f'(device {message.topic.split("/")[1]})', flush=True)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="bridge")
-    client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"], tls_version=ssl.PROTOCOL_TLS_CLIENT)
+    client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"], tls_version=ssl.PROTOCOL_TLS_CLIENT, keyfile_password=keystore.password_for(os.environ["MQTT_KEY"]) or "")
     client.on_message = on_message
     def on_connect(client, userdata, flags, reason_code, properties):
         if reason_code == 0:

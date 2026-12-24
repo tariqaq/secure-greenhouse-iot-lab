@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import socket
 import ssl
+import sys
 import tempfile
 import threading
 import time
@@ -25,6 +26,9 @@ SEQUENCE_PAUSE_S = 2.2
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_PKI_DIR = REPO_ROOT / ".local" / "pki"
+
+sys.path.insert(0, str(REPO_ROOT / "src"))
+import keystore  # noqa: E402
 
 CHECK_CATALOG = [
     {
@@ -236,7 +240,8 @@ class SecurityCheckRunner:
         import paho.mqtt.client as mqtt
 
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
-        client.tls_set(self._ca_path(), cert, key, tls_version=ssl.PROTOCOL_TLS_CLIENT)
+        client.tls_set(self._ca_path(), cert, key, tls_version=ssl.PROTOCOL_TLS_CLIENT,
+                       keyfile_password=keystore.password_for(key) or "" if key else None)
         client.reconnect_delay_set(60, 60)
         try:
             client.connect(MQTT_HOST, MQTT_PORT, 10)
@@ -270,7 +275,7 @@ class SecurityCheckRunner:
         """GET only, so that no check can change the platform. (None, error type) if no response."""
         import requests
 
-        cert = self._cert_pair(cert_name) if cert_name else None
+        cert = self._cert_pair(cert_name) if cert_name else ()
         headers = {
             "X-M2M-Origin": origin,
             "X-M2M-RI": uuid.uuid4().hex[:16],
@@ -278,15 +283,9 @@ class SecurityCheckRunner:
             "Accept": "application/json",
         }
         try:
-            resp = requests.request(
-                "GET",
-                PLATFORM_BASE + path,
-                cert=cert,
-                verify=self._ca_path(),
-                timeout=8,
-                headers=headers,
-            )
-        except requests.RequestException as exc:
+            with keystore.https_session(self._ca_path(), *cert) as session:
+                resp = session.get(PLATFORM_BASE + path, timeout=8, headers=headers)
+        except (requests.RequestException, OSError) as exc:
             return None, type(exc).__name__
         return resp.status_code, resp.headers.get("X-M2M-RSC") or ""
 

@@ -623,6 +623,85 @@ function SetupVm {
     Good "$(VmInfo 'memory') MB RAM, $(VmInfo 'cpus') processors, paravirtualization $(VmInfo 'paravirtprovider')"
 }
 
+# Encrypts the key files and creates the backup key. Runs before the lab programs, which read both.
+function SecureKeys {
+    $ErrorActionPreference = 'Continue'
+    Push-Location $Repo
+    try {
+        foreach ($call in @(@('src/keystore.py', 'protect'), @('src/vm_backup.py', 'init'))) {
+            $out = & $Python @call 2>&1 | ForEach-Object { "$_" }
+            if ($LASTEXITCODE) { throw (@($out | Where-Object { $_.Trim() }) -join ' ') }
+        }
+    } finally { Pop-Location }
+    # The lab programs run without administrator rights and must read what this script wrote
+    foreach ($folder in @('.local\pki', '.local\backup')) {
+        $path = Join-Path $Repo $folder
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        & icacls $path /grant "*${LabUser}:(OI)(CI)M" /Q | Out-Null
+        if (-not $LASTEXITCODE) { & icacls "$path\*" /grant "*${LabUser}:M" /T /Q | Out-Null }
+        if ($LASTEXITCODE) { throw "Could not give your account access to $folder" }
+    }
+    Good 'Key files are encrypted, backup key is present'
+}
+
+function FetchBackup([string]$Name) {
+    $ErrorActionPreference = 'Continue'
+    Push-Location $Repo
+    try {
+        & scp -p @SshOptions "labadmin@${VmIp}:/home/labadmin/backups/$Name" ".local/backup/copies/$Name.part" 2>$null | Out-Null
+        $LASTEXITCODE -eq 0
+    } finally { Pop-Location }
+}
+
+# Copies new VM backups to this laptop and keeps 30 days. A failure is a warning, never a stop.
+function CopyBackups {
+    try {
+        $listed = @(InVm "find /home/labadmin/backups -maxdepth 1 -type f -name '*.tar.cms' -printf '%T@ %s %f\n' 2>/dev/null; true")
+        if ($LASTEXITCODE) { throw 'The VM did not list its backups' }
+        $folder = Join-Path $Repo '.local\backup\copies'
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+        $remote = @($listed | ForEach-Object { if ($_ -match '^([\d.]+) (\d+) ([\w-]+\.tar\.cms)$') { @{ Time = [double]$Matches[1]; Size = [long]$Matches[2]; Name = $Matches[3] } } } | Sort-Object { $_.Time } -Descending)
+        $oldest = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 30 * 86400
+        foreach ($item in $remote) {
+            $target = Join-Path $folder $item.Name
+            # The newest one is wanted at any age
+            if ((Test-Path -LiteralPath $target) -or ($item.Time -lt $oldest -and $item.Name -ne $remote[0].Name)) { continue }
+            $part = "$target.part"
+            if ((FetchBackup $item.Name) -and (Get-Item -LiteralPath $part).Length -eq $item.Size) {
+                Move-Item -LiteralPath $part -Destination $target
+                Good "Backup $($item.Name) copied"
+            } else {
+                Remove-Item -LiteralPath $part -ErrorAction SilentlyContinue
+                Warn "Backup $($item.Name) was not copied"
+            }
+        }
+        Get-ChildItem -LiteralPath $folder -Filter '*.tar.cms' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 1 |
+            Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item
+    } catch { Warn "Backups were not copied: $($_.Exception.Message)" }
+}
+
+function KeysEncrypted {
+    $keys = @(Get-ChildItem "$Repo\.local\pki\*.key", "$Repo\.local\backup\backup.key" -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'broker.key' })
+    if (-not $keys) { return 'no keys' }
+    $plain = @($keys | Where-Object { -not (Select-String -LiteralPath $_.FullName -Pattern 'ENCRYPTED' -Quiet) })
+    if ($plain) { "$($plain.Count) not encrypted" } else { 'yes' }
+}
+
+function BackupAge {
+    $newest = Get-ChildItem "$Repo\.local\backup\copies" -Filter '*.tar.cms' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $newest) { return 'none' }
+    $days = ((Get-Date) - $newest.LastWriteTime).TotalDays
+    if ($days -le 2) { '2 days or less' } else { "$([math]::Floor($days)) days old" }
+}
+
+function ArchiveState {
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Python "$Repo\src\control_panel\archive.py" verify 2>&1 | Out-Null
+        if ($LASTEXITCODE) { 'broken' } else { 'intact' }
+    } catch { 'not checked' }
+}
+
 function VmRunning { (Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and (VmInfo 'VMState') -eq 'running' }
 
 # Sends the script on standard input, so the file contents arrive byte for byte
@@ -649,7 +728,7 @@ function VmScript([string[]]$Lines) {
 function VmFiles {
     $mon = '/home/labadmin/monitoring'
     $map = @()
-    foreach ($name in @('compose.yaml', 'flows.json', 'settings.js', 'backup.sh')) { $map += , @("deploy\monitoring\$name", "$mon/$name") }
+    foreach ($name in @('compose.yaml', 'flows.json', 'settings.js', 'backup.sh', 'restore-test.sh')) { $map += , @("deploy\monitoring\$name", "$mon/$name") }
     $grafana = Join-Path $Repo 'deploy\monitoring\grafana'
     if (Test-Path -LiteralPath $grafana) {
         foreach ($item in Get-ChildItem -LiteralPath $grafana -Recurse -File) {
@@ -660,6 +739,7 @@ function VmFiles {
     $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
     $map += , @('deploy\platform\grub-greenhouse.cfg', '/etc/default/grub.d/99-greenhouse.cfg')
     foreach ($name in @('greenhouse-backup.service', 'greenhouse-backup.timer')) { $map += , @("deploy\monitoring\$name", "/etc/systemd/system/$name") }
+    $map += , @('.local\backup\backup.crt', '/etc/greenhouse/backup.crt')
     $map += , @('src\logshipper.py', '/opt/greenhouse-logshipper/logshipper.py')
     $map += , @('deploy\platform\greenhouse-logshipper.service', '/etc/systemd/system/greenhouse-logshipper.service')
     foreach ($pair in $map) {
@@ -799,6 +879,8 @@ function StartLab {
     Step 'Starting'
     if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run Setup." }
     if (-not (VmRegistered)) { throw "VirtualBox has no VM named $Vm. Run Setup." }
+    if (-not (PackagesCurrent)) { try { InstallPackages } catch { Warn $_.Exception.Message } }
+    SecureKeys
     StartBroker
     $state = VmInfo 'VMState'
     if ($state -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
@@ -810,7 +892,7 @@ function StartLab {
     $drift = [math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]"$(InVm 'date +%s')")
     if ($drift -gt 30) { Warn "The VM clock is $drift s away from Windows. Certificates and graphs can fail." }
 
-    if (-not (PackagesCurrent)) { try { InstallPackages } catch { Warn $_.Exception.Message } }
+    CopyBackups
     StartServices | Out-Null
     PanelControl 'start'
     for ($i = 0; $i -lt 30; $i++) {
@@ -855,6 +937,7 @@ function StopLab {
     foreach ($name in $LabPrograms) { if ($left -contains $name) { Warn "$name still running" } else { Good "$name stopped" } }
     if ((Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and @('running', 'paused') -contains (VmInfo 'VMState')) {
         if ((VmInfo 'VMState') -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
+        CopyBackups
         InVm 'sudo systemctl poweroff' | Out-Null
         $limit = (Get-Date).AddMinutes(4)
         while ((VmInfo 'VMState') -ne 'poweroff') {
@@ -901,6 +984,9 @@ function CheckLab {
     $timer = "$(InVm 'systemctl is-active greenhouse-backup.timer')"
     $rows += , @('VM backup timer', 'active', $(if ($timer) { $timer } else { 'unknown' }))
     foreach ($item in @(@('Grafana 3000', 3000), @('Node-RED 1880', 1880), @('Control Panel 8788', 8788))) { $rows += , @($item[0], 'open', "$(if (Exposed $item[1]) { 'open to the network' } elseif (Listening '127.0.0.1' $item[1]) { 'open' } else { 'closed' })") }
+    $rows += , @('Key files encrypted', 'yes', "$(KeysEncrypted)")
+    $rows += , @('Newest backup copy', '2 days or less', "$(BackupAge)")
+    $rows += , @('Log archive', 'intact', "$(ArchiveState)")
     $rows += , @('Python environment', 'works', "$(if (PythonWorks $Python 'import paho.mqtt, requests, cryptography') { 'works' } else { 'broken' })")
     $bad = 0
     foreach ($row in $rows) {
@@ -992,6 +1078,7 @@ function ApplyUpdate([string[]]$Changed) {
     try {
         if ($packages -and (Test-Path -LiteralPath $Python)) { InstallPackages }
     } finally {
+        if ((Test-Path -LiteralPath $Python) -and (KeysPresent)) { SecureKeys }
         $stopped = @(@{ tunnel = $tunnel; shipper = $shipper; panel = $panel }.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { $_.Key })
         if ($stopped) {
             if ((StartServices $stopped) -and $sensors) { PanelControl 'start' }
@@ -999,7 +1086,7 @@ function ApplyUpdate([string[]]$Changed) {
         }
     }
     if ((Get-Service mosquitto -ErrorAction SilentlyContinue) -and -not (BrokerFilesCurrent)) { RunAdmin }
-    if (VmRunning) { SyncVm } else { Info 'The VM is off. It is updated at the next start.' }
+    if (VmRunning) { SyncVm; WaitVm ((Get-Date).AddMinutes(3)) } else { Info 'The VM is off. It is updated at the next start.' }
 }
 
 try {
@@ -1031,7 +1118,7 @@ try {
             if (IsAdmin) { Start-Transcript -Path (Join-Path $Base 'admin.log') -Force | Out-Null; try { DoGrant } finally { Stop-Transcript | Out-Null } }
             else { Grant }
         }
-        'import-keys' { Step 'Keys'; ImportKeys; ProtectKey; SetupPython }
+        'import-keys' { Step 'Keys'; ImportKeys; ProtectKey; SetupPython; SecureKeys }
         'import-vm' { Step 'Virtual machine'; UnpackVm }
         'update-check' { CheckUpdate }
         'update' { Update }

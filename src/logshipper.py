@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -10,7 +11,23 @@ import time
 from pathlib import Path
 
 
+SUDO = re.compile(r"\s*(\S+) : (?:.*? ; )?PWD=.*? ; USER=(\S+) ; (?:.*? ; )?COMMAND=(.*)")
+# The Control Panel and the setup script run these as labadmin all the time.
+LAB_COMMANDS = {
+    "/usr/bin/docker ps --format {{.Names}}|{{.Status}}|{{.Image}}",
+    "/usr/bin/docker logs -f --since 0s monitoring-nodered-1",
+    "/usr/bin/docker logs --tail 500 monitoring-nodered-1",
+    "/usr/bin/true",
+}
+
+
 def classify(line):
+    sudo = SUDO.match(line)
+    if sudo:  # first: the command text may contain the words of other events
+        user, run_as, command = sudo.groups()
+        if (user, run_as) == ("labadmin", "root") and command.rstrip() in LAB_COMMANDS:
+            return None
+        return "admin_command"
     text = line.lower()
     if re.search(r"denied (?:publish|subscribe)|not authorised|not authorized|acl.*denied", text):
         return "acl_denied"
@@ -52,6 +69,12 @@ def parse_event(line, layer=None):
     source = next((m.group(1) for p in source_patterns if (m := re.search(p, line, re.I))), "unknown")
     identity = next((m.group(1) for p in id_patterns if (m := re.search(p, line, re.I))), source)
     raw = line.rstrip()
+    if kind == "admin_command":
+        sudo = SUDO.match(line)
+        source = identity = sudo.group(1)
+        raw = raw[:sudo.start(3) + 300]
+    # Bounded so that the MQTT packet stays below max_packet_size of the broker.
+    source, identity = source[:100], identity[:100]
     return {
         "type": kind,
         "source": source,
@@ -59,8 +82,44 @@ def parse_event(line, layer=None):
         "detail": raw[:300],
         "layer": resolved_layer,
         "observed_at": time.time(),
-        "message": raw,
+        "message": raw[:1000],
     }
+
+
+def disk_event(percent, host):
+    detail = f"/ {percent}% used"
+    return {
+        "type": "disk_usage",
+        "source": host,
+        "identity": host,
+        "detail": detail,
+        "severity": "critical" if percent >= 90 else "warning",
+        "percent": percent,
+        "layer": "host",
+        "observed_at": time.time(),
+        "message": detail,
+    }
+
+
+class DiskMonitor:
+    """Reports from 80 % on: when a level (80, 90) is crossed, then once an hour."""
+
+    def __init__(self):
+        self.level = 0
+        self.sent = 0.0
+
+    def due(self, percent, now):
+        level = 2 if percent >= 90 else 1 if percent >= 80 else 0
+        due = level > 0 and (level > self.level or now - self.sent >= 3600)
+        self.level = level
+        if due:
+            self.sent = now
+        return due
+
+
+def disk_percent(path="/"):
+    usage = shutil.disk_usage(path)
+    return round(100 * usage.used / (usage.used + usage.free))  # as df shows it
 
 
 def _iter_lines(log_path, from_start=False):
@@ -107,6 +166,7 @@ def main():
     parser.add_argument("--port", type=int, default=8883)
     parser.add_argument("--topic-host", default="windows", help="Host segment in secmon/<host>/events")
     parser.add_argument("--layer", choices=["broker", "host"], default=None)
+    parser.add_argument("--disk", action="store_true", help="Check the usage of / every 60 s")
     parser.add_argument("--from-start", action="store_true", help="Read from start of log file instead of tailing")
     parser.add_argument("--ca", required=True)
     parser.add_argument("--cert", required=True)
@@ -116,7 +176,11 @@ def main():
     import paho.mqtt.client as mqtt
     connected = threading.Event()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"logshipper-{args.topic_host}")
-    client.tls_set(ca_certs=args.ca, certfile=args.cert, keyfile=args.key, tls_version=ssl.PROTOCOL_TLS_CLIENT)
+    password = None
+    if sys.platform == "win32":  # the VM gets this file alone and an unencrypted key
+        import keystore
+        password = keystore.password_for(args.key) or ""  # an error instead of a prompt
+    client.tls_set(ca_certs=args.ca, certfile=args.cert, keyfile=args.key, tls_version=ssl.PROTOCOL_TLS_CLIENT, keyfile_password=password)
     client.on_connect = lambda c, u, f, r, p: connected.set() if str(r) == "Success" else None
     client.connect(args.host, args.port, 60)
     client.loop_start()
@@ -127,15 +191,26 @@ def main():
     topic = f"secmon/{args.topic_host}/events"
     pub_lock = threading.Lock()
 
+    def publish(event):
+        with pub_lock:
+            try:
+                client.publish(topic, json.dumps(event), qos=1).wait_for_publish(timeout=5)
+            except (RuntimeError, ValueError) as exc:  # disconnected; paho keeps the event and reconnects
+                print("publish delayed:", exc, flush=True)
+
     def ship_stream(iterator):
         for line in iterator:
             event = parse_event(line, layer=args.layer)
             if event:
-                with pub_lock:
-                    try:
-                        client.publish(topic, json.dumps(event), qos=1).wait_for_publish(timeout=5)
-                    except (RuntimeError, ValueError) as exc:  # disconnected; paho keeps the event and reconnects
-                        print("publish delayed:", exc, flush=True)
+                publish(event)
+
+    def watch_disk():
+        monitor = DiskMonitor()
+        while True:
+            percent = disk_percent()
+            if monitor.due(percent, time.monotonic()):
+                publish(disk_event(percent, args.topic_host))
+            time.sleep(60)
 
     threads = []
     for item in log_list:
@@ -147,6 +222,8 @@ def main():
         t = threading.Thread(target=ship_stream, args=(_iter_journal(),), daemon=True)
         t.start()
         threads.append(t)
+    if args.disk:
+        threading.Thread(target=watch_disk, daemon=True).start()
     try:
         for t in threads:
             t.join()

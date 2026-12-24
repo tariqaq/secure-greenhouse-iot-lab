@@ -115,6 +115,24 @@ function Test-IsAdmin {
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# The VM needs the keys without a password: export them to a folder only this user can read
+function Copy-VmKeys([string[]]$Names, [string[]]$SshOptions, [string]$Target) {
+    $dir = '.local/key-export'
+    try {
+        New-Item -ItemType Directory -Path (Join-Path $Root $dir) -Force | Out-Null
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        & icacls (Join-Path $Root $dir) /inheritance:r /grant:r "${user}:(OI)(CI)F" | Out-Null
+        Assert-Exit 'Restricting the key export folder'
+        foreach ($name in $Names) {
+            $pem = & $VenvPy src\keystore.py export $name
+            Assert-Exit "Exporting $name.key"
+            [IO.File]::WriteAllText((Join-Path $Root "$dir/$name.key"), ($pem -join "`n") + "`n")
+            & scp @SshOptions "$dir/$name.key" $Target
+            Assert-Exit "Copying $name.key"
+        }
+    } finally { Remove-Item -LiteralPath (Join-Path $Root $dir) -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 function Invoke-Preflight {
     Write-Step "Preflight checks"
     $os = Get-CimInstance Win32_OperatingSystem
@@ -304,10 +322,11 @@ function Invoke-PlatformPhase {
         $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'deploy\platform') -File | ForEach-Object { 'deploy/platform/' + $_.Name })
         & scp @sshBase @files 'src/logshipper.py' "labadmin@${VmIp}:~/platform/"
         Assert-Exit 'Copying deploy/platform'
-        foreach ($f in @('ca.crt', 'platform.crt', 'platform.key', 'revoked.crl', 'logshipper.crt', 'logshipper.key')) {
+        foreach ($f in @('ca.crt', 'platform.crt', 'revoked.crl', 'logshipper.crt')) {
             & scp @sshBase ".local/pki/$f" "labadmin@${VmIp}:~/pki/"
             Assert-Exit "Copying $f"
         }
+        Copy-VmKeys @('platform', 'logshipper') $sshBase "labadmin@${VmIp}:~/pki/"
     }
 
     Invoke-Action "Install /etc/greenhouse/pki (0640 root:www-data), run bootstrap.sh install + secure, provision Mobius ACPs, and enable greenhouse-logshipper.service" {
@@ -345,10 +364,11 @@ function Invoke-MonitoringPhase {
         $items = @(Get-ChildItem -LiteralPath (Join-Path $Root 'deploy\monitoring') | ForEach-Object { 'deploy/monitoring/' + $_.Name })
         & scp @sshBase -r @items "labadmin@${VmIp}:~/monitoring/"
         Assert-Exit 'Copying deploy/monitoring'
-        foreach ($f in @('ca.crt', 'dashboard.crt', 'dashboard.key')) {
+        foreach ($f in @('ca.crt', 'dashboard.crt')) {
             & scp @sshBase ".local/pki/$f" "labadmin@${VmIp}:~/monitoring/certs/"
             Assert-Exit "Copying $f"
         }
+        Copy-VmKeys @('dashboard') $sshBase "labadmin@${VmIp}:~/monitoring/certs/"
         $monCmd = @'
 set -e
 umask 077
@@ -359,7 +379,8 @@ if [ ! -f .env ]; then
   GRAF_PW=$(openssl rand -hex 16)
   NR_PW=$(openssl rand -hex 16)
   NR_CRED=$(openssl rand -hex 24)
-  NR_HASH=$(sudo docker run --rm --entrypoint node nodered/node-red:5.0.10 -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$NR_PW")
+  # Standard input, because sudo command lines are logged
+  NR_HASH=$(printf '%s' "$NR_PW" | sudo docker run --rm -i --entrypoint node nodered/node-red:5.0.10 -e "console.log(require('bcryptjs').hashSync(require('fs').readFileSync(0, 'utf8'), 10))")
   echo "Node-RED secadmin $NR_PW" >> credentials.txt
   # The hash is in single quotes because it contains $ signs
   cat > .env <<EOF

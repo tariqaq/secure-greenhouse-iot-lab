@@ -24,12 +24,12 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Retention & Backups (`backup.sh`)
 
 - **InfluxDB Retention**: `security` bucket verified live at `720h0m0s` (30 days, `SR-06`).
-- **Backups** (daily): `deploy/monitoring/backup.sh` creates timestamped `0700`/`0600` backups under `/home/labadmin/backups/<UTC>/` containing:
+- **Backups** (daily): `deploy/monitoring/backup.sh` writes one file per run, `/home/labadmin/backups/<UTC>.tar.cms` (folder `root:labadmin 0750`, file `0640`). It is a tar encrypted with OpenSSL CMS (AES-256-GCM) for `/etc/greenhouse/backup.crt` and holds:
   - `influxdb-security.tar.gz` (`influx backup` of org `greenhouse` / bucket `security` via `monitoring-influxdb-1`), and
   - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mobius-secret.json` without exposing credentials on the command line or stdout).
-  - Automatically prunes backup snapshots older than `RETENTION_DAYS` (default `30`).
+  - Files older than `RETENTION_DAYS` (default `30`) are removed, as are old unencrypted backup folders.
 - **Schedule**: `greenhouse-backup.timer` starts `greenhouse-backup.service` daily at 02:30 VM time. A run missed while the VM was off starts after the next boot.
-- **Failure**: a run fails if either database is not backed up. It keeps no partial folder and prunes nothing. systemd retries after 2 minutes, at most 5 starts in 2 hours.
+- **Failure**: a run fails if either database is not backed up. It keeps no unencrypted data and prunes nothing. A missing certificate is a failure. systemd retries after 2 minutes, at most 5 starts in 2 hours.
 - **Run now**:
   ```bash
   sudo systemctl start greenhouse-backup.service
@@ -39,7 +39,20 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   systemctl list-timers greenhouse-backup.timer
   sudo journalctl -u greenhouse-backup.service -n 50
   ```
-- **Storage**: backups are not encrypted and stay on the VM disk.
+- **Key**: the VM cannot decrypt its own backups. The private key is on the laptop only (`.local/backup/backup.key`, password protected with DPAPI). `python src/vm_backup.py init` creates key and certificate. Without the key or the Windows account the backups are lost.
+- **Decrypt** on the laptop, copies are in `.local/backup/copies/`:
+  ```powershell
+  python src/vm_backup.py decrypt .local/backup/copies/<UTC>.tar.cms <folder>
+  ```
+- **Restore test**: copy the two decrypted files and `restore-test.sh` to the VM, then:
+  ```bash
+  sudo bash restore-test.sh <folder>
+  ```
+  It restores into a scratch database and a scratch bucket, prints one result line for each and removes both. Delete the decrypted files afterwards.
+- **Real restore** (not tested): decrypt, copy the files to the VM.
+  1. MySQL: stop Mobius, then `gunzip -c mobiusdb.sql.gz | sudo mysql mobiusdb`. Start Mobius.
+  2. InfluxDB: unpack `influxdb-security.tar.gz`, `docker cp` the folder into `monitoring-influxdb-1`. Stop Node-RED, delete the bucket `security`, run `influx restore <folder> --bucket security` with the admin token, start Node-RED. A new bucket has a new ID, so check token permissions.
+  3. Delete the decrypted files.
 
 <!-- live-checkpoint -->
 Checked against the running system on 23 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.

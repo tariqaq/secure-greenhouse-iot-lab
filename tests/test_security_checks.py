@@ -16,6 +16,14 @@ from src import logshipper
 from src.control_panel import events, security_checks, server
 
 
+def fake_https(**get):
+    """Replace the HTTPS session of the checks; get configures session.get."""
+    session = mock.MagicMock()
+    session.__enter__.return_value = session
+    session.get.configure_mock(**get)
+    return mock.patch.object(security_checks.keystore, "https_session", return_value=session)
+
+
 class SecurityCheckCatalogTests(unittest.TestCase):
     def test_catalog_has_all_expected_checks_and_no_ssh_check(self):
         catalog = security_checks.list_checks()
@@ -266,9 +274,9 @@ class CheckVerdictTests(unittest.TestCase):
         ]
         for check_id, resp, expected in cases:
             with self.subTest(check_id=check_id, status=resp.status_code, headers=resp.headers):
-                with mock.patch("requests.request", return_value=resp):
+                with fake_https(return_value=resp):
                     self.assertIs(make_runner()._run_one(check_id)[0], expected)
-        with mock.patch("requests.request", side_effect=requests.ConnectionError("secret")):
+        with fake_https(side_effect=requests.ConnectionError("secret")):
             self.assertEqual(make_runner()._run_one("acp-denied"), (False, "not confirmed: ConnectionError"))
 
     def test_revoked_cert_needs_both_halves(self):
@@ -278,7 +286,7 @@ class CheckVerdictTests(unittest.TestCase):
                                       ("connected", response(400), False),
                                       ("unreachable", response(400), False)):
             with self.subTest(state=state, status=resp.status_code):
-                with mock.patch("requests.request", return_value=resp):
+                with fake_https(return_value=resp):
                     passed, detail = self.run_check("revoked-cert", state, [event])
                 self.assertIs(passed, expected)
                 self.assertIn("MQTT ", detail)
@@ -299,12 +307,12 @@ class CheckVerdictTests(unittest.TestCase):
     def test_no_runner_sends_anything_but_get(self):
         runner = make_runner(event_timeout=0)
         runner._mqtt_action = lambda *args, **kwargs: "refused"
-        with mock.patch("requests.request", return_value=response(403)) as request, \
+        with fake_https(return_value=response(403)) as factory, \
                 mock.patch.object(security_checks.socket, "socket"):
             for check_id in security_checks.CHECK_IDS:
                 runner._run_one(check_id)
-        self.assertEqual({call.args[0] for call in request.call_args_list}, {"GET"})
-        self.assertEqual(request.call_count, 3)
+        calls = [name for name, _, _ in factory.return_value.method_calls]
+        self.assertEqual(calls, ["get"] * 3)
 
     def test_all_with_one_failure_is_not_ok(self):
         runners = {cid: lambda: (True, "blocked: x") for cid in security_checks.CHECK_IDS}

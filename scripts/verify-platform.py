@@ -1,10 +1,14 @@
 """Run only after secure deployment; records observed results, never assumed results."""
 import json
 import socket
+import sys
 import time
 import uuid
 from pathlib import Path
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
+import keystore
 
 BASE='https://192.168.56.10:8443/Mobius'
 PKI=Path('.local/pki')
@@ -17,8 +21,9 @@ def main():
         if ty: headers['Content-Type']=f'application/json;ty={ty}'
         started=time.monotonic()
         try:
-            cert=(str(PKI/(identity+'.crt')),str(PKI/(identity+'.key'))) if identity else None
-            r=requests.request(method, BASE+path, headers=headers, json=body, cert=cert, verify=CA, timeout=8)
+            cert=(PKI/(identity+'.crt'),PKI/(identity+'.key')) if identity else ()
+            with keystore.https_session(CA, *cert) as session:
+                r=session.request(method, BASE+path, headers=headers, json=body, timeout=8)
             actual={'http':r.status_code,'rsc':r.headers.get('X-M2M-RSC')}
             passed=(r.status_code == 403 if expected=='403' else r.status_code == 400 if expected=='tlsfail' else actual['rsc']==expected)
         except requests.RequestException as exc:

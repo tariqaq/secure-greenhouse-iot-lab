@@ -12,7 +12,9 @@ def main():
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=device)
     baseline = os.getenv("LAB1_BASELINE") == "1"
     if not baseline:
-        client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"])
+        import keystore
+        client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"],
+                       keyfile_password=keystore.password_for(os.environ["MQTT_KEY"]) or "")
     host = os.getenv("MQTT_HOST", "192.168.56.1")
     if baseline and host != "192.168.56.1":
         raise ValueError("Baseline mode is restricted to the isolated host-only broker")

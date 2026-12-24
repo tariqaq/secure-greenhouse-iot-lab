@@ -69,4 +69,15 @@ for (let i = 0; i < 10; i++) {
 for (let i = 0; i < 5; i++) run({ device: 's' }, { topic: 'greenhouse/s/telemetry' });
 assert(run({}, { tick: true }).payload.includes('message_rate_anomaly'));
 
+// 6. Disk usage of the VM: one disk-full alert per event; sudo commands are stored without alert
+state = {}; now = 0;
+for (const severity of ['warning', 'critical']) {
+  const disk = run({ type: 'disk_usage', source: 'greenhouse', severity, detail: '/ 90% used', layer: 'host' }, { topic: 'secmon/greenhouse/events' }).payload;
+  assert.strictEqual(disk.match(/^alerts,/gm).length, 1);
+  assert(disk.includes(`alerts,rule=disk-full,severity=${severity},source=greenhouse count=1i,detail="/ 90% used"`));
+  assert(disk.includes('security_alert,rule=disk_full,source=greenhouse count=1i'));
+}
+const admin = run({ type: 'admin_command', source: 'labadmin', identity: 'labadmin' }, { topic: 'secmon/greenhouse/events' }).payload;
+assert(admin.includes('secevents,type=admin_command,source=labadmin') && !admin.includes('alerts,'));
+
 console.log('Monitoring function checks passed');

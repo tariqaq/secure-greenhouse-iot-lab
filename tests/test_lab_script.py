@@ -4,7 +4,9 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -187,6 +189,7 @@ class ScriptTests(unittest.TestCase):
         mocks = ("$HostIp='h';$VmIp='v';$Python='p';function Step{};function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};"
                  "function AdapterName{};function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};"
                  "function Listening{$true};function PythonWorks{$true};function InVm{'inactive'};"
+                 "function KeysEncrypted{'1 not encrypted'};function BackupAge{'none'};function ArchiveState{'broken'};"
                  "function ListenAddresses($Port){if($Port -eq 1880){'127.0.0.1';'192.168.1.5'}else{'127.0.0.1'}};CheckLab")
         code, out = functions(mocks)
         self.assertEqual(code, 0, out)
@@ -194,6 +197,9 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("Grafana 3000: open\n", out)
         self.assertIn("Control Panel 8788: open\n", out)
         self.assertIn("VM backup timer: inactive, expected active", out)
+        self.assertIn("Key files encrypted: 1 not encrypted, expected yes", out)
+        self.assertIn("Newest backup copy: none, expected 2 days or less", out)
+        self.assertIn("Log archive: broken, expected intact", out)
 
     def test_start_applies_broker_files_left_by_a_declined_prompt(self):
         mocks = ("function Get-Service{@{Status='Running'}};function Listening{$true};function LogReadable{$true};function Good{};"
@@ -337,12 +343,91 @@ class UpdateTests(Base):
         self.assertIn("Git is not installed", lines[1])
 
 
+class KeyAndBackupTests(Base):
+    def run_in(self, code):
+        mocks = (f"$Repo='{self.tmp}';$Python='{sys.executable}';$LabUser=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
+                 "function Good($T){\"OK $T\"|Write-Host};function Warn($T){\"WARN $T\"|Write-Host};")
+        return functions(mocks + code)
+
+    def script(self, name, text):
+        (self.tmp / "src").mkdir(exist_ok=True)
+        (self.tmp / "src" / name).write_text(text)
+
+    def test_key_scripts_run_and_their_files_stay_readable(self):
+        # As Python 3.13 creates temporary folders: no access is inherited
+        self.script("keystore.py", "import os\nos.makedirs('.local', exist_ok=True)\nos.mkdir('.local/pki', 0o700)\n"
+                                   "open('.local/pki/new.key','w').write('ENCRYPTED')\n")
+        self.script("vm_backup.py", "open('.local/pki/second','w').write('x')\n")
+        code, out = self.run_in(f"SecureKeys;icacls '{self.tmp}\\.local\\pki\\new.key';[Security.Principal.WindowsIdentity]::GetCurrent().Name")
+        self.assertEqual(code, 0, out)
+        *listing, account = out.strip().splitlines()
+        self.assertIn(f"{account}:(M)".lower(), "\n".join(listing).lower(), out)
+
+    def test_a_failing_key_script_stops_with_its_text(self):
+        self.script("keystore.py", "raise SystemExit('cannot protect the keys')\n")
+        code, out = self.run_in("try{SecureKeys}catch{'STOP '+$_.Exception.Message}")
+        self.assertIn("STOP cannot protect the keys", out)
+
+    def copy(self, listed, fetch="'data'"):
+        lines = ",".join(f"\"{line}\"" for line in listed)
+        code, out = self.run_in(f"function InVm{{{lines}}};function FetchBackup($N){{"
+                                f"[IO.File]::WriteAllText(\"$Repo\\.local\\backup\\copies\\$N.part\",{fetch});$true}};CopyBackups")
+        self.assertEqual(code, 0, out)
+        return out, sorted(p.name for p in (self.tmp / ".local" / "backup" / "copies").iterdir())
+
+    def test_backups_are_copied_checked_and_pruned(self):
+        now = time.time()
+        folder = self.tmp / ".local" / "backup" / "copies"
+        folder.mkdir(parents=True)
+        (folder / "old.tar.cms").write_text("data")
+        os.utime(folder / "old.tar.cms", (now - 40 * 86400,) * 2)
+        out, names = self.copy([f"{now} 4 new.tar.cms", f"{now - 90 * 86400} 4 ancient.tar.cms", f"{now} 4 ../x.tar.cms"])
+        self.assertEqual(names, ["new.tar.cms"], out)
+        out, names = self.copy([f"{now} 9 short.tar.cms"])
+        self.assertIn("WARN Backup short.tar.cms was not copied", out)
+        self.assertEqual(names, ["new.tar.cms"], out)
+
+    def test_the_newest_copy_is_never_deleted(self):
+        folder = self.tmp / ".local" / "backup" / "copies"
+        folder.mkdir(parents=True)
+        (folder / "only.tar.cms").write_text("data")
+        os.utime(folder / "only.tar.cms", (time.time() - 40 * 86400,) * 2)
+        self.assertEqual(self.copy([])[1], ["only.tar.cms"])
+        self.assertEqual(self.run_in("BackupAge")[1].strip(), "40 days old")
+
+    def test_a_failed_list_is_only_a_warning(self):
+        code, out = self.run_in("function InVm{throw 'no ssh'};CopyBackups;'after'")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN Backups were not copied: no ssh", out)
+        self.assertIn("after", out)
+
+    def test_unencrypted_keys_are_counted(self):
+        pki = self.tmp / ".local" / "pki"
+        pki.mkdir(parents=True)
+        (pki / "broker.key").write_text("-----BEGIN PRIVATE KEY-----")
+        (pki / "a.key").write_text("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+        self.assertEqual(self.run_in("KeysEncrypted")[1].strip(), "yes")
+        (pki / "b.key").write_text("-----BEGIN PRIVATE KEY-----")
+        self.assertEqual(self.run_in("KeysEncrypted")[1].strip(), "1 not encrypted")
+
+    def test_vm_gets_the_backup_certificate_and_restore_test(self):
+        for name in (".local/backup/backup.crt", "deploy/monitoring/restore-test.sh"):
+            (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / name).write_text("x")
+        out = self.run_in("VmFiles | ForEach-Object { $_.Remote }")[1].split()
+        self.assertEqual(out, ["/home/labadmin/monitoring/restore-test.sh", "/etc/greenhouse/backup.crt"])
+
+
 class ImportTests(Base):
     def setUp(self):
         super().setUp()
         self.repo = self.tmp / "renamed copy"
         self.copy_script(self.repo)
         (self.repo / "requirements.txt").write_text("")
+        # Stand-ins for the two key scripts, so import-keys never touches a real one
+        (self.repo / "src").mkdir()
+        for name in ("keystore.py", "vm_backup.py"):
+            (self.repo / "src" / name).write_text("")
 
     def zip(self, name, entries):
         path = self.tmp / name

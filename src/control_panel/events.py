@@ -3,11 +3,19 @@
 from collections import deque
 import json
 import os
+from pathlib import Path
 import re
 import ssl
+import sys
 import threading
 import time
 import unicodedata
+
+try:
+    from .. import keystore
+except ImportError:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    import keystore
 
 STAGES = ("broker", "bridge", "platform", "host", "alert")
 DEVICES = ("sensor01", "sensor02b")
@@ -225,6 +233,9 @@ def parse_bridge(line: str):
     error = line.split(":", 1)[1].strip()
     named = re.search(r" \(device (sensor01|sensor02b)\)$", error)
     error = error[:named.start()] if named else error
+    limited = re.fullmatch(r"rate limit exceeded, (\d+ dropped)", error)
+    if named and limited:
+        return event("bridge", "denied", named.group(1), named.group(1), "Rate limit", limited.group(1))
     found = named or re.search(r"/Mobius/(sensor01|sensor02b)/", error)
     source, lane = (found.group(1), found.group(1)) if found else ("bridge", "uplink")
     if error in INVALID_READING:
@@ -342,22 +353,25 @@ class BrokerWatcher:
         return self
 
 
-def start_subscriber(hub: EventHub, on_telemetry, host, port, ca, cert, key, client_id="dashboard-panel"):
+def start_subscriber(hub: EventHub, on_telemetry, on_security, host, port, ca, cert, key, client_id="dashboard-panel"):
     """MQTT subscriber that reconnects by itself. None if paho or the keys are missing."""
     try:
         import paho.mqtt.client as mqtt
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
-        client.tls_set(str(ca), str(cert), str(key), tls_version=ssl.PROTOCOL_TLS_CLIENT)
+        client.tls_set(str(ca), str(cert), str(key), tls_version=ssl.PROTOCOL_TLS_CLIENT,
+                       keyfile_password=keystore.password_for(key) or "")
 
         def on_connect(c, userdata, flags, reason_code, properties):
             if reason_code == 0:
-                c.subscribe([("secmon/greenhouse/events", 1), ("greenhouse/+/telemetry", 1)])
+                c.subscribe([("secmon/+/events", 1), ("greenhouse/+/telemetry", 1)])
 
         def on_message(c, userdata, message):
             if message.retain:
                 return
-            if message.topic == "secmon/greenhouse/events":
-                hub.emit(parse_host(message.payload))
+            if message.topic.startswith("secmon/"):
+                on_security(message.topic, message.payload)
+                if message.topic == "secmon/greenhouse/events":
+                    hub.emit(parse_host(message.payload))
             else:
                 on_telemetry(message.topic, message.payload)
 

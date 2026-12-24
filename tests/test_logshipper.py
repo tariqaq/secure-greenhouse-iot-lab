@@ -17,4 +17,25 @@ class ParserTests(unittest.TestCase):
             event = ship.parse_event(line)
             self.assertEqual((event['type'], event['source'], event['layer']), (kind, source, 'host'))
         self.assertIsNone(ship.parse_event('unrelated'))
+
+    def test_admin_commands(self):
+        prefix = 'labadmin : PWD=/home/labadmin ; USER=root ; COMMAND='
+        for line, user in [(prefix + '/usr/bin/x', 'labadmin'),
+                           ('  secadmin : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/usr/bin/grep "failed password" /var/log/auth.log', 'secadmin')]:
+            event = ship.parse_event(line, layer='host')
+            self.assertEqual((event['type'], event['identity'], event['source']), ('admin_command', user, user))
+        for command in ship.LAB_COMMANDS:
+            self.assertIsNone(ship.parse_event(prefix + command))
+        event = ship.parse_event(prefix + '/usr/bin/x ' + 'a' * 5000)
+        self.assertEqual(len(event['message']), len(prefix) + 300)
+        self.assertLessEqual(len(event['detail']), 300)
+
+    def test_disk_usage(self):
+        monitor = ship.DiskMonitor()
+        steps = [(79, 0, False), (80, 60, True), (85, 120, False), (90, 180, True), (91, 240, False),
+                 (91, 3780, True), (50, 3840, False), (81, 3900, True)]
+        for percent, now, due in steps:
+            self.assertEqual(monitor.due(percent, now), due, (percent, now))
+        self.assertEqual([ship.disk_event(p, 'greenhouse')['severity'] for p in (80, 90)], ['warning', 'critical'])
+        self.assertTrue(0 <= ship.disk_percent('.') <= 100)
 if __name__ == '__main__': unittest.main()

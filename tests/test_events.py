@@ -95,6 +95,8 @@ class OtherParserTests(unittest.TestCase):
         self.assertEqual((http_error["reason"], http_error["lane"], http_error["detail"]), ("Not delivered", "sensor01", "HTTP 403"))
         down = events.parse_bridge("rejected or failed: HTTPSConnectionPool(host='192.168.56.10', port=8443): Max retries exceeded")
         self.assertEqual((down["reason"], down["detail"]), ("Not delivered", "platform unreachable"))
+        limited = events.parse_bridge("rejected or failed: rate limit exceeded, 12 dropped (device sensor01)")
+        self.assertEqual((limited["reason"], limited["lane"], limited["detail"]), ("Rate limit", "sensor01", "12 dropped"))
         self.assertIsNone(events.parse_bridge("Traceback (most recent call last):"))
 
     def test_platform(self):
@@ -125,7 +127,7 @@ class OtherParserTests(unittest.TestCase):
                                                 "message": "[UFW BLOCK] SRC=192.168.56.1 DPT=7579 password=hunter2"}))
             self.assertEqual((out["reason"], out["lane"]), (reason, "external"))
             self.assertNotIn("hunter2", out["detail"])
-        for kind in ("ssh_login", "fail2ban_unban"):
+        for kind in ("ssh_login", "fail2ban_unban", "disk_usage", "admin_command"):
             self.assertIsNone(events.parse_host(json.dumps({"type": kind, "source": "x"})))
         self.assertIsNone(events.parse_host(b"not json"))
         self.assertIsNone(events.parse_host(b"[1]"))
@@ -227,6 +229,22 @@ class ServerTests(unittest.TestCase):
         manager.record_hardware(topic, self.READING)
         self.assertEqual(len(manager.telemetry_history), 1)
         self.assertEqual(len(manager.structured_stream_logs["sensor01"]), 1)
+
+    def test_every_security_message_is_archived(self):
+        archived, hub = [], events.EventHub()
+        with mock.patch("paho.mqtt.client.Client") as client, \
+             mock.patch.object(events.keystore, "password_for", return_value="test-password"):
+            events.start_subscriber(hub, mock.Mock(), lambda topic, payload: archived.append(topic), "h", 8883,
+                                    "ca", "cert", "key")
+            client = client.return_value
+            self.assertEqual(client.tls_set.call_args.kwargs["keyfile_password"], "test-password")
+            client.on_connect(client, None, None, 0, None)
+            self.assertIn(("secmon/+/events", 1), client.subscribe.call_args.args[0])
+            payload = json.dumps({"type": "ssh_auth_failure", "source": "192.168.56.1"}).encode()
+            for topic in ("secmon/greenhouse/events", "secmon/windows/events"):
+                client.on_message(client, None, mock.Mock(topic=topic, payload=payload, retain=False))
+        self.assertEqual(archived, ["secmon/greenhouse/events", "secmon/windows/events"])
+        self.assertEqual(len(hub.after(0)), 1)
 
     def test_vm_lines(self):
         hub = events.EventHub()

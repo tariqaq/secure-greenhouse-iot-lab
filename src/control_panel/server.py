@@ -21,8 +21,9 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 try:
-    from . import events, exporters, security_checks
+    from . import archive, events, exporters, security_checks
 except ImportError:
+    import archive
     import events
     import exporters
     import security_checks
@@ -1158,7 +1159,7 @@ def main():
     kill_children_on_exit()
     global MQTT_EVENTS
     BROKER.start()
-    MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, "192.168.56.1", 8883,
+    MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, archive.Archive().add, "192.168.56.1", 8883,
                                           PKI_DIR / "ca.crt", PKI_DIR / "dashboard.crt", PKI_DIR / "dashboard.key")
     print(f"Smart Greenhouse Control Panel listening on http://{HOST}:{PORT}", flush=True)
     try:
