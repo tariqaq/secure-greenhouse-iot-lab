@@ -81,7 +81,7 @@ cd "C:\Program Files\Oracle\VirtualBox"
 | Setting | Value |
 |---|---|
 | Name | `iot_ubuntu_server` (Ubuntu 24.04) |
-| Memory, processors | 3072 MB, 4 |
+| Memory, processors | 2048 MB, 3 (a copy imported before 24 December 2026 has 3072 MB, 4; that is also fine) |
 | Paravirtualization | Default |
 | Firmware | EFI |
 | Chipset options | I/O APIC, x2APIC, HPET and PAE on |

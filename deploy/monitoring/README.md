@@ -1,6 +1,6 @@
 # Monitoring Deployment (Verified — Wave 3)
 
-This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 3072 MB RAM / 4 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to the host only, or to the LAN in demo mode).
+This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` / 30-day retention), and **Grafana 11.4.0** on the Ubuntu Server VM (`192.168.56.10`, fixed 2048 MB RAM / 3 vCPU). InfluxDB has no host port (`private` internal Docker network); Node-RED (`127.0.0.1:1880`) and Grafana (`127.0.0.1:3000`) bind exclusively to VM loopback and are accessed via key-only SSH port-forwarding (bound to the host only, or to the LAN in demo mode).
 
 ## Deployment & Security Controls
 

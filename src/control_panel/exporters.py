@@ -453,9 +453,9 @@ def _build_system_snapshot_rows(context: dict[str, Any], ts_fmt: str) -> list[di
 
     vm = context.get("vm_stats") or {}
     vm_online = bool(vm.get("online"))
-    add("vm", "iot_ubuntu_server", "online", vm_online, "ok" if vm_online else "down", f"uptime={vm.get('uptime', 'offline')} spec=3072MB/4vCPU")
+    add("vm", "iot_ubuntu_server", "online", vm_online, "ok" if vm_online else "down", f"uptime={vm.get('uptime', 'offline')} spec=2048MB/3vCPU")
     add("vm", "iot_ubuntu_server", "cpu_pct", vm.get("cpu_pct", 0.0), "ok" if vm_online else "down", f"load_avg={vm.get('load_avg', '--')}")
-    add("vm", "iot_ubuntu_server", "ram_pct", vm.get("ram_pct", 0.0), "warn" if (vm.get("ram_pct") or 0) >= 85 else ("ok" if vm_online else "down"), f"{vm.get('ram_used_mb', 0)}/{vm.get('ram_total_mb', 3072)} MB")
+    add("vm", "iot_ubuntu_server", "ram_pct", vm.get("ram_pct", 0.0), "warn" if (vm.get("ram_pct") or 0) >= 85 else ("ok" if vm_online else "down"), f"{vm.get('ram_used_mb', 0)}/{vm.get('ram_total_mb', 2048)} MB")
     add("vm", "iot_ubuntu_server", "disk_pct", vm.get("disk_pct", 0.0), "ok" if vm_online else "down", f"{vm.get('disk_used_gb', 0)}/{vm.get('disk_total_gb', 0)} GB")
 
     for name, info in (context.get("processes") or {}).items():
@@ -1110,7 +1110,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
             "infra-docker", "Infrastructure",
             facts([
                 ("VM", _state(f"Up {vm.get('uptime')}" if online else "Offline", online)),
-                ("VM allocation", "3072 MB RAM / 4 vCPU"),
+                ("VM allocation", "2048 MB RAM / 3 vCPU"),
                 ("VM memory", f"{vm.get('ram_used_mb', 0):,} of {vm.get('ram_total_mb', 0):,} MB ({vm.get('ram_pct', 0):.0f}%)"),
                 ("VM disk", f"{vm.get('disk_used_gb', 0)} of {vm.get('disk_total_gb', 0)} GB ({vm.get('disk_pct', 0):.0f}%)"),
                 ("VM processor", f"{vm.get('cpu_pct', 0):.0f}%, load {esc(str(vm.get('load_avg') or 'n/a'))}"),

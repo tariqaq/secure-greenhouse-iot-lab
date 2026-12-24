@@ -12,7 +12,7 @@ Updated: 24 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 ## 1. Fixed User Rules & Scope
 
 - **Use Case:** Advisory Smart Greenhouse Temperature & Humidity Monitoring System (no actuators).
-- **VM Allocation (trial since 24 Dec 2026, user):** `iot_ubuntu_server` **2048 MB RAM and 3 vCPUs**, before that 3072 MB and 4 vCPUs (`paravirtprovider=default`, set by the user on 23 Dec 2026; IOAPIC/x2APIC/HPET on). Do not alter allocation.
+- **VM Allocation (Fixed):** `iot_ubuntu_server` **2048 MB RAM and 3 vCPUs** since 24 Dec 2026 (user), before that 3072 MB and 4 vCPUs (`paravirtprovider=default`, set by the user on 23 Dec 2026; IOAPIC/x2APIC/HPET on). Do not alter allocation.
 - **Sensor Hardware (`SR-13`):** Two Python random-data simulators (`sensor01`, `sensor02b`) are authorized now; physical ESP32-S3 + DHT22 + DHT11 is on hand, but not integrated yet.
 - **Publication Boundary:** Public repo `https://github.com/tariqaq/secure-greenhouse-iot-lab` (`main`). Publish only authored code, tests, and sanitized docs. Never stage `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, `*.zip`, or raw captures. Never print passwords, private keys, or API tokens.
 
@@ -23,9 +23,9 @@ Updated: 24 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 - **Windows 11 Host (`192.168.56.1` / `gw.greenhouse.lab`):**
   - Eclipse Mosquitto 2.1.2 service (`192.168.56.1:8883` mTLS + `tls_version tlsv1.2` + ACL + 90-day CRL; plaintext `:1883` closed). Config in `deploy/broker/secure.conf` & `deploy/broker/acl` (deployed to `C:\Program Files\mosquitto\mosquitto.conf` & `C:\ProgramData\greenhouse-lab\`).
   - Scoped firewall rule `GreenhouseLab-MQTT-HostOnly` (TCP `8883` from `192.168.56.0/24` to `192.168.56.1`).
-  - `src/control_panel/server.py` (`netbug` UI + 3D Greenhouse Twin with 3D External Client node + host-only Lab 1–7 Defense Checks panel + unobstructed 3D viewport + CSV/ZIP & PDF/HTML Export Modal + Embedded Grafana/Node-RED tabs at `http://127.0.0.1:8788`), managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py` (`Cbridge`), with pipeline-accurate Live/3D state tracking, World/Minimal views and auto-scrolling Logs.
+  - `src/control_panel/server.py` (`netbug` UI + 3D Greenhouse Twin with 3D External Client node + host-only Lab 1–7 Defense Checks panel + full-page 3D Live view + CSV/ZIP & PDF/HTML Export Modal + Embedded Grafana/Node-RED tabs at `http://127.0.0.1:8788`), managing Windows-host `sensor01`, `sensor02b`, and `src/bridge.py` (`Cbridge`), with pipeline-accurate Live/3D state tracking, World/Minimal views and auto-scrolling Logs.
   - Windows `src/logshipper.py` shipping Mosquitto events to `secmon/windows/events` over mTLS `:8883`.
-- **Ubuntu 24.04.5 Server VM (`iot_ubuntu_server`, `192.168.56.10/24`, `2048 MB / 3 cores` (trial), default paravirtualization):**
+- **Ubuntu 24.04.5 Server VM (`iot_ubuntu_server`, `192.168.56.10/24`, `2048 MB / 3 cores`, default paravirtualization):**
   - `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a`, with `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` HTTPS mTLS + CN-to-`X-M2M-Origin` + CRL + `/var/log/nginx/onem2m.json`, `:80` default removed), `fail2ban` (`30m` sshd jail), `ufw` (`22`/`8443` from `192.168.56.1` only), `greenhouse-logshipper.service`, and Docker Compose (`influxdb:2.7` 30d retention internal-only, Node-RED 5 `127.0.0.1:1880` with `adminAuth`, Grafana 11.4.0 `127.0.0.1:3000` with RBAC `secadmin`/`operator`/`auditor` and `GF_SECURITY_ALLOW_EMBEDDING=true` for Control Panel iframe embedding).
 
 ### Start everything (after a clean shutdown)

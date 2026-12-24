@@ -17,7 +17,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ## 2. Fixed rules
 
-- VM stays at 3072 MB RAM and 4 cores. Start and Update never call `VBoxManage modifyvm`. The VM starts with its normal window (`--type gui`).
+- VM stays at 2048 MB RAM and 3 cores (since 24 December 2026). Start and Update never call `VBoxManage modifyvm`. The VM starts with its normal window (`--type gui`).
 - Never publish or print anything from `.local/`. No `git add -A` or `git add .`.
 - No `Co-Authored-By` line or other AI attribution in commits.
 - Carbon Minimal theme: `#0c0c0c`, `#151515`, `#f5f5f3` and warm greys. No neon pills or blue-slate tints.
@@ -117,7 +117,7 @@ The 3D view sends packets on a timer (every 2.1 s for each sensor and 2.6 s for 
 - Limit: 60 packets in flight. Above that, packets join and show a multiplier. The counters show exact numbers.
 - Packets, fragments and labels come from fixed pools. During 100 events per second the view must hold the refresh rate of the display. (The first plan said below 1.5 ms per frame. The render call already took 3 to 5 ms before this work by the method used here, and it did not get slower.)
 - Works in World and Minimal, in all camera presets, during the transition, and with reduced motion.
-- Unobstructed 3D viewport: live accepted/denied totals and rate sit inline in `.chart-bar`, and the scrollable 40-row newest-first Events feed and host-only Defense Checks panel sit in a dock below the 3D canvas so nothing covers the scene.
+- Full-page 3D view: live accepted and denied totals and rates and the newest-first Events feed are in a collapsible Events panel over the view. The host-only Defense Checks panel is at the end of the page, below the metrics and summary cards.
 - Defense Checks (fix of 24 December 2026): Each check passes only with proof: a matching denied event or alert from the live event engine (MQTT, bridge and Node-RED checks), the exact HTTP status and oneM2M code (platform checks), or for `ufw-probe` a timeout on `7579` together with a successful control connection to `8443`. No proof means fail. The result has `passed`/`total` and each button shows pass or fail. `acp-denied` sends `GET` as `Cbridge` (CREATE only there, `403` / RSC `4103`), not `DELETE`.
 
 ## 5. Work packages

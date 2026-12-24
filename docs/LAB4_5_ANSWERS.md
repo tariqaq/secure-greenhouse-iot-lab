@@ -1,7 +1,7 @@
 # Lab 4, Lab 5, and Lab 5A — Hardening, oneM2M Security & Application Architecture Evidence
 
 **Project:** Smart Greenhouse Temperature & Humidity Monitoring System  
-**Testbed:** Windows 11 Host Gateway (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS Platform VM (`192.168.56.10`, fixed **3072 MB RAM / 4 vCPUs**, Hyper-V paravirtualization when tested; `Default` since 23 December 2026)  
+**Testbed:** Windows 11 Host Gateway (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS Platform VM (`192.168.56.10`, **3072 MB RAM / 4 vCPUs** when tested (2048 MB / 3 vCPU since 24 December 2026), Hyper-V paravirtualization when tested; `Default` since 23 December 2026)  
 **Verified Date:** 22 December 2026  
 
 ---

@@ -63,7 +63,7 @@ def _sample_context() -> dict:
             "cpu_pct": 12.4,
             "load_avg": "0.24 0.19 0.15",
             "ram_used_mb": 1480,
-            "ram_total_mb": 3072,
+            "ram_total_mb": 2048,
             "ram_pct": 48.2,
             "disk_pct": 34.5,
             "disk_used_gb": 8.2,
@@ -337,7 +337,7 @@ class ReportExportTests(unittest.TestCase):
 
         self.assertEqual(doc.count("<svg "), 2)
         self.assertIn("<polyline ", doc)
-        self.assertIn("3072 MB RAM / 4 vCPU", doc)
+        self.assertIn("2048 MB RAM / 3 vCPU", doc)
         self.assertIn("Deferred", doc)
         self.assertIn("monitoring-grafana-1", doc)
 

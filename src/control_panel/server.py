@@ -571,7 +571,7 @@ class ProcessManager:
             }
 
 
-VM_OFFLINE = {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 3072, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}
+VM_OFFLINE = {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb": 2048, "ram_pct": 0.0, "disk_pct": 0.0, "disk_used_gb": 0.0, "disk_total_gb": 0.0, "uptime_s": 0, "services": {}, "docker": []}
 
 
 class TelemetryCache:

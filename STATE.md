@@ -5,7 +5,7 @@ Updated: 24 December 2026 (Asia/Kuala_Lumpur).
 ## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
 - **Repository & Live Host:** `D:\iot_secure_gh\iotproject` (`https://github.com/tariqaq/secure-greenhouse-iot-lab`, `main`), verified on the current Windows 11 host (`192.168.56.1`) after commit `941a43a` + 22 Dec 2026 rubric compliance fixes.
-- **Ubuntu Server VM (`iot_ubuntu_server`, fixed 3072 MB RAM / 4 cores, default paravirtualization):** `192.168.56.10/24` host-only + NAT; `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a` with cold-boot `warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` mTLS + CRL + `/var/log/nginx/onem2m.json`, unused `:80` default removed), `fail2ban` (`30m` sshd ban), `ufw` (`22/tcp` & `8443/tcp` from `192.168.56.1` only), `greenhouse-logshipper.service`, and `docker` all `active`.
+- **Ubuntu Server VM (`iot_ubuntu_server`, 2048 MB RAM / 3 cores since 24 Dec 2026, default paravirtualization):** `192.168.56.10/24` host-only + NAT; `mysql` (`127.0.0.1:3306`), `mobius` (`*:7579`, UFW-blocked externally, Mobius 3.0.1 `cd6aa2a` with cold-boot `warm-mysql-cache.conf`), `nginx` (`192.168.56.10:8443` mTLS + CRL + `/var/log/nginx/onem2m.json`, unused `:80` default removed), `fail2ban` (`30m` sshd ban), `ufw` (`22/tcp` & `8443/tcp` from `192.168.56.1` only), `greenhouse-logshipper.service`, and `docker` all `active`.
 - **Lab 1 Baseline (verified):** Plaintext `1883` -> `baseline_bridge.py` -> Mobius `7579` (`HTTP 200 / RSC 2000`) and baseline attacks (wildcard sniff, anonymous `99.9 °C` injection, cross-device/origin spoof) archived under `.local/evidence/lab1-baseline/`; Findings `F1`–`F7` & Q1–Q4 in `docs/LAB1_BASELINE.md`.
 - **Lab 2 Context & RTM (verified):** Context classification, harmonized `A1`–`A12` assets, Table 14 controls `1–29`, IoT Design Methodology Steps 1–10 (`docs/GREENHOUSE_DESIGN.md`), and `SR-01`–`SR-12` traced to live evidence in `docs/LAB2_RTM.md` (`SR-13` physical ESP32 honestly deferred).
 - **Lab 3 Broker mTLS / ACL / CRL / PSK / Updater (verified):** Windows Mosquitto `192.168.56.1:8883` (`1883` closed, `tls_version tlsv1.2`, `per_listener_settings true`) + per-device ACL + **90-day CRL** (`sensor02` revoked). `scripts/verify-mqtt.py` T1–T7 PASS (incl. throwaway-CA & SAN hostname mismatch); TLS-PSK `8884` valid+invalid compared with handshake bytes and closed; `nmap-gateway.txt` & `lab3_tls.pcapng` captured; `src/updater.py` **5/5 PASS** across restarts (verify-before-parse). Full write-up in `docs/LAB3_ANSWERS.md`.
@@ -25,7 +25,7 @@ Updated: 24 December 2026 (Asia/Kuala_Lumpur).
   - Rolling 2,000-reading telemetry history & 500-line in-memory log buffers backing customizable **CSV/ZIP** (`POST /api/export/csv`) and **single-theme A4/Letter PDF/HTML report** (`POST /api/export/report`, `report.css`, bundled OFL fonts, inline SVG trend charts, headless Chrome/Edge via `.local/chrome-profile` & `.local/export-tmp` with secret redaction and temp cleanup).
   - Embedded **Grafana (`:3000`) & Node-RED (`:1880`)** tabs in the center pill nav with lazy-loaded session-preserving `<iframe>` workspaces, live tunnel probes, Menu, Refresh and Open buttons, offline fallbacks, and native RBAC login intact.
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / `BRIDGE PAUSED` / `STANDBY / SENSORS OFF` / broker or VM/Nginx fault, and 2D callout overlap solver.
-  - **World / Minimal switch on the 3D twin** (`minimal.js`): a white void that keeps only devices, lanes and packets; trees, plants and the glasshouse shatter and disappear during the triangulated transition; the choice persists in the browser and reduced-motion is respected.
+  - **World / Minimal switch on the 3D twin** (`minimal.js`): Minimal shows the devices, sensors, wires, message paths and packets with a light line drawing of the farm; the cardboard greenhouse model is not drawn; the choice persists in the browser and reduced motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
 - **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. 15 export/PDF tests in `tests/test_control_panel_export.py`) **105 tests PASS** (24 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
@@ -120,9 +120,9 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Tests: 105 Python tests, `node tests/monitoring.test.cjs` and `node --check` pass (03:05).
 - The Control Panel runs the new Defense Checks code: `GET /api/checks` lists `acp-denied` with `GET`.
 
-### Live page redesign (preview, 24 Dec 2026, 07:05 +08:00)
+### Live page redesign (merged into `main`, 24 Dec 2026)
 
-- A preview of the full-page 3D view runs at `http://127.0.0.1:8790` on this laptop only. It shows the data of the running panel, and its buttons act on the real lab. The panel on port 8788 and `main` are unchanged.
+- The user approved the redesign on 24 December 2026. The full-page 3D view is in `main` and runs in the Control Panel on port 8788. History and decisions: `docs/LIVE_REDESIGN.md`.
 - First version: branch `live-immersive`, commit `9dd0b80`. Measured in headless Chrome on the RTX 4060 at 1600x830: 160 to 165 fps. 105 Python tests pass on the branch.
 - Round 1 of the feedback, commit `47bf25d`: Events visible on landing, camera buttons on the right, smooth tab changes.
 - Round 2 of the feedback, commit `ace8924`: Events lists every reading, holds the accepted and denied counters and collapses to the left edge; three camera buttons in one row, no Inside button; the 3D view loads in small steps and fades in.
@@ -132,13 +132,13 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
 - 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
-- Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`, full browser check open).
-- Trial merge into `main` in a temporary worktree: no conflicts, 105 Python tests pass.
-- Next: direct Zone A path in Minimal, last browser checks, then the user decides if the preview goes into `main`.
+- Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`).
+- Last checks before the merge (`d2a7567`, headless Chrome on the RTX 4060): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level, no failure. During one full turn of the scene no label covers the heading, the readings or the buttons.
+- The merged copy passes 105 of 105 Python tests.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
-- The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU were 3072 MB and 4 cores until 24 Dec 2026; the user is now trying 2048 MB and 3 cores.
+- The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU were 3072 MB and 4 cores until 24 Dec 2026, since then 2048 MB and 3 cores. Leave these settings as they are.
 - Start the VM with its normal window. Headless was slow because Windows kept it on the efficiency cores.
 - First boot with `Default`: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host, no kernel lockups. The load average rose to about 8 in the first 7 minutes with the CPU about 90% idle, then fell below 3. VirtualBox logged four pauses of 4 to 5 seconds.
 - If the VM becomes slow, check `sudo dmesg | grep -i lockup`. KVM mode showed soft lockups during the first MySQL setup on 16 Dec.
@@ -149,7 +149,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Between 22:11:15 and 22:11:19 Windows loaded a new kernel driver of other software on the laptop. The times match; the cause is not proven.
 - The VM was powered off and started again at 22:21:04. SSH answered after 23 s. MySQL finished its crash recovery without an error. All seven services and the three containers are up, and the bridge forwards both sensors.
 - Readings between 22:11 and 22:21 are not stored in Mobius: the bridge counted about 240 failed or rejected messages.
-- **Trial (user, 24 Dec 2026): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. Long-term behaviour is not tested yet.
+- **New size (user, 24 Dec 2026, permanent): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. Long-term behaviour is not tested yet.
 - Way back: power the VM off, then `VBoxManage modifyvm iot_ubuntu_server --memory 3072 --cpus 4`.
 
 ### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
@@ -172,7 +172,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
 
 ## User Resource & Publication Constraints
-- VM `iot_ubuntu_server`: trial with **2048 MB RAM and 3 CPU cores** since 24 Dec 2026 (user), before that 3072 MB and 4 cores (`paravirtprovider=default`, set by the user on 23 Dec 2026).
+- Keep VM `iot_ubuntu_server` at **2048 MB RAM and 3 CPU cores** (user, 24 Dec 2026; before that 3072 MB and 4 cores) (`paravirtprovider=default`, set by the user on 23 Dec 2026).
 - Publish only authored implementation, tests, and sanitized docs; keep `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, and raw captures local and git-ignored.
 
 ## Archived Bring-Up History (16 Dec 2026 — Historical Reference Only)

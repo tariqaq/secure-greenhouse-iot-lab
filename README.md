@@ -51,13 +51,13 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 
 | Tab | Shows |
 |---|---|
-| Live | Readings, service health, the 3D greenhouse with every accepted and denied packet, totals and an event feed |
+| Live | Full-page 3D greenhouse with accepted and denied packets, Zone A and Zone B readings, an Events panel with totals, service metrics, summary cards and the Defense Checks at the end |
 | Sensors | On and off switches, latest readings |
 | Logs | Mosquitto, nginx, SSH, Docker, bridge and sensor logs |
 | System | VM and laptop load, services, containers, ports |
 | Grafana, Node-RED | The real tools, embedded, with their own logins |
 
-**Export** creates a CSV or ZIP of the data, or a PDF report. **Minimal** view removes the scenery and leaves the devices and their packets:
+**Export** creates a CSV or ZIP of the data, or a PDF report. The **Minimal** view shows the farm as a line drawing, without the cardboard greenhouse model, with the devices, sensors and message paths:
 
 ![Minimal view of the same system](docs/img/panel-minimal.jpg)
 

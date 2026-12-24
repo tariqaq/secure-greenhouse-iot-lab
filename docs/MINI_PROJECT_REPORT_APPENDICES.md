@@ -11,7 +11,7 @@
 
 ### 7.1 Post-Mitigation Residual Risk Summary
 
-Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores`), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed against observed positive and negative test evidence:
+Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores` during these tests; 2048 MB / 3 vCPU since 24 December 2026), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed against observed positive and negative test evidence:
 
 | Threat ID | Summary | Initial (L×I) | Residual (L×I) | Status & Honest Remaining Exposure |
 |---|---|---:|---:|---|
@@ -81,7 +81,7 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 | Group Member | Primary Role | Key Contributions |
 |---|---|---|
 | **Abdul Guddus Tariq** | Group Leader — Governance, Threat Modelling & Audit | Context classification (MTSFB Clause 6.2), asset inventory (`A1`–`A12`), Lab 6 STRIDE threat model & attack tree, rubric/compliance auditing, repository hygiene, and report coordination. |
-| **Ahmad Amjad Hakim Bin Roslan** | Testbed & Integration Lead | Windows Mosquitto + Ubuntu 24.04.5 VirtualBox testbed (`3072 MB / 4 cores`), Python sensor simulators (`src/simulator.py`), `src/bridge.py`, Mobius 3.0.1 IN-CSE deployment, reproducible setup (`scripts/setup-all.ps1`), and operational Control Panel (`src/control_panel/`). |
+| **Ahmad Amjad Hakim Bin Roslan** | Testbed & Integration Lead | Windows Mosquitto + Ubuntu 24.04.5 VirtualBox testbed (`3072 MB / 4 cores` during the labs; 2048 MB / 3 vCPU since 24 December 2026), Python sensor simulators (`src/simulator.py`), `src/bridge.py`, Mobius 3.0.1 IN-CSE deployment, reproducible setup (`scripts/setup-all.ps1`), and operational Control Panel (`src/control_panel/`). |
 | **Fadhil 'Imran bin Abd. Ghani** | Security Testing & Evidence Lead | Lab 1 insecure baseline captures, Lab 3/5 negative verification harnesses, Lab 7 attacks `A1`–`A7` execution & TTD measurements, screenshot & sanitized evidence packaging, and incident response rehearsal timeline. |
 | **Dasuki Bin Luqman** | Security Controls & Traceability Lead | EC P-256 PKI & 90-day CRL lifecycle (`scripts/generate_pki.py`, `manage_crl.py`), MQTT mTLS & topic ACLs, VM hardening & RBAC (`Lab 4`), Mobius explicit ACPs & nginx CN-to-origin binding (`Lab 5`/`5A`), signed updater (`src/updater.py`), and RTM (`SR-01`–`SR-13`). |
 

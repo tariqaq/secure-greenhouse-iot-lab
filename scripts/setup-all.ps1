@@ -6,7 +6,7 @@
 .DESCRIPTION
   Automates or dry-runs the full lab stack:
     - host:       Windows Mosquitto 8883 mTLS + ACL + CRL, Host-Only firewall rule, Python .local venv, EC P-256 PKI
-    - vm:         Ubuntu 24.04.5 LTS VM (fixed 3072 MB RAM, 4 vCPUs, default paravirt, NAT + Host-Only 192.168.56.10)
+    - vm:         Ubuntu 24.04.5 LTS VM (fixed 2048 MB RAM, 3 vCPUs, default paravirt, NAT + Host-Only 192.168.56.10)
     - platform:   Mobius 3.0.1 + MySQL 8.0 (127.0.0.1:3306) + nginx mTLS 8443 + UFW/fail2ban/SSH/RBAC + ACPs + logshipper
     - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), SSH port-forwards, Control Panel
     - verify:     Non-destructive health, unit tests, and idempotency checks against host & VM
@@ -124,13 +124,13 @@ function Invoke-Preflight {
     $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 
     Write-Host ("  OS:         {0} (Build {1})" -f $os.Caption, $os.BuildNumber)
-    Write-Host ("  Host RAM:   {0} GB (VM fixed at 3072 MB / 4 vCPUs)" -f $ramGb)
+    Write-Host ("  Host RAM:   {0} GB (VM fixed at 2048 MB / 3 vCPUs)" -f $ramGb)
     Write-Host ("  Admin/UAC:  {0}" -f $isAdmin)
     Write-Host ("  VBoxManage: {0}" -f $(if ($hasVBox) { $VBoxManage } else { 'NOT FOUND' }))
     Write-Host ("  Python 3:   {0}" -f $(if ($pyCmd) { $pyCmd.Source } else { 'NOT FOUND' }))
 
     if ($ramGb -lt 8) {
-        Write-Warning "Host has less than 8 GB RAM; running Windows + 3072 MB Ubuntu VM may be tight."
+        Write-Warning "Host has less than 8 GB RAM; running Windows + 2048 MB Ubuntu VM may be tight."
     }
     if (-not $DryRun -and ($Phase -in @('host', 'all')) -and -not $isAdmin) {
         throw "Administrator privileges are required to configure Mosquitto and Windows Firewall. Re-run elevated or pass -DryRun."
@@ -230,7 +230,7 @@ function Invoke-HostPhase {
 }
 
 function Invoke-VmPhase {
-    Write-Step "Phase: vm (Ubuntu 24.04.5 LTS, fixed 3072 MB RAM / 4 vCPUs, default paravirt)"
+    Write-Step "Phase: vm (Ubuntu 24.04.5 LTS, fixed 2048 MB RAM / 3 vCPUs, default paravirt)"
 
     $vmExists = $false
     if (Test-Path -LiteralPath $VBoxManage) {
@@ -249,7 +249,7 @@ function Invoke-VmPhase {
             }
         }
         if ($SkipExisting) { return }
-        Invoke-Action "Verify VM '$VmName' stays at 3072 MB RAM / 4 vCPUs / default paravirt" {
+        Invoke-Action "Verify VM '$VmName' stays at 2048 MB RAM / 3 vCPUs / default paravirt" {
             $mem = ($info | Where-Object { $_ -match '^memory=' }) -replace '^memory=', ''
             $cpus = ($info | Where-Object { $_ -match '^cpus=' }) -replace '^cpus=', ''
             Write-Host "    Observed allocation: ${mem} MB RAM, ${cpus} vCPUs"
@@ -272,11 +272,11 @@ function Invoke-VmPhase {
         }
     }
 
-    Invoke-Action "Create VirtualBox VM '$VmName' (3072 MB RAM, 4 vCPUs, default paravirt, NAT + Host-Only)" {
+    Invoke-Action "Create VirtualBox VM '$VmName' (2048 MB RAM, 3 vCPUs, default paravirt, NAT + Host-Only)" {
         $adapter = Get-HostOnlyName
         Invoke-VBox createvm --name $VmName --ostype Ubuntu_64 --register
         Invoke-VBox modifyvm $VmName `
-            --memory 3072 --cpus 4 --paravirtprovider default `
+            --memory 2048 --cpus 3 --paravirtprovider default `
             --ioapic on --x2apic on --hpet on `
             --nic1 nat --nic2 hostonly --hostonlyadapter2 $adapter `
             --vrde on --vrdeaddress 127.0.0.1

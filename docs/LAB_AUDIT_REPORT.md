@@ -2,7 +2,7 @@
 
 **Audit Date:** 23 December 2026 (incorporating 16 Dec rebuild, 18 Dec Wave 3 verification, 22 Dec full rubric compliance remediation, and 23 Dec Control Panel v2 & Grafana iframe embedding verification)  
 **Scope:** Full repository, documentation, configuration, and live testbed audit against UniKL MIIT **IIB20804 IoT Application Security** course briefs (`Lab 1`–`Lab 7`, `Lab 5A`) and the Mini IoT Project Brief/Rubric (`M1`–`M12`, `SR-01`–`SR-13`, Week 13 Demo Readiness, Week 14 Report Requirements).  
-**Testbed:** Windows 11 Host (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS VM (`iot_ubuntu_server`, `192.168.56.10`, fixed `3072 MB RAM / 4 vCPUs`, `paravirtprovider=default` since 23 Dec 2026).
+**Testbed:** Windows 11 Host (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS VM (`iot_ubuntu_server`, `192.168.56.10`, `3072 MB RAM / 4 vCPUs` at the audit (2048 MB / 3 vCPU since 24 December 2026), `paravirtprovider=default` since 23 Dec 2026).
 
 ---
 
@@ -14,7 +14,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 
 | Check | Observed State | Status |
 | --- | --- | --- |
-| VM Allocation | `memory=3072` MB, `cpus=4`, `paravirtprovider="default"`, `VMState="running"` | **PASS** |
+| VM Allocation | `memory=3072` MB, `cpus=4`, `paravirtprovider="default"`, `VMState="running"` at the audit (2048 MB / 3 vCPU since 24 December 2026) | **PASS** |
 | Systemd Services | `mysql`, `mobius` (with cold-boot `warm-mysql-cache.conf`), `nginx`, `fail2ban`, `greenhouse-logshipper`, `docker` — all `active` | **PASS** |
 | Docker Monitoring Stack | `monitoring-nodered-1` (`Up`, `healthy`, `:1880` embeddable), `monitoring-grafana-1` (`Up`, `:3000` `GF_SECURITY_ALLOW_EMBEDDING=true` without `X-Frame-Options`, `/api/health` `database: ok`, `/api/org` `401` RBAC intact), `monitoring-influxdb-1` (`Up`) | **PASS** |
 | UFW Segmentation | `22/tcp` & `8443/tcp` ALLOW from `192.168.56.1` only; `7579/tcp` DENY Anywhere; unused nginx `:80` default site removed | **PASS** |

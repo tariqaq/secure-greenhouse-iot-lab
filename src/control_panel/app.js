@@ -807,7 +807,7 @@
       setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "" : "offline", ngP?.up ? "ok" : "down");
       setProbe("r-vmcpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%", vm.online ? `load ${(vm.load_avg || "0").split(" ")[0]}` : "offline", vm.online ? "ok" : "down");
       const vmRamPct = vm.ram_pct ?? (vm.ram_total_mb ? Math.round((vm.ram_used_mb || 0) * 100 / vm.ram_total_mb) : 0);
-      setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "3072 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
+      setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "2048 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
       setProbe("r-hram", `${Math.round(host.ram_pct || 0)}%`, `${host.ram_used_gb || 0}/${host.ram_total_gb || 0} GB`, (host.ram_pct || 0) >= 88 ? "lag" : "");
       const dkList = vm.docker || [];
       const dkUp = dkList.filter(c => {
@@ -929,7 +929,7 @@
       setTxt("sys-vm-cpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%");
       setTxt("sys-vm-load", vm.online ? `load ${vm.load_avg || "--"}` : "offline");
       setTxt("sys-vm-ram", vm.online ? `${Math.round(vmRamPct)}%` : "--%");
-      setTxt("sys-vm-ram-sub", vm.online ? `${vm.ram_used_mb || 0} / ${vm.ram_total_mb || 3072} MB` : "-- / 3072 MB");
+      setTxt("sys-vm-ram-sub", vm.online ? `${vm.ram_used_mb || 0} / ${vm.ram_total_mb || 2048} MB` : "-- / 2048 MB");
       setTxt("sys-vm-disk", vm.online ? `${Math.round(vm.disk_pct || 0)}%` : "--%");
       setTxt("sys-vm-disk-sub", vm.online ? `${vm.disk_used_gb ?? "--"} / ${vm.disk_total_gb ?? "--"} GB` : "-- / -- GB");
 

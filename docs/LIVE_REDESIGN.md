@@ -1,6 +1,6 @@
 # Live Page Redesign: Full-Page 3D View
 
-Status: **preview** (24 December 2026). Requested by the user in a screen recording. Built on branch `live-immersive`, shown on a temporary local server at http://127.0.0.1:8790. It goes into `main` only after the user approves it.
+Status: **in `main`** (approved by the user and merged on 24 December 2026). Requested by the user in a screen recording. Built on branch `live-immersive` with a temporary preview server.
 
 ## 1. What the user asked for
 
@@ -121,8 +121,8 @@ Published: smaller heading, Events 14 px from the edge, Defense Checks below the
 ### Changes in the evening (user, 24 December 2026)
 
 - `85e330f`: the default camera looks down by 21 degrees and the free area starts right under the heading, so the picture shows less sky. Order below the first screen: metrics, cards, Defense Checks. The scroll cue says "Metrics & Checks". 59 of 59 browser checks passed in World and in Minimal, 105 Python tests passed.
-- `69966e1`: Minimal shows only devices, sensors, wires and message paths, with the light line drawing of the farm. The cardboard model, planters and flowers are gone there. Full browser check still open.
-- Open: a direct path from the DHT22 to the broker in Minimal. The present path still goes round a front window that is not drawn any more.
+- `69966e1`: Minimal shows only devices, sensors, wires and message paths, with the light line drawing of the farm. The cardboard model, planters and flowers are gone there. Last checks before the merge (`d2a7567`): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level.
+- Possible later: a direct path from the DHT22 to the broker in Minimal. The present path still goes round a front window that is not drawn any more.
 
 ### Sensors in the model (user, 24 December 2026)
 
@@ -150,9 +150,7 @@ The data starts at the real sensors of the cardboard model. There are no other s
 |---|---|
 | Scene | `src/control_panel/scene3d.js`, `src/control_panel/minimal.js`, `src/control_panel/greenhouse_model.js`, `src/control_panel/farm_fields.js`, `src/control_panel/farm_buildings.js` |
 | Page | `src/control_panel/index.html`, `src/control_panel/styles.css`, `src/control_panel/acrylic.css`, `src/control_panel/motion.css`, `src/control_panel/app.js`, `src/control_panel/server.py` (serves `motion.css`) |
-| Preview server | `D:\iot_secure_gh\build\live_preview_server\`, outside git, deleted after the decision |
 
-The preview server sends the page files of the branch and passes `/api/` on to the running Control Panel on port 8788, so the preview shows the real lab. It listens on `127.0.0.1` only.
 
 ## 5. Results
 
@@ -189,13 +187,3 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 - Grafana and Node-RED after sign-in (the test browser saw the login pages)
 - Other browsers
 - A real LAN viewer
-
-## 7. How to open the preview
-
-In `D:\iot_secure_gh\build\live_preview_server`:
-
-```
-python preview.py --port 8790
-```
-
-Then open http://127.0.0.1:8790. Buttons in the preview act on the real lab.

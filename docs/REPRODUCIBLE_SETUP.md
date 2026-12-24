@@ -9,7 +9,7 @@ If you have the shared VM and its keys, use `Greenhouse.exe` instead: `share/SET
 ## 1. Prerequisites
 
 - **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for the host broker and firewall steps. Windows PowerShell 5.1 and PowerShell 7 both work.
-- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **3072 MB RAM and 4 vCPUs** (`paravirtprovider=default`). If a first install shows kernel soft lockups, power the VM off and try `--paravirtprovider hyperv`.
+- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **2048 MB RAM and 3 vCPUs** (`paravirtprovider=default`). If a first install shows kernel soft lockups, power the VM off and try `--paravirtprovider hyperv`.
 - **Software**:
   - [Oracle VirtualBox](https://www.virtualbox.org/) (`VBoxManage.exe` at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`) with a Host-Only Ethernet Adapter configured at `192.168.56.1/24`.
   - [Python 3.11+](https://www.python.org/) on `PATH`.
@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 
 2. **`vm` (Ubuntu 24.04.5 LTS Server)**:
    - Downloads `ubuntu-24.04.5-live-server-amd64.iso` to `.local/downloads/` (with optional `-UbuntuIsoSha256` verification).
-   - Creates `iot_ubuntu_server` with **3072 MB RAM**, **4 vCPUs**, `paravirtprovider=default`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`, attached to the adapter that has `192.168.56.1`), and VRDE bound to `127.0.0.1`. An existing VM on another Host-Only adapter is moved to this one; it must be powered off.
+   - Creates `iot_ubuntu_server` with **2048 MB RAM**, **3 vCPUs**, `paravirtprovider=default`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`, attached to the adapter that has `192.168.56.1`), and VRDE bound to `127.0.0.1`. An existing VM on another Host-Only adapter is moved to this one; it must be powered off.
    - Runs `scripts/install-ubuntu.ps1` to generate a fresh Ed25519 SSH key (`.local/lab-admin`), and start the unattended cloud-init autoinstall. The phase ends while Ubuntu is still installing.
 
 3. **`platform` (oneM2M Platform & VM Hardening)**:
@@ -92,7 +92,7 @@ The script starts the panel and tunnel for this computer only. To let other devi
 When bringing up the testbed on a fresh Windows 11 host (or migrating an existing VM `.vdi`/OVA):
 
 1. Clone the repository and inspect `AGENTS.md`, `STATE.md`, `RESUME.md`, and `scripts/setup-all.ps1`.
-2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **3072 MB RAM, 4 vCPUs, `paravirtprovider=default`, NAT + Host-Only `192.168.56.10`**.
+2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **2048 MB RAM, 3 vCPUs, `paravirtprovider=default`, NAT + Host-Only `192.168.56.10`**.
 3. For a copied VM, first put the matching `.local/pki/`, `.local/lab-admin` and `.local/known_hosts` in the repository folder. The VM trusts only that CA and SSH key; a newly generated PKI will not match it. If SSH reports an unprotected key file, run `icacls .local\lab-admin /inheritance:r /grant:r "${env:USERNAME}:F"`.
 4. Run `scripts/setup-all.ps1 -Phase all -DryRun` to verify preflight checks.
 5. Execute `-Phase host`, `-Phase vm`, `-Phase platform`, `-Phase monitoring`, and `-Phase verify` in order.

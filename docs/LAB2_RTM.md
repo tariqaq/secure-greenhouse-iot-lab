@@ -2,7 +2,7 @@
 
 **Course:** IIB20804 IoT Application Security — Smart Greenhouse Temperature & Humidity Monitoring System  
 **Standard:** MCMC MTSFB TC GXXX:2026 (*IoT Safety, Security and Privacy Management*) + ETSI EN 303 645 (supplementary)  
-**Verification State:** Labs 1–7 software rebuild **COMPLETE & VERIFIED** (Wave 3 live evidence captured 18 December 2026; VM fixed at `3072 MB RAM / 4 vCPU`). Physical ESP32-S3 + DHT22 + DHT11 hardware (`SR-13`) remains honestly marked **`DEFERRED-HW`** until physical hardware is connected.
+**Verification State:** Labs 1–7 software rebuild **COMPLETE & VERIFIED** (Wave 3 live evidence captured 18 December 2026; VM then at `3072 MB RAM / 4 vCPU`; 2048 MB / 3 vCPU since 24 December 2026). Physical ESP32-S3 + DHT22 + DHT11 hardware (`SR-13`) remains honestly marked **`DEFERRED-HW`** until physical hardware is connected.
 
 ---
 
@@ -43,7 +43,7 @@ This canonical numbering (`A1–A12`) aligns with `docs/PROPOSAL_SMART_GREENHOUS
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **A1** | CA & leaf X.509 certificates and private keys | Credential | Host `.local/pki/` (offline CA key); VM `/etc/greenhouse/pki/` (leaf keys only) | H | H | M | Theft or compromise lets an attacker impersonate any sensor, bridge, or platform service across MQTT `:8883` and HTTPS `:8443`. |
 | **A2** | Greenhouse temperature & humidity telemetry | Data | MQTT `greenhouse/+/telemetry`, Mobius `/Mobius/*/telemetry`, MySQL, InfluxDB | L | H | M | Spoofed, tampered, or missing readings mislead growers on heat stress, condensation, or crop health. |
-| **A3** | Windows host, Ubuntu 24.04 VM & firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`3072 MB / 4 vCPU`) | M | H | H | Weak host/VM hardening or UFW rules expose internal services (`7579`, `3306`) and enable lateral movement. |
+| **A3** | Windows host, Ubuntu 24.04 VM & firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`2048 MB / 3 vCPU`) | M | H | H | Weak host/VM hardening or UFW rules expose internal services (`7579`, `3306`) and enable lateral movement. |
 | **A4** | Sensor simulator/firmware code & update signing keys | Software / Firmware | Host `src/simulator.py`, `src/updater.py`; ECDSA signing key in `.local/` | M | H | M | Malicious modification or version rollback lets an attacker inject false readings or disable security checks. |
 | **A5** | Mobius 3.0.1 AEs, containers & ACPs | Platform Policy / Data | Ubuntu VM `:7579`, UFW-blocked externally (`/Mobius/*`, `/admin-acp`, `/telemetry-acp`) | H | H | H | Missing or altered ACPs allow unauthorized read, write, delete, or originator spoofing on oneM2M resources. |
 | **A6** | Mosquitto 2.1.2 config, ACLs & CRL | Software / Config | Windows Host `C:\Program Files\mosquitto\`, `C:\ProgramData\greenhouse-lab\` | M | H | H | Enforces mTLS `:8883`, per-device topic isolation (`acl`), and immediate revocation (`revoked.crl`). |

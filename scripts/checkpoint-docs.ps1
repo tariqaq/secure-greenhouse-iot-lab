@@ -9,7 +9,7 @@ foreach($relative in $paths){
     $path=Join-Path $root $relative
     $body=[IO.File]::ReadAllText($path,$utf8NoBom)
     $body=[regex]::Replace($body,'(?s)\s*<!-- live-checkpoint -->.*?<!-- /live-checkpoint -->','').TrimEnd()
-    $footer="`n`n<!-- live-checkpoint -->`nCurrent checkpoint ($stamp): $Milestone See root STATE.md and RESUME.md for observed results, verification status, and runbook commands. VM allocation remains 3072 MB RAM / 4 cores.`n<!-- /live-checkpoint -->`n"
+    $footer="`n`n<!-- live-checkpoint -->`nCurrent checkpoint ($stamp): $Milestone See root STATE.md and RESUME.md for observed results, verification status, and runbook commands. VM allocation remains 2048 MB RAM / 3 cores.`n<!-- /live-checkpoint -->`n"
     [IO.File]::WriteAllText($path,$body+$footer,$utf8NoBom)
 }
 Write-Output ('Updated active Markdown files: '+$paths.Count)

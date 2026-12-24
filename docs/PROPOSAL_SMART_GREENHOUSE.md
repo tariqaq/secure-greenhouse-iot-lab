@@ -46,7 +46,7 @@ Each sensing cycle executes a deterministic, authenticated pipeline (no actuator
 
 ## 3. System Architecture
 
-The system spans four MTSFB TC GXXX:2026 reference layers across a **Windows 11 Host (`192.168.56.1`)** and an **Ubuntu 24.04.5 Server VM (`192.168.56.10`, fixed 3,072 MB RAM / 4 vCPUs, VirtualBox Host-Only + NAT)**.
+The system spans four MTSFB TC GXXX:2026 reference layers across a **Windows 11 Host (`192.168.56.1`)** and an **Ubuntu 24.04.5 Server VM (`192.168.56.10`, fixed 2,048 MB RAM / 3 vCPUs since 24 December 2026 (3,072 MB / 4 vCPUs before), VirtualBox Host-Only + NAT)**.
 
 ```mermaid
 flowchart LR
@@ -120,7 +120,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **A1** | CA & leaf X.509 certificates and private keys | Credential | Host `.local/pki/` (offline CA key); VM `/etc/greenhouse/pki/` (leaf keys) | H | H | M | Prevent impersonation across MQTT `:8883` and HTTPS `:8443` |
 | **A2** | Greenhouse temperature & humidity telemetry | Data | MQTT `greenhouse/+/telemetry`, Mobius, MySQL, InfluxDB | L | H | M | Prevent spoofing, tampering, and silent data loss |
-| **A3** | Windows host, Ubuntu VM, and firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`3072 MB / 4 vCPU`) | M | H | H | Maintain zone isolation and service availability |
+| **A3** | Windows host, Ubuntu VM, and firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`2048 MB / 3 vCPU`) | M | H | H | Maintain zone isolation and service availability |
 | **A4** | Sensor simulator/firmware & update signing keys | Software / Firmware | Host `src/simulator.py`, `src/updater.py`, signing key in `.local/` | M | H | M | Prevent malicious code execution and version rollback |
 | **A5** | Mobius 3.0.1 AEs, containers, and ACPs | Platform Policy / Data | Ubuntu VM `:7579`, UFW-blocked externally (`/Mobius/*`, `/admin-acp`, `/telemetry-acp`) | H | H | H | Enforce default-deny (`4103`) and least-privilege oneM2M access |
 | **A6** | Mosquitto 2.1.2 configuration, ACLs, and CRL | Software / Config | Windows Host `C:\Program Files\mosquitto\`, `C:\ProgramData\greenhouse-lab\` | M | H | H | Enforce mTLS, topic isolation, and immediate revocation |

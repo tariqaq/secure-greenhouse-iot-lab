@@ -326,8 +326,8 @@ function CheckLaptop {
     Good "VirtualBox $version (original laptop: 7.2.22)"
     $system = Get-CimInstance Win32_ComputerSystem
     $ram = [math]::Round($system.TotalPhysicalMemory / 1GB)
-    if ($ram -lt 8) { Warn "$ram GB RAM. The VM alone takes 3 GB, so close other programs." } else { Good "$ram GB RAM" }
-    if ($system.NumberOfLogicalProcessors -lt 4) { throw 'The VM needs 4 processor threads.' }
+    if ($ram -lt 8) { Warn "$ram GB RAM. The VM alone takes 2 GB, so close other programs." } else { Good "$ram GB RAM" }
+    if ($system.NumberOfLogicalProcessors -lt 3) { throw 'The VM needs 3 processor threads.' }
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
     if (-not $system.HypervisorPresent -and -not $cpu.VirtualizationFirmwareEnabled) { throw 'Virtualization (Intel VT-x or AMD-V) is off. Turn it on in the BIOS/UEFI settings.' }
     if ($system.HypervisorPresent) { Info 'Hyper-V is active on this laptop. The VM works, but can run slower.' }
@@ -754,7 +754,10 @@ function CheckLab {
         @('Host-Only adapter', "$HostIp", "$(if (AdapterName) { $HostIp } else { 'missing' })"),
         @('VM registered', 'yes', "$(if (VmRegistered) { 'yes' } else { 'no' })"))
     if (VmRegistered) {
-        $rows += , @('VM memory, processors', '3072, 4', "$(VmInfo 'memory'), $(VmInfo 'cpus')")
+        $size = "$(VmInfo 'memory'), $(VmInfo 'cpus')"
+        # A VM imported before 24 December 2026 still has 3072 MB and 4 processors. That copy is right too.
+        $wanted = if ($size -eq '3072, 4') { $size } else { '2048, 3' }
+        $rows += , @('VM memory, processors', $wanted, $size)
         $rows += , @('VM card 1', 'nat', "$(VmInfo 'nic1')")
         $rows += , @('VM card 2', "hostonly on $(AdapterName)", "$(VmInfo 'nic2') on $(VmInfo 'hostonlyadapter2')")
         $rows += , @('VM state', 'running', "$(VmInfo 'VMState')")

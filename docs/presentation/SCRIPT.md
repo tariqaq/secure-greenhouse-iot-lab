@@ -82,7 +82,7 @@ The picture at the top is the live page. It shows the current temperature and hu
 
 The other tabs show the logs, the state of the VM and its services, and the Grafana and Node-RED pages. We can also export the data as CSV, or as a PDF report.
 
-Below are two views of the same live data. On the left is the World view, a 3D model of the greenhouse. On the right is the Minimal view. It removes the scenery, so you can follow each reading from the sensor to the broker, and then to Mobius.
+Below are two views of the same live data. On the left is the World view, a 3D model of the greenhouse. On the right is the Minimal view. It shows the farm as a line drawing with the devices and message paths, so you can follow each reading from the sensor to the broker, and then to Mobius.
 
 The panel can also be opened from other devices on the network, but those devices are view-only. Only the host laptop can start or stop anything.
 
