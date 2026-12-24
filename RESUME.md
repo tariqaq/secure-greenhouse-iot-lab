@@ -73,7 +73,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 ## 4. Verified Component & Evidence Summary
 
 - **Offline unit tests:** Python `unittest` (`tests/`, 150 tests PASS on 25 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
-- **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 03:19 +08:00, 10 of 10 passed.
+- **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 03:51 +08:00, 10 of 10 passed.
 - **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 4 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.
@@ -85,7 +85,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 5. Next Operational Steps
 
-1. **Physical ESP32 Hardware (`SR-13`, hardware on hand):** The Control Panel now also reads readings from MQTT in ESP32 mode; this is untested without a board. Flash the `sensor01` credentials and the DHT22/DHT11 sketch onto the ESP32-S3, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
+1. **Physical ESP32 Hardware (`SR-13`, hardware on hand):** The Control Panel now also reads readings from MQTT in ESP32 mode; this is untested without a board. First decide how the board reaches the broker, because Mosquitto listens only on the host-only address `192.168.56.1`. Flash the `sensor01` credentials and the DHT22/DHT11 sketch onto the ESP32-S3, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
 2. **Demo Enclosure:** Measure the wired board, then build the cardboard greenhouse with https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/ (cut list: `docs/enclosure/README.md`).
 3. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
