@@ -67,8 +67,10 @@
   let LAST_STREAMS = {};
 
   /* Live event stream and feed */
-  const FEED_ROWS = 40;
+  // Readings and refusals have their own limits, so about 24 readings a minute never push a denial out
+  const FEED_ROWS = { accepted: 150, other: 100 };
   const FEED = [];
+  const ACCEPTED_STAGES = ["broker", "bridge", "platform"];
   const ACCEPTED_TEXT = { broker: "published", bridge: "forwarded", platform: "stored" };
   let STREAM = null;
   let STREAM_UP = false;
@@ -189,13 +191,36 @@
       offline?.classList.add("hidden");
       iframe?.classList.remove("hidden");
       if (isActiveTab && !EMBED_LOADED[key] && iframe) {
-        iframe.src = getEmbedTargetUrl(key);
-        EMBED_LOADED[key] = true;
+        loadEmbed(key, iframe, getEmbedTargetUrl(key));
       }
     } else {
       offline?.classList.remove("hidden");
       iframe?.classList.add("hidden");
     }
+  }
+
+  // The frame stays unseen until its page has loaded and settled, then fades in (motion.css)
+  const EMBED_SETTLE = {};
+  function loadEmbed(key, iframe, url) {
+    EMBED_LOADED[key] = true;
+    clearTimeout(EMBED_SETTLE[key]);
+    iframe.classList.remove("is-ready");
+    iframe.parentElement.classList.add("is-loading");
+    iframe.onload = () => {
+      if (iframe.getAttribute("src") === "about:blank") return;
+      clearTimeout(EMBED_SETTLE[key]);
+      EMBED_SETTLE[key] = setTimeout(() => {
+        iframe.classList.add("is-ready");
+        iframe.parentElement.classList.remove("is-loading");
+      }, 350);
+    };
+    // A tab only passed over does not start its page: these block the main thread while they load
+    PAGE_CHANGE.then(() => {
+      EMBED_SETTLE[key] = setTimeout(() => {
+        if (CURRENT_TAB === key) iframe.src = url;
+        else EMBED_LOADED[key] = false;
+      }, 120);
+    });
   }
 
   function reloadEmbed(key) {
@@ -204,11 +229,9 @@
     const iframe = document.getElementById(cfg.iframeId);
     if (!iframe) return;
     const targetUrl = getEmbedTargetUrl(key);
-    EMBED_LOADED[key] = true;
+    iframe.classList.remove("is-ready");
     iframe.src = "about:blank";
-    requestAnimationFrame(() => {
-      iframe.src = targetUrl;
-    });
+    requestAnimationFrame(() => loadEmbed(key, iframe, targetUrl));
   }
 
   function toggleGrafanaKiosk() {
@@ -220,28 +243,124 @@
       const targetUrl = getEmbedTargetUrl("grafana");
       iframe.dataset.src = targetUrl;
       if (EMBED_LOADED.grafana) {
-        iframe.src = targetUrl;
+        loadEmbed("grafana", iframe, targetUrl);
       }
     }
   }
 
-  function switchTab(tab) {
-    CURRENT_TAB = tab;
-    const shell = document.getElementById("app-shell");
-    shell?.classList.toggle("wide-view", tab === "grafana" || tab === "nodered");
+  // Settles when the page change is over; heavy loading waits for it, so no frame drops
+  let PAGE_CHANGE = Promise.resolve();
 
+  // While a page change runs the browser hit-tests nothing: a click on the header still counts
+  window.addEventListener("click", e => {
+    if (e.target !== document.documentElement) return;
+    const hit = [...document.querySelectorAll(".nav .tab, .nav .wordmark, .nav .quick-pill")].find(el => {
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+    });
+    if (!hit) return;
+    e.stopPropagation();
+    hit.focus({ preventScroll: true });
+    hit.click();
+  }, true);
+
+  // The header answers at once; the page follows as one cross-fade. A newer click skips the running one
+  function switchTab(tab) {
+    if (tab === CURRENT_TAB) return;
+    CURRENT_TAB = tab;
+    document.body.classList.remove("first-load");
     document.querySelectorAll(".tab[data-tab]").forEach(btn => {
       const active = btn.dataset.tab === tab;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
+    movePill();
+    if (document.startViewTransition) {
+      const change = document.startViewTransition(showView);
+      change.ready.catch(() => {});
+      PAGE_CHANGE = change.finished.catch(() => {});
+    } else {
+      showView();
+      document.getElementById(`view-${tab}`)?.classList.add("view-enter");
+    }
+  }
+
+  function movePill() {
+    const tabs = document.querySelector(".tabs");
+    const active = tabs.querySelector(".tab.active");
+    const pill = tabs.querySelector(".tab-pill");
+    pill.style.width = `${active.offsetWidth}px`;
+    pill.style.transform = `translateX(${active.offsetLeft}px)`;
+    // The tab row scrolls on phones
+    const end = active.offsetLeft + active.offsetWidth;
+    if (active.offsetLeft < tabs.scrollLeft || end > tabs.scrollLeft + tabs.clientWidth) {
+      tabs.scrollTo({ left: active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2 });
+    }
+  }
+
+  // Sizes change with the window and when the font arrives; the pill glides only after its first place
+  function watchPill() {
+    const tabs = document.querySelector(".tabs");
+    const sizes = new ResizeObserver(movePill);
+    [tabs, ...tabs.querySelectorAll(".tab")].forEach(el => sizes.observe(el));
+    requestAnimationFrame(() => requestAnimationFrame(() => tabs.classList.add("pill-live")));
+  }
+  watchPill();
+
+  // The first document is fetched while the page is idle, so Docs does not pop in after its fade
+  setTimeout(() => {
+    if (!DOC_LOADED) {
+      DOC_LOADED = true;
+      loadDoc("docs/PROPOSAL_SMART_GREENHOUSE.md");
+    }
+  }, 2000);
+
+  // The page blocks fade up once, at the first load only (index.html sets the class before the first paint)
+  setTimeout(() => document.body.classList.remove("first-load"), 700);
+
+  // Behind the other tabs: the World picture at 48 x 27, softened and darkened once. Dusk colours without one
+  function paintBackdrop() {
+    const canvas = document.getElementById("backdrop");
+    const ctx = canvas.getContext("2d");
+    const { width, height } = canvas;
+    const sharp = document.createElement("canvas");
+    sharp.width = width;
+    sharp.height = height;
+    const draw = sharp.getContext("2d");
+    const world = document.body.dataset.scene !== "minimal" && PREFS.widgets.scene3d;
+    if (!world || !window.Greenhouse3D?.snapshot?.(draw, width, height)) {
+      const dusk = draw.createLinearGradient(0, 0, 0, height);
+      [[0, "#1b2233"], [0.45, "#3a3346"], [0.6, "#5a4438"], [0.68, "#232a20"], [1, "#121510"]]
+        .forEach(([stop, colour]) => dusk.addColorStop(stop, colour));
+      draw.fillStyle = dusk;
+      draw.fillRect(0, 0, width, height);
+    }
+    ctx.filter = "blur(1.5px)";
+    // Drawn a little larger, so the blur does not fade out at the edges
+    ctx.drawImage(sharp, -3, -3, width + 6, height + 6);
+    ctx.filter = "none";
+    ctx.fillStyle = "rgba(10, 11, 13, 0.55)";
+    ctx.fillRect(0, 0, width, height);
+    // The scrollbar column cannot show the picture, so it takes the mean colour of the right edge
+    const edge = ctx.getImageData(width - 1, 0, 1, height).data;
+    const mean = [0, 1, 2].map(k => Math.round(edge.reduce((sum, v, i) => (i % 4 === k ? sum + v : sum), 0) / height));
+    document.documentElement.style.setProperty("--edge-colour", `rgb(${mean.join(", ")})`);
+  }
+
+  // Always shows the latest tab, also when clicks came faster than the transitions
+  function showView() {
+    const tab = CURRENT_TAB;
+    // Before Live is hidden: its last picture can only be taken while it is still there
+    if (document.body.dataset.tab === "live" && tab !== "live") paintBackdrop();
+    document.body.dataset.tab = tab;
+    document.body.classList.remove("scene-fade", "is-scrolled");
+    const shell = document.getElementById("app-shell");
+    shell?.classList.toggle("wide-view", tab === "grafana" || tab === "nodered");
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${tab}`);
     });
 
-    if (tab === "live") {
-      requestAnimationFrame(() => window.Greenhouse3D?.resize?.());
-    }
+    if (tab === "live") scheduleLayout();
     if (tab === "logs") {
       LOG_AUTO_FOLLOW = true;
       LOG_PAUSED = false;
@@ -259,6 +378,116 @@
       loadDoc("docs/PROPOSAL_SMART_GREENHOUSE.md");
     }
     window.scrollTo({ top: 0, behavior: "instant" });
+    if (tab === "live") {
+      updateInsets();
+      syncScroll();
+      // Draws one frame now, so the page change shows the scene and not an old picture
+      window.Greenhouse3D?.resize?.();
+    }
+  }
+
+  /* ========================================================================
+     Live Page Layout: the 3D view fills the window behind the interface
+     ======================================================================== */
+  const WIDE = window.matchMedia("(min-width: 1100px)");
+  let LAYOUT_TIMER = 0;
+  const EV_FEED = 96; // px, the feed below 1100px (styles.css)
+  let EV_COLLAPSED = document.body.classList.contains("events-collapsed");
+
+  // What is out of sight takes no focus
+  function syncEvents() {
+    document.getElementById("ev-panel").inert = EV_COLLAPSED && WIDE.matches;
+    document.getElementById("ev-feed").inert = EV_COLLAPSED;
+    const btn = document.getElementById("ev-collapse");
+    btn.setAttribute("aria-expanded", String(!EV_COLLAPSED));
+    btn.setAttribute("aria-label", EV_COLLAPSED ? "Expand events" : "Collapse events");
+  }
+
+  function setEventsCollapsed(collapsed) {
+    EV_COLLAPSED = collapsed;
+    document.body.classList.toggle("events-collapsed", collapsed);
+    try { localStorage.setItem("gh_events_collapsed", collapsed ? "1" : "0"); } catch {}
+    syncEvents();
+    if (WIDE.matches) document.getElementById(collapsed ? "ev-expand" : "ev-collapse").focus({ preventScroll: true });
+  }
+
+  // The part of the window the interface covers at scroll position 0
+  function updateInsets() {
+    if (CURRENT_TAB !== "live" || !PREFS.widgets.scene3d) return;
+    const box = sel => document.querySelector(sel).getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const y = window.scrollY;
+    let top = box(".nav").bottom;
+    let left = 0;
+    let right = 0;
+    const events = document.querySelector("#view-live .ev-dock:not(.hidden)");
+    if (WIDE.matches) {
+      // The camera column stands right under the readings
+      document.querySelector("#view-live .chart-bar").style.top = `${Math.round(box(".hero-r").bottom + y + 20)}px`;
+      // The same area with Events open or collapsed, so the camera stays still
+      if (events) left = events.getBoundingClientRect().right;
+      right = width - box("#view-live .chart-bar").left;
+      // The labels keep inside this area: unless heading and readings are far apart, it starts below
+      // what reaches into it. Beside Events that is only the heading
+      const l = box(".hero-l");
+      const r = box(".hero-r");
+      if (r.left - l.right < 1100) {
+        const parts = [...document.querySelectorAll(".hero-l > *, .hero-r")].map(el => el.getBoundingClientRect());
+        const inside = parts.filter(p => p.right > left + 4 && p.left < width - right - 4);
+        top = Math.max(top, ...inside.map(p => p.bottom + y + 8));
+      }
+    } else {
+      top = box(".chart-bar").bottom + y;
+    }
+    let under = document.querySelector("#view-live .lower").getBoundingClientRect().top;
+    if (!WIDE.matches && events) {
+      // Events lies at the bottom: always count its top with the feed open, so the camera stays still
+      const head = document.getElementById("ev-panel").offsetHeight - document.getElementById("ev-feed").offsetHeight;
+      const gap = parseFloat(getComputedStyle(document.querySelector("#view-live .chart-bar")).marginBottom);
+      under = Math.max(box(".chart-bar").bottom + gap, events.getBoundingClientRect().bottom - head - EV_FEED);
+    }
+    const bottom = Math.max(64, window.innerHeight - under - y); // free of the scroll cue
+    window.Greenhouse3D?.setInsets?.({ top, right, bottom, left });
+  }
+
+  // Header blur once content is under it; a rail fades where the lower content reaches it
+  function syncScroll() {
+    if (CURRENT_TAB !== "live") return;
+    document.body.classList.toggle("is-scrolled", window.scrollY > 8);
+    // Device labels fade out as the lower content rises over the scene, so none shines through a panel
+    const shown = Math.max(0, 1 - window.scrollY / (window.innerHeight * 0.35));
+    const labels = document.getElementById("three-labels");
+    labels.style.opacity = shown;
+    labels.style.visibility = shown ? "" : "hidden";
+    const low = document.querySelector("#view-live .lower").getBoundingClientRect();
+    // Both groups of the right column go together, once the lower content reaches the lower one
+    const bar = document.querySelector("#view-live .chart-bar").getBoundingClientRect();
+    const out = WIDE.matches && low.top < bar.bottom + 12 && bar.right > low.left && bar.left < low.right;
+    document.querySelectorAll("#view-live .rail").forEach(rail => rail.classList.toggle("out", out));
+  }
+
+  function scheduleLayout() {
+    clearTimeout(LAYOUT_TIMER);
+    LAYOUT_TIMER = setTimeout(() => { updateInsets(); syncScroll(); }, 150);
+  }
+
+  function watchLayout() {
+    const sizes = new ResizeObserver(scheduleLayout);
+    document.querySelectorAll(".nav, .hero, .hero-r, .chart-bar, .live-first, .rail-r, .ev-dock, .ev-panel").forEach(el => sizes.observe(el));
+    window.addEventListener("resize", scheduleLayout);
+    window.addEventListener("scroll", syncScroll, { passive: true });
+    syncEvents();
+    WIDE.addEventListener("change", syncEvents);
+    document.getElementById("ev-collapse").addEventListener("click", () => setEventsCollapsed(!EV_COLLAPSED));
+    document.getElementById("ev-expand").addEventListener("click", () => setEventsCollapsed(false));
+    document.getElementById("scroll-cue").addEventListener("click", () => {
+      const lower = document.querySelector("#view-live .lower").getBoundingClientRect();
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // All of it if it fits under the header
+      const from = Math.max(document.querySelector(".nav").offsetHeight + 16, Math.min(window.innerHeight * 0.4, window.innerHeight - lower.height));
+      window.scrollTo({ top: lower.top + window.scrollY - from, behavior: still ? "instant" : "smooth" });
+    });
+    document.fonts.ready.then(scheduleLayout);
   }
 
   /* ========================================================================
@@ -297,6 +526,8 @@
         el.classList.toggle("hidden", !PREFS.widgets[w.id]);
       });
     }
+    document.body.classList.toggle("no-scene", !PREFS.widgets.scene3d);
+    scheduleLayout();
     renderLogSeg();
     renderLogs();
     if (CURRENT_TAB === "live") {
@@ -782,6 +1013,7 @@
         if (wrap) {
           window.Greenhouse3D.init(wrap);
           SCENE_INIT = true;
+          scheduleLayout();
         }
       }
       window.Greenhouse3D?.update?.({
@@ -831,31 +1063,55 @@
       set(`ev-${short}-rate`, live ? `${Number(tot[`${key}_rate`]).toFixed(1)}/s` : "offline");
     }
     const off = Object.entries(tot?.stages || {}).filter(([, s]) => s.online === false).map(([name]) => name);
+    set("ev-handle-den", tot?.denied > 0 ? Number(tot.denied).toLocaleString("en-US") : "");
     set("ev-off", off.length ? `offline: ${off.join(", ")}` : "");
   }
 
-  function addToFeed(ev) {
-    const accepted = ev.verdict === "accepted";
-    // A reading has one row that follows it through the stages, so readings never push denials out
-    const source = accepted && ev.stage === "platform" ? ev.detail : ev.source;
-    const key = accepted ? source : [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
-    if (accepted) {
-      const old = FEED.findIndex(row => row.verdict === "accepted" && row.key === key);
-      if (old >= 0) FEED.splice(old, 1);
+  // Every reading is its own row: the broker starts it, the later stages only change its text
+  function addReading(ev) {
+    const source = ev.stage === "platform" ? ev.detail : ev.source;
+    const stage = ACCEPTED_STAGES.indexOf(ev.stage);
+    const count = ev.count || 1;
+    // FEED is newest first. A broker event only joins a row that a faster later stage has just started
+    const item = stage >= 0 && FEED.find(it => it.verdict === "accepted" && it.source === source &&
+      Math.abs(ev.ts - it.ts) <= (stage ? 10 : 2) && (stage ? it.stage < stage : !it.published));
+    if (!item) {
+      FEED.unshift({ verdict: "accepted", ts: ev.ts, source, stage, published: stage === 0,
+        what: ACCEPTED_TEXT[ev.stage] || "accepted", count, dirty: true });
+      return;
     }
-    const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
-    const last = lastIdx >= 0 ? FEED[lastIdx] : null;
-    if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
-      last.ts = Math.max(last.ts, ev.ts);
-      last.count += ev.count || 1;
-      FEED.splice(lastIdx, 1);
-      FEED.unshift(last);
+    if (!stage) item.published = true;
+    if (stage > item.stage) {
+      item.stage = stage;
+      item.what = ACCEPTED_TEXT[ev.stage];
+    }
+    item.count = Math.max(item.count, count);
+    item.dirty = true;
+  }
+
+  function addToFeed(ev) {
+    if (ev.verdict === "accepted") {
+      addReading(ev);
     } else {
-      const what = accepted ? (ACCEPTED_TEXT[ev.stage] || "accepted") : ev.reason;
-      FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source, what, count: accepted ? 1 : ev.count || 1 });
+      const key = [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
+      const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
+      const last = lastIdx >= 0 ? FEED[lastIdx] : null;
+      if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
+        last.ts = Math.max(last.ts, ev.ts);
+        last.count += ev.count || 1;
+        last.dirty = true;
+        FEED.splice(lastIdx, 1);
+        FEED.unshift(last);
+      } else {
+        FEED.unshift({ key, verdict: ev.verdict, ts: ev.ts, source: ev.source, what: ev.reason, count: ev.count || 1, dirty: true });
+      }
     }
     FEED.sort((a, b) => b.ts - a.ts);
-    if (FEED.length > FEED_ROWS) FEED.length = FEED_ROWS;
+    const kept = { accepted: 0, other: 0 };
+    for (let i = 0; i < FEED.length; i++) {
+      const kind = FEED[i].verdict === "accepted" ? "accepted" : "other";
+      if (++kept[kind] > FEED_ROWS[kind]) FEED.splice(i--, 1);
+    }
     // At most 5 redraws a second, however fast events arrive
     if (!FEED_TIMER) FEED_TIMER = setTimeout(renderFeed, Math.max(0, 200 - (performance.now() - FEED_DRAWN)));
   }
@@ -865,25 +1121,46 @@
     FEED_DRAWN = performance.now();
     const box = document.getElementById("ev-feed");
     if (!box) return;
-    while (box.children.length > FEED.length) {
-      box.lastElementChild.remove();
-    }
-    while (box.children.length < FEED.length) {
-      const row = document.createElement("div");
-      row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
-      box.append(row);
-    }
-    FEED.forEach((item, i) => {
-      const row = box.children[i];
+    const items = new Map(FEED.map(item => [item.row, item]));
+    // A reader further down keeps the same lines in view: hold the first visible row that did not change
+    const mark = box.scrollTop > 0 && [...box.children].find(row =>
+      items.get(row)?.ts === Number(row.dataset.ts) && row.offsetTop - box.offsetTop >= box.scrollTop);
+    const markTop = mark ? mark.offsetTop : 0;
+    [...box.children].forEach(row => { if (!items.has(row)) row.remove(); });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let next = box.firstElementChild;
+    for (const item of FEED) {
+      const fresh = !item.row;
+      if (fresh) {
+        item.row = document.createElement("div");
+        item.row.append(...[0, 1, 2, 3].map(() => document.createElement("span")));
+      }
+      const row = item.row;
+      // Rows that stay are not moved in the document, so nothing restarts or jumps
+      if (row === next) next = next.nextElementSibling;
+      else box.insertBefore(row, next);
+      if (!item.dirty) continue;
+      item.dirty = false;
       row.className = `ev-row ${item.verdict}`;
+      row.dataset.ts = item.ts;
       const cells = [
         new Date(item.ts * 1000).toLocaleTimeString("en-GB"),
         item.source,
         item.what,
         item.count > 1 ? `×${item.count}` : "",
       ];
-      cells.forEach((text, k) => { row.children[k].textContent = text ?? ""; });
-    });
+      cells.forEach((text, k) => {
+        if (row.children[k].textContent !== String(text ?? "")) row.children[k].textContent = text ?? "";
+      });
+      row.title = cells.filter(Boolean).join(" ");
+      // A narrow panel gives a long reason its own line
+      row.classList.toggle("long", String(item.what).length > 12);
+      if (fresh && !still) {
+        row.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+          { duration: 220, easing: "ease-out" });
+      }
+    }
+    if (mark) box.scrollTop += mark.offsetTop - markTop;
     box.classList.toggle("empty", !FEED.length);
   }
 
@@ -1440,7 +1717,7 @@
      ======================================================================== */
   document.addEventListener("DOMContentLoaded", () => {
     // Tabs, wordmark & clickable tiles
-    document.querySelectorAll("[data-tab]").forEach(el => {
+    document.querySelectorAll("[data-tab]:not(body)").forEach(el => {
       el.addEventListener("click", e => { e.preventDefault(); switchTab(el.dataset.tab); });
     });
     document.querySelectorAll("[data-go]").forEach(el => {
@@ -1557,11 +1834,22 @@
 
     // 3D view: real world or wireframe construct
     const viewSwitch = document.querySelector(".view-switch");
+    let fadeTimer = 0;
+    const paintView = (view, opts) => {
+      // Colours cross-fade only after a click, not at start or on a tab change
+      clearTimeout(fadeTimer);
+      document.body.classList.toggle("scene-fade", !opts?.instant);
+      fadeTimer = setTimeout(() => document.body.classList.remove("scene-fade"), 1600);
+      document.body.dataset.scene = view;
+    };
     const setView = (view, opts) => {
       viewSwitch.dataset.view = view;
       viewSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.view === view)));
-      window.Greenhouse3D?.setView?.(view, opts);
       try { localStorage.setItem("gh_scene_view", view); } catch {}
+      // The switch answers at once; the colours turn together with the scene, which may still be loading
+      const started = window.Greenhouse3D?.setView?.(view, opts);
+      if (started && !opts?.instant) started.then(ok => { if (ok) paintView(view, opts); });
+      else paintView(view, opts);
     };
     viewSwitch?.addEventListener("click", e => {
       const btn = e.target.closest("button[data-view]");
@@ -1662,6 +1950,7 @@
     });
 
     applyPrefs();
+    watchLayout();
     watchVisibility();
     loadChecks();
     poll();

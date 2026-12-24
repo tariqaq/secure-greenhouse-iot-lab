@@ -21,8 +21,8 @@
   --cf: #f5f5f3;
   --udp: #d8b4fe;
 
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
 }
 
 *,
@@ -72,10 +72,11 @@ body {
    App Shell & 3-Column Navigation
    ========================================================================== */
 .app {
+  --nav-h: 76px;
+  --edge: clamp(16px, 2.5vw, 40px);
   max-width: 1120px;
   margin: 0 auto;
-  padding: 20px 24px 64px;
-  transition: max-width 160ms ease;
+  padding: calc(var(--nav-h) + 8px) 24px 64px;
 }
 
 .app.wide-view {
@@ -84,11 +85,15 @@ body {
 }
 
 .nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: var(--nav-h);
+  padding: 0 var(--edge);
   display: grid;
   grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
   align-items: center;
   gap: 16px;
-  padding-bottom: 24px;
 }
 
 .nav-l {
@@ -108,6 +113,7 @@ body {
 }
 
 .tabs {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -117,7 +123,23 @@ body {
   border: 1px solid var(--hair);
 }
 
+/* One light pill under the active tab; app.js sets its width and position */
+.tab-pill {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 30px;
+  width: 0;
+  border-radius: 9999px;
+  background: var(--ink);
+}
+.tabs.pill-live .tab-pill {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 320ms ease;
+}
+
 .tab {
+  position: relative;
+  flex: none;
   height: 30px;
   padding: 0 13px;
   border-radius: 9999px;
@@ -129,7 +151,7 @@ body {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease;
+  transition: color 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tab:hover {
@@ -137,7 +159,6 @@ body {
 }
 
 .tab.active {
-  background: var(--ink);
   color: var(--bg);
 }
 
@@ -264,7 +285,7 @@ body {
   font-size: clamp(38px, 6vw, 60px);
   font-weight: 700;
   line-height: 1.02;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   color: var(--ink);
 }
 
@@ -389,7 +410,7 @@ body {
   font-size: 32px;
   font-weight: 700;
   line-height: 1.08;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   white-space: nowrap;
@@ -419,22 +440,6 @@ body {
 }
 .bm-sub.down {
   color: var(--down);
-}
-
-/* 3D Chart Stage */
-.chart-stage {
-  border-top: 1px solid var(--hair);
-  border-bottom: 1px solid var(--hair);
-  padding: 14px 0 16px;
-}
-
-.chart-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
 }
 
 .cam-pills {
@@ -539,15 +544,6 @@ body {
   display: none;
 }
 
-#three-canvas-wrap {
-  position: relative;
-  width: 100%;
-  height: 390px;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--bg);
-}
-
 #three-canvas-wrap canvas {
   display: block;
   width: 100% !important;
@@ -555,10 +551,7 @@ body {
   outline: none;
 }
 
-/* Live event counters in chart-bar & dock below 3D stage */
-.stage-box {
-  position: relative;
-}
+/* Live event counters & dock */
 .ev-counts {
   display: inline-flex;
   flex-wrap: wrap;
@@ -587,9 +580,6 @@ body {
 .ev-rate {
   color: var(--ink-3);
 }
-.ev-sep {
-  color: var(--hair-hi);
-}
 .ev-off {
   color: var(--lag);
 }
@@ -601,7 +591,6 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 12px;
 }
 .stage-dock:has(> .hidden) {
   grid-template-columns: 1fr;
@@ -1995,28 +1984,34 @@ body {
    ========================================================================== */
 @media (max-width: 920px) {
   .app {
-    padding: 14px 16px 48px;
+    --nav-h: 100px;
+    padding: calc(var(--nav-h) + 8px) 16px 48px;
   }
   .nav {
-    grid-template-columns: 1fr;
-    justify-items: start;
-    gap: 12px;
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "brand actions" "tabs tabs";
+    align-content: center;
+    gap: 8px;
+  }
+  .nav-l {
+    grid-area: brand;
   }
   .nav-r {
-    justify-content: flex-start;
+    grid-area: actions;
+    justify-self: end;
     flex-wrap: wrap;
   }
   .tabs {
+    grid-area: tabs;
+    justify-self: start;
     max-width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
   }
   .hero {
     grid-template-columns: 1fr;
     gap: 20px;
     padding: 10px 0 24px;
-  }
-  #three-canvas-wrap {
-    height: 260px;
   }
   .probes {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2039,7 +2034,7 @@ body {
 
 @media (max-width: 560px) {
   .app {
-    padding: 12px 12px 40px;
+    padding: calc(var(--nav-h) + 8px) 12px 40px;
   }
   .hero-r {
     gap: 14px;
@@ -2071,6 +2066,100 @@ body {
   }
 }
 
+/* ==========================================================================
+   Acrylic windows on the other tabs (tokens: acrylic.css). Behind them lies
+   one tiny blurred picture of the 3D world, so no backdrop-filter is needed.
+   ========================================================================== */
+#backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+body[data-tab="live"] #backdrop {
+  display: none;
+}
+/* html keeps the page colour; a painted body would cover the picture */
+body:not([data-tab="live"]) {
+  background: transparent;
+}
+
+:is(.group, .log-shell, .fallback-card, .embed-shell, .modal-card),
+body:not([data-tab="live"]) .popover {
+  background-color: var(--ac-tint);
+  background-image: var(--ac-sheen);
+  border: 1px solid var(--ac-edge);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+}
+/* Long reading, and windows that lie over page text: quieter and more solid */
+:is(.log-shell, .doc-group) {
+  background-color: color-mix(in srgb, var(--ac-solid) 90%, transparent);
+  background-image: var(--ac-noise);
+}
+.modal-card,
+body:not([data-tab="live"]) .popover {
+  background-color: color-mix(in srgb, var(--ac-solid) 94%, transparent);
+}
+body:not([data-tab="live"]) .modal-backdrop {
+  background: rgba(6, 7, 9, 0.66);
+  backdrop-filter: none;
+}
+/* The grey of labels, a step lighter so it keeps 4.5:1 on the lighter material */
+body:not([data-tab="live"]),
+.modal-backdrop {
+  --ink-3: #aaaaa4;
+}
+.log-box .log-ts {
+  color: color-mix(in srgb, var(--gw) 70%, white);
+}
+
+.embed-shell {
+  border-radius: var(--ac-radius);
+  overflow: hidden;
+}
+.embed-strip {
+  padding-inline: 12px;
+}
+:is(.embed-stage, .embed-fallback) {
+  background: transparent;
+}
+
+.doc-body :is(code, th) {
+  background: var(--ac-btn);
+}
+.doc-body :is(pre, blockquote) {
+  background-color: var(--ac-btn-press);
+  background-image: var(--ac-noise);
+}
+.doc-body pre {
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim);
+}
+.doc-body pre code {
+  background: transparent;
+}
+.doc-body :is(td, blockquote) {
+  color: #d6d6d2;
+}
+:is(.exp-check, .exp-field-toggle, .exp-subpanel, .modal-close) {
+  background-color: var(--ac-btn-press);
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :is(.log-shell, .doc-group, .modal-card),
+  body:not([data-tab="live"]) .popover {
+    background-color: var(--ac-solid);
+  }
+  #backdrop {
+    display: none;
+  }
+}
+
 /* Another device on the network: view only */
 body.viewer #btn-start-all,
 body.viewer #btn-stop-all,
@@ -2089,4 +2178,768 @@ body.viewer label:has(> #sw-bridge) {
 .p-s:empty,
 .tile-s:empty {
   display: none;
+}
+
+/* ==========================================================================
+   VIEW 1: LIVE — the 3D view fills the window, the interface lies on glass
+   ========================================================================== */
+
+/* Registered so the World / Minimal change can cross-fade them */
+@property --ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ink-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ok { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --lag { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --down { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --gw { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --hair { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --hair-hi { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --surf { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --surf-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --surf-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --panel { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --sheet { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --veil { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+body[data-tab="live"] .app {
+  --ev-edge: 14px; /* Events stands closer to the window edge than the text */
+  --down: #ff948b;
+  --panel: rgba(18, 20, 24, 0.56); /* windows that lie on the blurred sheet */
+  --sheet: rgba(14, 16, 20, 0.44);
+  --sheet-filter: blur(30px) saturate(1.35);
+  --veil: rgba(8, 9, 11, 0.7);
+  --ink-2: #dcdcd6;
+  --ink-3: #cbcbc5;
+  max-width: none;
+  padding: var(--nav-h) 0 0;
+  color: var(--ink);
+}
+
+body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+  background: #e9ebee;
+  color-scheme: light;
+}
+body[data-tab="live"][data-scene="minimal"]:not(.no-scene) .app {
+  --ink: #16181b;
+  --ink-2: #2c3136;
+  --ink-3: #454b52;
+  --bg: #f7f8f9;
+  --ok: #25591f;
+  --lag: #853f00;
+  --down: #a50f08;
+  --gw: #1b44b8;
+  --hair: rgba(22, 24, 27, 0.14);
+  --hair-hi: rgba(22, 24, 27, 0.28);
+  --surf: rgba(255, 255, 255, 0.72);
+  --surf-2: rgba(255, 255, 255, 0.9);
+  --surf-3: #ffffff;
+  --panel: rgba(255, 255, 255, 0.5);
+  --sheet: rgba(238, 240, 243, 0.62);
+  --sheet-filter: blur(30px) saturate(1.2);
+  --veil: rgba(242, 244, 246, 0.76);
+}
+/* The scrollbar follows the scene view; scrollbar-color repaints on a change, the webkit parts do not */
+:root:has(body[data-tab="live"]) {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a #0c0c0c;
+}
+:root:has(body[data-tab="live"][data-scene="minimal"]:not(.no-scene)) {
+  color-scheme: light;
+  scrollbar-color: #b9bec4 #e9ebee;
+  background: #e9ebee;
+}
+:root:has(body[data-tab="live"]) .modal-backdrop {
+  color-scheme: dark;
+}
+:root:has(body[data-tab="live"])::-webkit-scrollbar-track {
+  background: transparent;
+}
+:root:has(body[data-tab="live"])::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.45);
+}
+
+/* Surfaces fade over 700 ms; text flips at their midpoint, so it is never grey on grey */
+body[data-tab="live"].scene-fade .app {
+  transition:
+    --panel 700ms ease 500ms, --sheet 700ms ease 500ms, --veil 700ms ease 500ms,
+    --surf 700ms ease 500ms, --surf-2 700ms ease 500ms, --surf-3 700ms ease 500ms,
+    --hair 700ms ease 500ms, --hair-hi 700ms ease 500ms,
+    --ink 160ms linear 770ms, --ink-2 160ms linear 770ms, --ink-3 160ms linear 770ms, --bg 160ms linear 770ms,
+    --ok 160ms linear 770ms, --lag 160ms linear 770ms, --down 160ms linear 770ms, --gw 160ms linear 770ms;
+}
+
+body[data-tab="live"] #three-canvas-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #0c0c0c;
+  pointer-events: auto;
+}
+
+/* Empty areas pass the mouse to the scene */
+body[data-tab="live"] :where(.app, .nav, .nav-l, .nav-r, #view-live, .live-first, .hero, .hero-l, .hero-r, .chart-bar, .lower, .chart-stage, .stage-dock, .tiles) {
+  pointer-events: none;
+}
+body[data-tab="live"] .app :is(a, button, input, label, .tabs, .pop-wrap, .popover, .rail, .dock-panel, .probes, .tile) {
+  pointer-events: auto;
+}
+body[data-tab="live"] .app :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Header */
+body[data-tab="live"] .nav::before,
+body[data-tab="live"] .nav::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -28px;
+  z-index: -1;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease, visibility 180ms;
+}
+body[data-tab="live"] .nav::before {
+  background: var(--veil);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+body[data-tab="live"] .nav::after {
+  bottom: 0;
+  backdrop-filter: blur(24px) saturate(1.3);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+}
+body[data-tab="live"].is-scrolled:not(.no-scene) .nav::before,
+body[data-tab="live"].is-scrolled:not(.no-scene) .nav::after {
+  visibility: visible;
+  opacity: 1;
+}
+body[data-tab="live"].no-scene.is-scrolled .nav {
+  background: var(--bg);
+  pointer-events: auto;
+}
+/* Once content lies under it, the header strip catches the mouse, so no hidden button does */
+body[data-tab="live"].is-scrolled .nav {
+  pointer-events: auto;
+}
+/* Saved Minimal with no 3D engine: dark text needs the light ground */
+body[data-tab="live"][data-scene="minimal"] #three-canvas-wrap:not(:has(canvas)) {
+  background: #e9ebee;
+}
+/* Acrylic windows. Only surfaces straight over the 3D view blur it: tabs, hero buttons, Events (or its handle),
+   camera, view switch, the lower sheet and one header or heading veil, so never more than 8 at once */
+body[data-tab="live"] :is(.tabs, .rail, .ev-panel, .ev-handle),
+body[data-tab="live"] .hero-actions::before {
+  background-color: var(--ac-tint);
+  background-image: var(--ac-sheen);
+  border: 1px solid var(--ac-edge);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+  backdrop-filter: var(--ac-filter);
+}
+/* Export and Customize lie in the header's page-transition layer, where a blur would see nothing */
+body[data-tab="live"] .quick-pill {
+  background-color: var(--ac-tint);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+}
+body[data-tab="live"] .quick-pill:hover {
+  background-color: color-mix(in srgb, var(--ac-tint), var(--ink) 8%);
+}
+/* The menu lies in that layer too: nearly solid */
+body[data-tab="live"] .popover {
+  background-color: color-mix(in srgb, var(--ac-solid) 98%, transparent);
+  background-image: var(--ac-sheen);
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+}
+body[data-tab="live"] .hero-actions {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+}
+body[data-tab="live"] .hero-actions::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+/* Device labels move every frame: the material without a blur of their own */
+body[data-tab="live"] #three-canvas-wrap #three-labels .sensor-callout {
+  background-color: color-mix(in srgb, var(--ac-solid) 92%, transparent);
+  background-image: var(--ac-sheen);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+  backdrop-filter: none;
+}
+body[data-tab="live"] #three-canvas-wrap #three-labels .sensor-callout:not(.event-callout) {
+  border-color: var(--ac-edge);
+}
+body[data-tab="live"] #three-canvas-wrap #three-labels .sensor-callout:not(.event-callout):hover {
+  border-color: var(--hair-hi);
+}
+
+/* Hero: heading left, readings right, the middle stays clear */
+body[data-tab="live"] .live-first {
+  display: flex;
+  flex-direction: column;
+}
+body[data-tab="live"]:not(.no-scene) .live-first {
+  min-height: calc(100vh - var(--nav-h));
+}
+body[data-tab="live"] .headline {
+  font-size: clamp(34px, 4.6vw, 46px);
+}
+body[data-tab="live"] .hero {
+  position: relative;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: start;
+  padding: 20px var(--edge) 32px;
+}
+body[data-tab="live"] :is(.hero-l, .hero-r) {
+  position: relative;
+  z-index: 1;
+}
+/* Two stacked layers: softly blurred far out, strongly blurred at the window edge */
+body[data-tab="live"]:not(.no-scene) .hero::before,
+body[data-tab="live"]:not(.no-scene) .hero::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--nav-h)) 0 -80px;
+  z-index: 0;
+  pointer-events: none;
+}
+body[data-tab="live"] .hero::before {
+  background: var(--veil);
+  mask-image:
+    linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.6) var(--nav-h), transparent calc(var(--nav-h) + 36px)),
+    radial-gradient(min(640px, 43vw) 160px at 0 125px, #000 55%, transparent), /* leaves the device labels clear */
+    radial-gradient(min(400px, 32vw) 200px at 100% 140px, #000 60%, transparent);
+}
+body[data-tab="live"] .hero::after {
+  backdrop-filter: blur(18px);
+  mask-image:
+    linear-gradient(to bottom, #000, transparent var(--nav-h)),
+    radial-gradient(min(560px, 37vw) 130px at 0 120px, #000 35%, transparent),
+    radial-gradient(min(380px, 30vw) 170px at 100% 140px, #000 45%, transparent);
+}
+/* Scrolled, the header's veil takes over */
+body[data-tab="live"].is-scrolled .hero::after {
+  backdrop-filter: none;
+}
+
+/* Rails */
+body[data-tab="live"] .rail {
+  position: relative; /* without a blur it would paint under the 3D view below 1100px */
+  z-index: 1;
+  border-radius: 20px;
+  transition: opacity 200ms ease, visibility 200ms;
+}
+body[data-tab="live"] .cam-pills {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 4px;
+}
+body[data-tab="live"] .cam-pills .s-pill {
+  height: 32px;
+  padding: 0 14px;
+  border-color: transparent;
+}
+/* In a capsule the capsule is the material: its buttons show only on hover and when chosen */
+body[data-tab="live"] .cam-pills .s-pill:not(.active) {
+  background: transparent;
+  box-shadow: none;
+}
+body[data-tab="live"] .cam-pills .s-pill:not(.active):hover {
+  background: var(--ac-btn-hover);
+}
+body[data-tab="live"] .cam-pills .s-pill.active {
+  border-color: var(--ink);
+}
+body[data-tab="live"] .rail-r {
+  display: flex;
+  padding: 4px;
+}
+/* Same shape as the camera buttons: one ring, pill height 32px */
+body[data-tab="live"] .view-switch {
+  height: 32px;
+  flex: 1 0 auto;
+  padding: 0;
+  border: 0;
+}
+body[data-tab="live"] .view-switch::before {
+  inset: 0 auto 0 0;
+  width: 50%;
+}
+body[data-tab="live"] .cam-pills .s-pill {
+  flex: 1;
+  padding: 0 4px;
+}
+
+/* Events: on the first screen, scrolls away with the hero */
+body[data-tab="live"] .ev-dock {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 160px;
+  margin: 0 var(--edge) 16px;
+}
+body[data-tab="live"].no-scene .ev-dock {
+  flex: 0 0 360px;
+}
+body[data-tab="live"] .ev-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+body[data-tab="live"] .ev-panel .ev-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ac-edge);
+}
+body[data-tab="live"] .ev-toggle,
+body[data-tab="live"] .ev-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ac-edge);
+  color: var(--ink);
+  cursor: pointer;
+}
+body[data-tab="live"] .ev-toggle {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ac-btn);
+  box-shadow: var(--ac-rim);
+}
+body[data-tab="live"] .ev-toggle:hover {
+  background: var(--ac-btn-hover);
+  border-color: var(--ac-hi);
+}
+body[data-tab="live"] .ev-handle {
+  display: none;
+}
+body[data-tab="live"] .ev-feed {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+body[data-tab="live"] .ev-row {
+  grid-template-columns: 8ch 14ch minmax(0, 1fr) auto;
+  column-gap: 6px;
+  height: auto;
+}
+body[data-tab="live"] .ev-row span:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1100px), (max-width: 560px) {
+  body[data-tab="live"] .ev-row.long span:nth-child(2) {
+    grid-column: 2 / 4;
+  }
+  body[data-tab="live"] .ev-row.long span:nth-child(3) {
+    grid-area: 2 / 1 / 3 / -1;
+    padding-left: 2ch;
+  }
+  body[data-tab="live"] .ev-row.long span:nth-child(4) {
+    grid-area: 1 / 4;
+  }
+}
+
+@media (min-width: 1100px) {
+  body[data-tab="live"] .hero {
+    padding-bottom: 24px;
+  }
+  body[data-tab="live"] .ev-dock {
+    align-self: flex-start;
+    width: 320px;
+    margin-left: var(--ev-edge);
+  }
+  /* Collapsed: the panel glides past the left edge and leaves a handle there */
+  body[data-tab="live"] .ev-panel {
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  body[data-tab="live"].events-collapsed .ev-panel {
+    transform: translateX(calc(-100% - var(--ev-edge)));
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 320ms;
+  }
+  body[data-tab="live"] .ev-handle {
+    position: absolute;
+    top: 5px;
+    left: calc(-1 * var(--ev-edge));
+    display: inline-flex;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px 0 10px;
+    border-left: none;
+    border-radius: 0 9999px 9999px 0;
+    font: 600 12px var(--sans);
+    opacity: 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 320ms;
+  }
+  body[data-tab="live"] .ev-handle b {
+    font-family: var(--mono);
+    color: var(--down);
+  }
+  body[data-tab="live"] .ev-handle b:empty {
+    display: none;
+  }
+  body[data-tab="live"].events-collapsed .ev-handle {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  /* One column at the right edge; app.js keeps its top below the readings */
+  body[data-tab="live"] .chart-bar {
+    position: fixed;
+    top: 252px;
+    right: var(--edge);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 240px;
+  }
+  body[data-tab="live"] .rail.out:not(:has(:focus-visible)) {
+    opacity: 0;
+    visibility: hidden;
+  }
+  body[data-tab="live"] .rail-r {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 1099.98px) {
+  body[data-tab="live"] .hero {
+    padding-bottom: 12px;
+  }
+  body[data-tab="live"] .chart-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 var(--edge);
+  }
+  /* The free scene lies between the buttons and Events */
+  body[data-tab="live"]:not(.no-scene) .chart-bar {
+    margin-bottom: clamp(100px, 16vh, 220px);
+  }
+  body[data-tab="live"] .ev-dock {
+    flex: 0 0 auto;
+    min-height: 0;
+    margin-top: auto;
+  }
+  /* Collapsed: only the head and the counters stay; app.js knows the 96px */
+  body[data-tab="live"] .ev-feed {
+    flex: none;
+    height: 96px;
+    transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  body[data-tab="live"].events-collapsed .ev-feed {
+    height: 0;
+    visibility: hidden;
+    transition-delay: 0s, 320ms;
+  }
+  body[data-tab="live"] .ev-toggle svg {
+    transform: rotate(-90deg);
+  }
+  body[data-tab="live"].events-collapsed .ev-toggle svg {
+    transform: rotate(90deg);
+  }
+  body[data-tab="live"] .ev-row {
+    grid-template-columns: 8ch 15ch minmax(0, 1fr) auto;
+  }
+  body[data-tab="live"] .chart-bar {
+    justify-content: flex-start;
+  }
+  body[data-tab="live"] .rail {
+    width: 240px;
+  }
+}
+
+@media (max-width: 560px) {
+  body[data-tab="live"] .rail {
+    width: 100%;
+  }
+  body[data-tab="live"] .ev-row {
+    grid-template-columns: 8ch 14ch minmax(0, 1fr) auto;
+  }
+  /* The two readings side by side */
+  body[data-tab="live"] .hero {
+    gap: 14px;
+  }
+  body[data-tab="live"] .hero-r {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-self: stretch;
+    gap: 12px;
+  }
+  body[data-tab="live"] .hero-r .bm-val {
+    font-size: 19px;
+  }
+  body[data-tab="live"] .hero-r .bm-unit {
+    font-size: 11px;
+  }
+  body[data-tab="live"] .hero-r .metric-pair {
+    gap: 6px;
+  }
+  body[data-tab="live"] .hero-r .metric-sep {
+    height: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-tab="live"] .ev-dock :is(.ev-panel, .ev-handle) {
+    transform: none;
+    transition-property: opacity, visibility;
+  }
+  body[data-tab="live"] .ev-feed {
+    transition: none;
+  }
+}
+
+/* GPU levels (body[data-gpu], none means high). Medium: the small capsules get tint only, the blur of the rest
+   is smaller. Low: no blur at all, more solid tints */
+body[data-tab="live"] .app {
+  transition: --sheet 300ms ease, --panel 300ms ease;
+}
+body[data-tab="live"][data-gpu="medium"] .app :is(.tabs, .rail, .ev-handle, .scroll-cue),
+body[data-tab="live"][data-gpu="medium"] .app .hero-actions::before {
+  background-color: color-mix(in srgb, var(--ac-solid) 82%, transparent);
+  backdrop-filter: none;
+}
+body[data-tab="live"][data-gpu="medium"] .app {
+  --sheet-filter: blur(14px) saturate(1.2);
+}
+body[data-tab="live"][data-gpu="medium"] .nav::after {
+  backdrop-filter: blur(12px);
+}
+body[data-tab="live"][data-gpu="medium"] .hero::after,
+body[data-tab="live"][data-gpu="low"] .hero::after,
+body[data-tab="live"][data-gpu="low"] .nav::after {
+  display: none;
+}
+body[data-tab="live"][data-gpu="low"] .app {
+  --sheet-filter: none;
+  --sheet: rgba(14, 16, 20, 0.82);
+}
+body[data-tab="live"][data-gpu="medium"][data-scene="minimal"]:not(.no-scene) .app {
+  --sheet-filter: blur(14px);
+}
+body[data-tab="live"][data-gpu="low"][data-scene="minimal"]:not(.no-scene) .app {
+  --sheet-filter: none;
+  --sheet: rgba(238, 240, 243, 0.9);
+}
+
+/* At the top the lower content is below the first screen: its blur would cover nothing */
+body[data-tab="live"]:not(.is-scrolled, .no-scene) .lower::before {
+  visibility: hidden;
+}
+
+/* Tells that there is more below; gone once the page scrolls */
+body.viewer .cue-checks,
+body:not(.viewer) .cue-metrics {
+  display: none;
+}
+body[data-tab="live"] .scroll-cue {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 16px;
+  border: 1px solid var(--ac-edge);
+  border-radius: 9999px;
+  background-color: var(--ac-tint);
+  background-image: var(--ac-sheen);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+  backdrop-filter: var(--ac-filter);
+  color: var(--ink);
+  font: 500 13px/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: opacity 240ms ease, transform 240ms ease, visibility 0s, border-color 140ms ease;
+}
+body[data-tab="live"].no-scene .scroll-cue {
+  display: none;
+}
+body[data-tab="live"] .scroll-cue:hover {
+  border-color: var(--ac-hi);
+}
+body[data-tab="live"].is-scrolled .scroll-cue {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 8px);
+  transition-delay: 0s, 0s, 240ms, 0s;
+}
+.scroll-cue svg {
+  animation: cue-nod 2.4s ease-in-out infinite;
+}
+@keyframes cue-nod {
+  0%, 60%, 100% { transform: translateY(-1px); }
+  30% { transform: translateY(3px); }
+}
+@media (max-width: 1099.98px) {
+  body[data-tab="live"]:not(.no-scene) .ev-dock {
+    margin-bottom: 62px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue svg {
+    animation: none;
+  }
+}
+
+/* Lower content on one soft sheet: metrics, cards, Defense Checks. Starts under the first screen */
+body[data-tab="live"] .lower {
+  position: relative;
+  width: min(1072px, 100% - 32px);
+  margin: 0 auto;
+  padding-bottom: 64px;
+}
+body[data-tab="live"]:not(.no-scene) .lower {
+  margin-top: 40px;
+}
+body[data-tab="live"] .lower > * {
+  position: relative;
+  z-index: 1;
+}
+body[data-tab="live"] .stage-dock {
+  grid-template-columns: 1fr;
+}
+body[data-tab="live"] .chart-stage {
+  margin-top: 12px;
+}
+/* A viewer has no Defense Checks: no empty box in their place */
+body.viewer[data-tab="live"] .chart-stage {
+  display: none;
+}
+body[data-tab="live"]:not(.no-scene) .lower::before {
+  content: "";
+  position: absolute;
+  inset: -40px max(-140px, 50% - 50vw) 0; /* starts low, so it does not wash out the device labels */
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--sheet);
+  background-image: var(--ac-noise);
+  backdrop-filter: var(--sheet-filter);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px);
+}
+@media (min-width: 1352px) {
+  body[data-tab="live"]:not(.no-scene) .lower::before {
+    mask-image:
+      linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.8) 40px, #000 110px),
+      linear-gradient(to right, transparent, #000 140px, #000 calc(100% - 140px), transparent);
+    mask-composite: intersect;
+  }
+}
+body[data-tab="live"] :is(.check-panel, .probes, .tile) {
+  background-color: var(--panel);
+  background-image: var(--ac-sheen);
+  border: 1px solid var(--ac-edge);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+}
+body[data-tab="live"] .dock-panel {
+  border-radius: var(--ac-radius);
+}
+body[data-tab="live"] .tile {
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+body[data-tab="live"] .tile:hover {
+  background-color: color-mix(in srgb, var(--panel), var(--ink) 7%);
+  border-color: var(--ac-hi);
+}
+body[data-tab="live"] .tile:active {
+  transform: scale(0.99);
+}
+body[data-tab="live"] .probes {
+  margin-top: 0;
+  padding: 18px 20px;
+  border-radius: 18px;
+}
+body[data-tab="live"] .tiles {
+  padding-top: 12px;
+  gap: 12px;
+}
+body[data-tab="live"] .check-pill.is-running,
+body[data-tab="live"] .check-all.is-running {
+  border-color: var(--down);
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+}
+/* The labels are opaque enough without a blur layer each */
+body[data-tab="live"] .sensor-callout {
+  backdrop-filter: none;
+}
+
+@media (max-width: 920px) {
+  body[data-tab="live"] .nav::before {
+    mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  }
+  body[data-tab="live"] .nav::after {
+    mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  }
+  body[data-tab="live"] .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 10px;
+  }
+  body[data-tab="live"] .hero-r {
+    justify-self: start;
+  }
+  body[data-tab="live"] .hero::before {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent);
+  }
+  body[data-tab="live"] .hero::after {
+    mask-image: linear-gradient(to bottom, #000 40%, transparent 90%);
+  }
+}
+
+/* No blur wanted or possible: nearly solid surfaces instead (acrylic.css does the windows) */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body[data-tab="live"] .app {
+    --panel: rgba(21, 22, 24, 0.95);
+    --sheet: rgba(12, 13, 15, 0.93);
+    --veil: rgba(10, 11, 13, 0.93);
+  }
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) .app {
+    --panel: rgba(253, 254, 255, 0.95);
+    --sheet: rgba(238, 240, 243, 0.93);
+    --veil: rgba(242, 244, 246, 0.93);
+  }
+  body[data-tab="live"] .app :is(.nav, .hero, .lower)::before,
+  body[data-tab="live"] .app :is(.nav, .hero)::after {
+    backdrop-filter: none;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body[data-tab="live"] .app {
+    --panel: rgba(21, 22, 24, 0.95);
+    --sheet: rgba(12, 13, 15, 0.93);
+    --veil: rgba(10, 11, 13, 0.93);
+  }
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) .app {
+    --panel: rgba(253, 254, 255, 0.95);
+    --sheet: rgba(238, 240, 243, 0.93);
+    --veil: rgba(242, 244, 246, 0.93);
+  }
 }

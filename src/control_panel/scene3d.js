@@ -1,52 +1,102 @@
 /**
- * Smart Greenhouse 3D Digital Twin — Realistic Golden-Dusk Botanical Garden World
- * Procedural PBR canvas textures (zero external texture URLs), realistic glasshouse,
- * botanical plants, DHT22/ESP32 sensor nodes, pole-mounted broker and bridge box, and 3D-projected callouts.
+ * Smart Greenhouse 3D Digital Twin: the cardboard greenhouse of the build guide on a farm at dusk.
+ * This file joins the place (greenhouse_model, farm_fields, farm_buildings) with the lab devices
+ * (DHT22/ESP32 sensor nodes, broker and bridge pole, Mobius cabinet, external client),
+ * the message lanes, the camera and the 3D-projected callouts.
  */
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MinimalLayer, ROLE, patchMaterial } from '/minimal.js';
+import { buildGreenhouse } from '/greenhouse_model.js';
+import { buildFields } from '/farm_fields.js';
+import { buildSurroundings } from '/farm_buildings.js';
 
-const SHADOW_INTERVAL = 1 / 12;
 const MAX_PACKETS = 60;
 const MAX_FRAGMENTS = 240;
 const MAX_RINGS = 10;
 const MAX_CHIPS = 8;
 const LANES = ['sensor01', 'sensor02b'];
+// Where each lane's data starts in the cardboard model (anchor and status light of greenhouse_model.js);
+// side: -1 left, 1 right; route: how its arc leaves the greenhouse on the way to the broker
+const SENSORS = {
+  // Zone A: out to the left of the other sensor, through the front window, above the cameras of the close views
+  sensor01: { part: 'dht22', side: -1, route: [[-0.17, 1.9, 0.06], [-0.48, 2.42, 0.5], [-0.72, 2.85, 1.45], [-0.3, 3.05, 2.2], [0.65, 3.1, 2.45], [1.9, 3.05, 1.9], [2.65, 2.98, 0.5]] },
+  sensor02b: { part: 'dht11', side: 1, route: [[0.18, 1.88, 0.04], [0.45, 2.3, 0.25], [1.05, 2.75, 0.6], [2.25, 2.9, 0.6]] }, // right side window
+};
+const RISE = 0.35; // each arc leaves its sensor straight up
+// Data arcs keep about one width on screen: at most this many CSS pixels, however close the camera is
+const ARC_PIXELS = { world: 8, minimal: 6 };
+const PACKET_PIXELS = 26;
+const arcCap = { uViewH: { value: 800 }, uArcPx: { value: ARC_PIXELS.world } };
+
+/** A tube along a data arc whose radius shrinks near the camera (the patch of minimal.js keeps this one). */
+function arcGeometry(curve, segments, radius, sides) {
+  const geometry = new THREE.TubeGeometry(curve, segments, radius, sides, false);
+  const { position, normal } = geometry.attributes;
+  const axis = position.clone();
+  for (let i = 0; i < position.count; i++) {
+    axis.setXYZ(i, position.getX(i) - normal.getX(i) * radius, position.getY(i) - normal.getY(i) * radius, position.getZ(i) - normal.getZ(i) * radius);
+  }
+  geometry.setAttribute('arcAxis', axis);
+  return geometry;
+}
+
+function arcMaterial(opacity) {
+  const material = new THREE.MeshBasicMaterial({ color: COLORS.slateDim, transparent: true, opacity, depthWrite: false });
+  material.userData.capped = true;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, arcCap);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 arcAxis; uniform float uViewH, uArcPx;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 arcOut = position - arcAxis;
+        float arcMax = uArcPx * max(-(modelViewMatrix * vec4(arcAxis, 1.0)).z, 0.0) / (projectionMatrix[1][1] * uViewH);
+        transformed = arcAxis + arcOut * min(1.0, arcMax / length(arcOut));`);
+  };
+  return material;
+}
+const STATUS_DIM = 0x5b6066;
 const DENY_LABEL_MS = 1600;
 const ALERT_MS = 6000;
+const MAX_PIXELS = 3.7e6;
+// Quality, best first: level and pixel ratio limit. The last step is only for software rendering.
+const STEPS = [['high', 1.5], ['high', 1.25], ['medium', 1.25], ['medium', 1], ['low', 1], ['low', 0.85], ['low', 0.7], ['low', 0.5]];
+// Per level: shadow map size, seconds between shadow updates (1e9: only once), index into userData.keep
+const LEVELS = { high: [1024, 1 / 12, 0], medium: [1024, 1 / 4, 1], low: [512, 1e9, 2] };
+const SOFTWARE_GPU = /swiftshader|llvmpipe|basic render/i;
+// Integrated and mobile GPUs: these aim for 60 frames a second, others for the display's rate
+const SMALL_GPU = /intel|uhd|iris|radeon(\(tm\))? graphics|vega|mali|adreno|apple/i;
+const GPU_KEY = 'gh_gpu_step';
+// The sign "Smart Greenhouse" over the front window: labels keep off it while the front faces the camera
+const SIGN_CORNERS = [-0.84, 0.84].flatMap((x) => [3.37, 3.63].map((y) => new THREE.Vector3(x, y, 1.6)));
+// The two sensors in the floor hole, kept free of labels in the overview
+const HOLE_CORNERS = [-0.22, 0.24].flatMap((x) => [1.06, 1.24].map((y) => new THREE.Vector3(x, y, 0)));
+const FRAME_TWEEN = 0.4; // seconds
+// What the overview must show from every side of the orbit: cardboard model, mast, pole and client with their labels
+const OVERVIEW_POINTS = [
+  ...[-1.9, 1.9].flatMap((x) => [-1.55, 1.55].flatMap((z) => [[x, 0.3, z], [x, 3.7, z]])),
+  [0, 5.3, -1.5], [0, 5.3, 1.5], [-3.5, 5.4, -1.84], [3, 3.2, -1.4], [-3.3, 2.5, 1.6],
+];
 
 const COLORS = {
-  bg: 0x0c0c0c,
-  sage: 0x8fbf8a,
+  haze: 0x131928, // dusk air, close to the hills of farm_buildings so the ground meets them without an edge
   emerald: 0x8fbf8a,
   emeraldBright: 0x9fd19a,
   cyan: 0x60a5fa,
   cyanBright: 0x7cb8ff,
-  sky: 0x60a5fa,
   amber: 0xff8a3d,
-  orange: 0xff8a3d,
   danger: 0xff453a,
-  offlineNode: 0x6b3838,
   offlineLed: 0x9e403d,
   slateDim: 0x52524e,
-  steel: 0x26292c,
-  steelHi: 0x3a3f44,
-  warmLed: 0xffe4b5,
-  standbyLed: 0x9e9585,
-  bollard: 0xffbe6b,
 };
 
 const CAMERA_PRESETS = {
-  overview: { pos: [6.8, 3.85, 7.5], target: [0.15, 1.4, 0.0] },
-  sensor01: { pos: [0.38, 1.85, 1.38], target: [-1.38, 1.38, 0.05] },
-  sensor02b: { pos: [-0.38, 1.85, 1.38], target: [1.38, 1.38, 0.05] },
-  inside: { pos: [0.0, 1.62, 1.85], target: [0.0, 1.22, -1.25] },
-  gateway: { pos: [5.4, 3.15, 2.2], target: [2.6, 2.25, -1.75] },
-  platform: { pos: [3.9, 4.15, 2.1], target: [0.9, 2.85, -2.7] },
-  external: { pos: [-1.1, 2.35, 3.9], target: [-3.4, 1.25, 1.4] },
+  overview: { pos: [6.9, 6.5, 8.25], target: [0, 2.3, 0] }, // looks down by 21 degrees: more farm, less sky
+  gateway: { pos: [6.4, 3.4, 1.6], target: [3.0, 2.2, -1.4] },
+  platform: { pos: [-7.8, 5.0, 2.4], target: [-3.5, 3.0, -1.7] },
+  external: { pos: [-6.3, 2.9, 4.6], target: [-3.3, 1.5, 1.6] },
 };
 
 const OVERLAY_STYLE_ID = 'greenhouse3d-overlay-styles';
@@ -56,6 +106,9 @@ function ensureOverlayStyles() {
   const style = document.createElement('style');
   style.id = OVERLAY_STYLE_ID;
   style.textContent = `
+body[data-scene="minimal"] #three-canvas-wrap {
+  background: #f2f3f4;
+}
 #three-labels .sensor-callout {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -70,7 +123,7 @@ function ensureOverlayStyles() {
   background: rgba(15, 15, 15, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
-  font: 500 12px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 500 12px/1.3 var(--sans);
   color: #f5f5f3;
   text-align: left;
   white-space: nowrap;
@@ -103,7 +156,7 @@ function ensureOverlayStyles() {
   color: #b8b8b2;
 }
 #three-labels .callout-val {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
@@ -125,6 +178,16 @@ function ensureOverlayStyles() {
   pointer-events: none;
   transition: opacity 140ms ease;
 }
+#three-labels .callout-leader {
+  position: absolute;
+  width: 1px;
+  transform-origin: 50% 0;
+  background: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+#three-canvas-wrap[data-view="minimal"] #three-labels .callout-leader {
+  background: rgba(22, 24, 27, 0.55);
+}
 #three-labels .sensor-callout.event-callout {
   pointer-events: none;
   cursor: default;
@@ -135,7 +198,7 @@ function ensureOverlayStyles() {
   left: 0;
   top: 0;
   display: none;
-  font: 600 11px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 600 11px/1.3 var(--mono);
   color: #f5f5f3;
   text-shadow: 0 0 3px #0c0c0c, 0 1px 2px #0c0c0c;
   white-space: nowrap;
@@ -175,130 +238,22 @@ function isTelemetryRecent(entry, maxAgeSec = 30) {
   return ageSec >= -15 && ageSec <= maxAgeSec;
 }
 
-/* ---------- Procedural PBR Canvas Textures ---------- */
-
-function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  drawFn(ctx, w, h);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  return tex;
-}
-
-function makeSkyTexture() {
-  return makeCanvasTex(64, 256, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0.0, '#070a14');   // midnight-indigo zenith
-    g.addColorStop(0.32, '#101829');  // deep twilight blue
-    g.addColorStop(0.50, '#2a222b');  // dusk plum-slate
-    g.addColorStop(0.58, '#5a3524');  // warm golden-dusk horizon
-    g.addColorStop(0.66, '#1c1512');  // dark horizon band
-    g.addColorStop(0.78, '#0c0c0c');  // seamless blend into #0c0c0c
-    g.addColorStop(1.0, '#0c0c0c');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  });
-}
-
-function makeGrassTexture() {
-  return makeCanvasTex(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#1b2b1d';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2400; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const shade = Math.random();
-      ctx.fillStyle = shade < 0.35 ? '#162417' : shade < 0.72 ? '#233824' : '#2d472c';
-      ctx.fillRect(x, y, 2, 4 + Math.random() * 5);
-    }
-  }, 12, 12);
-}
-
-function makeBrickTexture() {
-  return makeCanvasTex(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#383430'; // mortar
-    ctx.fillRect(0, 0, w, h);
-    const rows = 4;
-    const cols = 4;
-    const bh = h / rows;
-    const bw = w / cols;
-    const palette = ['#6d4537', '#7b4e3e', '#5e3c30', '#734a3a', '#664033'];
-    for (let r = 0; r < rows; r++) {
-      const offset = (r % 2) * (bw * 0.5);
-      for (let c = -1; c <= cols; c++) {
-        ctx.fillStyle = palette[(r * 3 + c + 7) % palette.length];
-        ctx.fillRect(c * bw + offset + 2, r * bh + 2, bw - 4, bh - 4);
-      }
-    }
-  }, 4, 1);
-}
-
-function makeCedarTexture() {
-  return makeCanvasTex(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#6e472b';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 160; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(42,24,12,0.22)' : 'rgba(155,105,65,0.16)';
-      ctx.fillRect(0, Math.random() * h, w, 1 + Math.random() * 2.5);
-    }
-    // Plank seams
-    ctx.fillStyle = 'rgba(20,12,6,0.55)';
-    ctx.fillRect(0, h * 0.33, w, 2);
-    ctx.fillRect(0, h * 0.66, w, 2);
-  }, 2, 1);
-}
-
-function makeSoilTexture() {
-  return makeCanvasTex(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#241b15';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1800; i++) {
-      const s = Math.random();
-      ctx.fillStyle = s < 0.4 ? '#1b140f' : s < 0.8 ? '#2f231b' : '#3d2e23';
-      ctx.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 3);
-    }
-  }, 2, 3);
-}
-
-function makeFlagstoneTexture() {
-  return makeCanvasTex(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#5c5852';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 450; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,248,235,0.08)' : 'rgba(20,18,16,0.12)';
-      ctx.fillRect(Math.random() * w, Math.random() * h, 4, 4);
-    }
-  }, 1, 1);
-}
-
-/* ---------- Main 3D Scene Class ---------- */
-
-/**
- * Packets, fragments and arrival rings for contract events. Everything is allocated once:
- * an event only fills a free slot.
- */
 class EventFx {
   constructor(host) {
     this.host = host;
     const { scene, curves, gatewayAnchor, platformAnchor, externalAnchor } = host;
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
     // Denied packets launch from the external client node toward the blocking defense layer
-    const deniedArc = (from, via, to) => new THREE.CatmullRomCurve3([from.clone(), via, to.clone()]);
+    const deniedArc = (from, via, to) => new THREE.CatmullRomCurve3([from.clone(), ...via, to.clone()]);
     const path = (curve, speed) => ({ curve, speed, end: curve.getPoint(1) });
-    const extOrigin = externalAnchor || v(-3.4, 2.18, 1.4);
+    const extOrigin = externalAnchor;
     this.paths = {
       sensor01: path(curves.sensor01, 0.8),
       sensor02b: path(curves.sensor02b, 0.8),
       uplink: path(curves.uplink, 0.85),
       downlink: path(new THREE.CatmullRomCurve3([...curves.uplink.points].reverse()), 0.85),
-      extBroker: path(deniedArc(extOrigin, v(-0.1, 3.85, 0.1), gatewayAnchor), 0.78),
-      extVm: path(deniedArc(extOrigin, v(-1.75, 4.1, -1.05), platformAnchor), 0.78),
+      extBroker: path(deniedArc(extOrigin, [v(-1.2, 3.4, 3.1), v(2.4, 3.5, 2.2)], gatewayAnchor), 0.78),
+      extVm: path(deniedArc(extOrigin, [v(-4.0, 4.3, -0.4)], platformAnchor), 0.78),
     };
     this.bridgePoint = gatewayAnchor.clone().add(v(0, -0.32, 0.06));
 
@@ -505,7 +460,9 @@ class EventFx {
       }
       const pos = path.curve.getPoint(p.t, (p.pos ||= new THREE.Vector3()));
       const reach = THREE.MathUtils.smoothstep(camera.position.distanceTo(pos), 2, 7);
-      const scale = (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22);
+      // At most PACKET_PIXELS across (the halo), so a close view of a sensor stays clear
+      const most = (PACKET_PIXELS * camera.position.distanceTo(pos)) / (0.135 * camera.projectionMatrix.elements[5] * arcCap.uViewH.value);
+      const scale = Math.min(most, (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22));
       p.shown = true;
       this._put(this.cores, n, pos, scale, p.verdict === 'denied' ? p.color : this.colors.white);
       this._put(this.halos, n, pos, scale, p.color);
@@ -577,13 +534,12 @@ class GreenhouseScene {
       bridge: { running: false, forwarded: null, rejected: null },
     };
 
-    this.plants = [];
-    this.trees = [];
+    this.parts = []; // greenhouse, fields, surroundings
+    this.anchors = null;
+    this.lamps = []; // lights of the model, with their full strength
     this.fx = null;
     this.eventLabels = {};
     this.chips = [];
-    this._overlays = [];
-    this._overlaysAt = 0;
     this._alertUntil = 0;
     this._clockSkew = Infinity;
     this._staleSince = 0;
@@ -601,13 +557,7 @@ class GreenhouseScene {
     this.externalLabelWorld = null;
     this.externalVisuals = null;
     this._externalPulseUntil = 0;
-    this.fireflies = null;
-    this.fireflyBase = [];
-    this.growLightLeft = null;
-    this.growLightRight = null;
-    this.growStripMat = null;
-    this._growTargetIntensity = 1.65;
-    this._growStripTargetColor = new THREE.Color(COLORS.standbyLed);
+    this._lampLevel = 0.55; // full while sensors stream, lower in standby
 
     this._camLerp = null;
     this._clockLast = 0;
@@ -620,95 +570,154 @@ class GreenhouseScene {
     this._tmpColor = new THREE.Color();
     this.minimal = null;
     this._pendingView = null;
+    this._worldDrawn = false;
+    this._warming = false;
+    this._warmObject = null;
+    this._warmShadows = false;
+    this._queued = null;
+    this._pendingEvents = [];
+    this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this._noRoom = false;
+    this.frame = null; // free area of the canvas in CSS pixels, plus the camera zoom
+    this._frameTween = null;
+    this._sizeKey = '';
+    this._ratio = 1;
+    this._step = 0;
+    this._wantedStep = null; // taken while the camera moves, so the change is not seen
+    this._frames = []; // frame times of the running one-second window
+    this._gpuTimes = [];
+    this._interval = 1000 / 60; // of the display, measured while loading
+    this._gpuMs = null;
+    this._gpuQuery = null;
   }
 
   init(containerEl) {
-    if (!containerEl) return;
+    if (!containerEl || this.container) return;
     this.container = containerEl;
+    ensureOverlayStyles();
+    this._load().catch((err) => {
+      console.error('[Greenhouse3D] init error:', err);
+      this._renderFallback(this.renderer ? 'WebGL initialization failed.' : 'WebGL unavailable.');
+    });
+  }
 
-    if (!this._hasWebGL()) {
-      this._renderFallback('WebGL unavailable.');
-      return;
+  /** Builds, compiles and uploads the scene in small steps, so the page stays usable; the canvas fades in when a frame is complete. */
+  async _load() {
+    this._measureDisplay();
+    await this._nextTask();
+    const steps = [
+      () => this._buildScene(),
+      () => this._buildLighting(),
+      () => this._buildPlace(),
+      () => this._buildSensorNodes(),
+      () => this._buildPoleGateway(),
+      () => this._buildPlatformRelay(),
+      () => this._buildExternalNode(),
+      () => this._mergeByMaterial(this.hardware, () => true),
+      () => this._buildTrajectoryCurves(),
+      () => { this.fx = new EventFx(this); },
+      // Creating the WebGL context can block on a cold browser: by now the GPU process has had time to start
+      () => this._buildRenderer(),
+      () => this._buildMinimal(),
+      () => {
+        this._buildControls();
+        this._buildPointerRules();
+        this._gpuTimer = this.renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
+        this._initCallouts();
+        this._initQuality();
+        this._hideUntilReady();
+      },
+    ];
+    let start = performance.now();
+    const rest = async () => {
+      if (performance.now() - start <= 8) return;
+      await this._nextTask();
+      start = performance.now();
+    };
+    for (const step of steps) {
+      const parts = step(); // the long steps are generators that stop between their pieces
+      if (parts?.next) while (!parts.next().done) await rest();
+      await rest();
     }
 
-    try {
-      this.textures = {
-        sky: makeSkyTexture(),
-        grass: makeGrassTexture(),
-        brick: makeBrickTexture(),
-        cedar: makeCedarTexture(),
-        soil: makeSoilTexture(),
-        stone: makeFlagstoneTexture(),
-      };
+    // Prepare the view the page asks for, again if the switch was used meanwhile
+    let view;
+    do {
+      view = this._pendingView || 'world';
+      this.minimal.set(view === 'minimal', { instant: true });
+      await this._prepare(view !== 'minimal');
+    } while (view !== (this._pendingView || 'world'));
+    this._worldDrawn = view !== 'minimal';
 
-      this._buildRenderer();
-      this._buildScene();
-      this._buildLighting();
-      this._buildGardenEnvironment();
-      this._buildGlasshouse();
-      this._buildPlantersAndBotanicals();
-      this._mergeStaticMeshes();
-      this._buildSensorNodes();
-      this._buildPoleGateway();
-      this._buildPlatformRelay();
-      this._buildExternalNode();
-      this._buildTrajectoryCurves();
-      this.fx = new EventFx(this);
-      this._buildFireflies();
-      this._buildMinimal();
-      this._buildControls();
-      ensureOverlayStyles();
-      this._initCallouts();
-
-      this.resizeObserver = new ResizeObserver(() => {
-        this.resize();
-        this._checkResumeLoop();
-      });
-      this.resizeObserver.observe(this.container);
-      this._onVisibilityChange = () => {
-        if (document.hidden) this.fx.clear();
-        this._checkResumeLoop();
-      };
-      document.addEventListener('visibilitychange', this._onVisibilityChange);
-      // Stop drawing while the canvas is scrolled out of view
-      this.intersectionObserver = new IntersectionObserver((entries) => {
-        this._onScreen = entries[entries.length - 1].isIntersecting;
-        this._checkResumeLoop();
-      });
-      this.intersectionObserver.observe(this.container);
+    this.resizeObserver = new ResizeObserver(() => {
       this.resize();
+      this._checkResumeLoop();
+    });
+    this.resizeObserver.observe(this.container);
+    this._onVisibilityChange = () => {
+      if (document.hidden) this.fx.clear();
+      this._checkResumeLoop();
+    };
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    // Stop drawing while the canvas is scrolled out of view
+    this.intersectionObserver = new IntersectionObserver((entries) => {
+      this._onScreen = entries[entries.length - 1].isIntersecting;
+      this._checkResumeLoop();
+    });
+    this.intersectionObserver.observe(this.container);
 
-      this.ready = true;
-      this._applyStateVisuals();
-      if (this._pendingView) this.setView(this._pendingView, { instant: true });
+    this.ready = true;
+    this._applyStateVisuals();
+    if (this._pendingPreset) {
+      this.setCamera(this._pendingPreset);
+      this._pendingPreset = null;
+      // Nothing is on screen yet: start there, without a flight
+      this.camera.position.copy(this._camLerp.pos);
+      this.controls.target.copy(this._camLerp.target);
+      this._camLerp = null;
+    }
+    this.resize();
+    this._reframe(true);
+    this._startLoop();
+    for (const ev of this._pendingEvents.splice(0)) this.event(ev);
+    await this._nextFrame();
+    await this._nextFrame();
+    this.renderer.domElement.style.opacity = '1';
+    if (this.labelsEl) Object.assign(this.labelsEl.style, { opacity: '1', visibility: 'visible' });
+    console.info('[Greenhouse3D] initialized');
 
-      if (this._pendingPreset) {
-        this.setCamera(this._pendingPreset);
-        this._pendingPreset = null;
-      }
-
-      this._startLoop();
-      console.info('[Greenhouse3D] initialized');
-    } catch (err) {
-      console.error('[Greenhouse3D] init error:', err);
-      this._renderFallback('WebGL initialization failed.');
+    if (this.minimal.settledOn) {
+      this._warmWorld(); // loaded in Minimal: nothing of the World has been compiled or uploaded yet
+    } else {
+      // Have the shaders that only the switch to Minimal uses ready too
+      for (const object of [...this.minimal.fields, this.minimal.edges[0]]) this.renderer.compileAsync(object, this.camera, this.scene);
     }
   }
 
-  _hasWebGL() {
-    try {
-      const c = document.createElement('canvas');
-      return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-    } catch {
-      return false;
+  _nextFrame() {
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  /** Lets the page paint and handle input before the next piece of work. */
+  _nextTask() {
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  }
+
+  _hideUntilReady() {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (const el of [this.renderer.domElement, this.labelsEl]) {
+      if (!el) continue;
+      el.style.opacity = '0';
+      if (!reduced) el.style.transition = 'opacity 600ms ease';
     }
+    if (this.labelsEl) this.labelsEl.style.visibility = 'hidden';
   }
 
   _renderFallback(message) {
     if (!this.container) return;
     const box = document.createElement('div');
-    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#b8b8b2;background:#0c0c0c;font-family:Inter,system-ui,sans-serif;';
-    box.innerHTML = `<div style="font-size:13px;font-weight:600;color:#f5f5f3;">3D Greenhouse</div><div style="font-size:12px;color:#b8b8b2;">${message}</div>`;
+    box.style.cssText = 'width:100%;height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:var(--ink-2,#b8b8b2);background:var(--bg,#0c0c0c);font-family:var(--sans);';
+    box.innerHTML = `<div style="font-size:13px;font-weight:600;color:var(--ink,#f5f5f3);">3D Greenhouse</div><div style="font-size:12px;">${message}</div>`;
     this.container.prepend(box);
   }
 
@@ -716,7 +725,7 @@ class GreenhouseScene {
     const width = Math.max(this.container.clientWidth || 0, 320);
     const height = Math.max(this.container.clientHeight || 0, 240);
     this._lastW = width;
-    this._lastH = height;
+    this._lastH = arcCap.uViewH.value = height;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -725,9 +734,9 @@ class GreenhouseScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
-    this.renderer.setClearColor(COLORS.bg, 1);
+    this.renderer.setClearColor(COLORS.haze, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.22;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // refreshed in _animate at SHADOW_INTERVAL
@@ -748,599 +757,90 @@ class GreenhouseScene {
 
   _buildScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(COLORS.bg);
-    this.scene.fog = new THREE.FogExp2(COLORS.bg, 0.036);
-
-    // Procedural twilight sky dome
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(92, 32, 20),
-      new THREE.MeshBasicMaterial({ map: this.textures.sky, side: THREE.BackSide, fog: false })
-    );
-    sky.userData.role = ROLE.sky;
-    this.scene.add(sky);
+    this.scene.background = new THREE.Color(COLORS.haze); // the sky of farm_buildings covers it
+    this.scene.fog = new THREE.Fog(COLORS.haze, 30, 112);
 
     const width = Math.max(this.container.clientWidth || 0, 320);
     const height = Math.max(this.container.clientHeight || 0, 240);
-    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.2, 400);
     this.camera.position.set(...CAMERA_PRESETS.overview.pos);
+
+    // Static parts of the lab devices, joined into one mesh per material once all are built
+    this.hardware = new THREE.Group();
+    this.hardware.userData.role = ROLE.device;
+    this.scene.add(this.hardware);
+    const standard = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    this.materials = {
+      steel: standard(0x9aa3a9, 0.42, 0.7), // galvanised
+      box: standard(0xb9bfbf, 0.55, 0.15), // weatherproof boxes
+      dark: standard(0x3a4046, 0.45, 0.35),
+      panel: standard(0x17294a, 0.22, 0.5), // solar cells
+      concrete: standard(0x77736b, 0.9, 0.05),
+    };
   }
 
   _buildLighting() {
-    // Twilight sky hemisphere
-    const hemi = new THREE.HemisphereLight(0x88a2cc, 0x1e261c, 0.95);
-    this.scene.add(hemi);
+    // Cool sky light over a low sun, only slightly warm: the cardboard has to keep its kraft colour
+    this.scene.add(new THREE.HemisphereLight(0xc0c8de, 0x5a554c, 1.45));
 
-    // Warm golden-dusk low sun key light
-    const sun = new THREE.DirectionalLight(0xffcf96, 1.45);
-    sun.position.set(-9, 8.5, 7);
+    const sun = new THREE.DirectionalLight(0xffeeda, 2.5);
+    sun.position.set(-15, 8, 11);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 32;
-    const d = 8.5;
+    sun.shadow.camera.near = 6;
+    sun.shadow.camera.far = 40;
+    const d = 8;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
-
-    // Cool twilight rim light from opposite horizon
-    const moonRim = new THREE.DirectionalLight(0x6090d8, 0.55);
-    moonRim.position.set(8, 6, -9);
-    this.scene.add(moonRim);
-
-    // Overhead full-spectrum interior grow lights
-    this.growLightLeft = new THREE.PointLight(COLORS.warmLed, 2.8, 9.5, 1.5);
-    this.growLightLeft.position.set(-1.35, 2.32, 0);
-    this.scene.add(this.growLightLeft);
-
-    this.growLightRight = new THREE.PointLight(COLORS.warmLed, 2.8, 9.5, 1.5);
-    this.growLightRight.position.set(1.35, 2.32, 0);
-    this.scene.add(this.growLightRight);
+    this.sun = sun;
   }
 
-  _buildGardenEnvironment() {
-    // Endless 180x180 rolling grass meadow with smooth outer falloff into #0c0c0c fog
-    this.textures.grass.repeat.set(36, 36);
-    const groundGeo = new THREE.PlaneGeometry(180, 180, 64, 64);
-    groundGeo.rotateX(-Math.PI / 2);
-    const pos = groundGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const dist = Math.hypot(x * 0.85, z * 0.85);
-      const flatMask = THREE.MathUtils.smoothstep(dist, 3.8, 9.5);
-      const outerFade = 1.0 - THREE.MathUtils.smoothstep(dist, 28, 72);
-      const hill = (Math.sin(x * 0.22) * Math.cos(z * 0.2) * 0.72 + Math.sin(x * 0.11 + z * 0.14) * 0.5) * flatMask * outerFade;
-      pos.setY(i, hill - 0.02);
-    }
-    groundGeo.computeVertexNormals();
-
-    const meadow = new THREE.Mesh(
-      groundGeo,
-      new THREE.MeshStandardMaterial({ map: this.textures.grass, roughness: 0.94, metalness: 0.02 })
-    );
-    meadow.receiveShadow = true;
-    meadow.userData.role = ROLE.ground;
-    this.scene.add(meadow);
-
-    // Instanced grass tufts scattered across the twilight meadow (1 draw call)
-    const tuftGeo = new THREE.ConeGeometry(0.06, 0.22, 4);
-    tuftGeo.translate(0, 0.11, 0);
-    const tuftMat = new THREE.MeshStandardMaterial({ color: 0x263f27, roughness: 0.9, flatShading: true });
-    const tuftCount = 220;
-    const tuftMesh = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < tuftCount; i++) {
-      const a = (i * 2.39996) % (Math.PI * 2);
-      const r = 3.8 + ((i * 73) % 100) / 100 * 18.0;
-      const gx = Math.cos(a) * r;
-      const gz = Math.sin(a) * r;
-      if (Math.abs(gx) < 3.4 && Math.abs(gz) < 3.2) {
-        dummy.scale.set(0, 0, 0);
-      } else {
-        dummy.position.set(gx, -0.02, gz);
-        dummy.rotation.set(0, a, (i % 3 - 1) * 0.12);
-        const s = 0.7 + ((i * 19) % 10) * 0.08;
-        dummy.scale.set(s, s * 1.15, s);
-      }
-      dummy.updateMatrix();
-      tuftMesh.setMatrixAt(i, dummy.matrix);
-    }
-    tuftMesh.instanceMatrix.needsUpdate = true;
-    this.scene.add(tuftMesh);
-
-    // Instanced distant pine/birch tree silhouettes ringing the horizon (2 draw calls total)
-    const farCount = 28;
-    const farTrunkMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.08, 0.15, 2.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0x2f251e, roughness: 0.92 }),
-      farCount
-    );
-    const farCrownMesh = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1.15, 1),
-      new THREE.MeshStandardMaterial({ color: 0x192b1d, roughness: 0.88, flatShading: true }),
-      farCount
-    );
-    for (let i = 0; i < farCount; i++) {
-      const a = (i / farCount) * Math.PI * 2 + (i % 2) * 0.12;
-      const r = 14 + (i % 5) * 2.6; // outside the orbit of the overview camera
-      const tx = Math.cos(a) * r;
-      const tz = Math.sin(a) * r;
-      const sc = 0.95 + (i % 4) * 0.35;
-      dummy.position.set(tx, 1.1 * sc, tz);
-      dummy.rotation.set(0, a, 0);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      farTrunkMesh.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx, 2.65 * sc, tz);
-      dummy.scale.set(sc * 1.05, sc * 1.35, sc * 1.05);
-      dummy.updateMatrix();
-      farCrownMesh.setMatrixAt(i, dummy.matrix);
-    }
-    farTrunkMesh.instanceMatrix.needsUpdate = true;
-    farCrownMesh.instanceMatrix.needsUpdate = true;
-    this.scene.add(farTrunkMesh);
-    this.scene.add(farCrownMesh);
-
-    // Warm distant garden lanterns for twilight depth
-    const farLanternMat = new THREE.MeshBasicMaterial({ color: COLORS.bollard });
-    for (const [lx, lz] of [[-7.2, -5.8], [7.8, -5.2], [-6.8, 5.4]]) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), farLanternMat);
-      orb.position.set(lx, 0.95, lz);
-      this.scene.add(orb);
-    }
-
-    // Warm flagstone stepping path leading to the greenhouse door
-    const stoneMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.85, metalness: 0.04 });
-    const stones = [
-      [0.0, 2.35, 1.05, 0.62, 0.04],
-      [-0.12, 3.12, 0.88, 0.56, -0.06],
-      [0.14, 3.85, 0.94, 0.58, 0.08],
-      [-0.08, 4.62, 0.86, 0.54, -0.05],
-      [0.06, 5.38, 0.9, 0.52, 0.03],
-    ];
-    for (const [sx, sz, sw, sd, rot] of stones) {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.06, sd), stoneMat);
-      slab.position.set(sx, 0.015, sz);
-      slab.rotation.y = rot;
-      slab.receiveShadow = true;
-      slab.castShadow = true;
-      this.scene.add(slab);
-    }
-
-    // Warm garden path bollard lights casting golden pools on the grass
-    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x242220, roughness: 0.4, metalness: 0.7 });
-    const lanternMat = new THREE.MeshBasicMaterial({ color: COLORS.bollard });
-    const bollardCoords = [
-      [-0.95, 2.75],
-      [0.95, 2.75],
-      [-1.02, 4.35],
-      [1.02, 4.35],
-    ];
-    for (const [bx, bz] of bollardCoords) {
-      const b = new THREE.Group();
-      b.position.set(bx, 0, bz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.52, 8), bollardMat);
-      post.position.y = 0.26;
-      post.castShadow = true;
-      b.add(post);
-
-      const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.11, 8), lanternMat);
-      glow.position.y = 0.46;
-      b.add(glow);
-
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.03, 8), bollardMat);
-      cap.position.y = 0.53;
-      b.add(cap);
-
-      const pool = new THREE.PointLight(COLORS.bollard, 0.9, 3.6, 2.0);
-      pool.position.y = 0.46;
-      b.add(pool);
-
-      this.scene.add(b);
-    }
-
-    // Swaying garden birch/cypress trees & shrubs framing the greenhouse
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3a2e, roughness: 0.9 });
-    const foliageMats = [
-      new THREE.MeshStandardMaterial({ color: 0x1f3a24, roughness: 0.82, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x2a4d2f, roughness: 0.8, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x355c37, roughness: 0.78, flatShading: true }),
-    ];
-
-    const addTree = (x, z, scale = 1.0, seed = 1) => {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      const trunkH = 1.6 * scale;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.12 * scale, trunkH, 7), trunkMat);
-      trunk.position.y = trunkH / 2;
-      trunk.castShadow = true;
-      g.add(trunk);
-
-      // Organic layered foliage puffs (no spiky cones)
-      const puffs = [
-        [0, trunkH + 0.55 * scale, 0, 0.75 * scale],
-        [-0.38 * scale, trunkH + 0.28 * scale, 0.2 * scale, 0.55 * scale],
-        [0.36 * scale, trunkH + 0.34 * scale, -0.18 * scale, 0.58 * scale],
-        [0.05 * scale, trunkH + 1.15 * scale, 0.05 * scale, 0.52 * scale],
-      ];
-      puffs.forEach(([px, py, pz, r], idx) => {
-        const puff = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(r, 1),
-          foliageMats[(idx + seed) % foliageMats.length]
-        );
-        puff.position.set(px, py, pz);
-        puff.scale.set(1.0, 0.86, 1.0);
-        puff.castShadow = true;
-        g.add(puff);
+  /** The cardboard greenhouse and the farm around it, built in the pieces their modules give. */
+  *_buildPlace() {
+    for (const build of [buildGreenhouse, buildFields, buildSurroundings]) {
+      const part = yield* build();
+      this.scene.add(part.group);
+      this.parts.push(part);
+      // Only what a module marks as moving needs its matrix recomputed each frame
+      part.group.traverse((o) => {
+        if (o.userData.moves) return;
+        o.updateMatrix();
+        o.matrixAutoUpdate = false;
       });
-
-      this.scene.add(g);
-      this.trees.push({ group: g, phase: seed * 1.3, amp: 0.015 });
-    };
-
-    addTree(-5.2, -3.4, 1.35, 1);
-    addTree(-4.6, 1.4, 1.05, 2);
-    addTree(5.4, -3.2, 1.25, 3);
-    addTree(5.1, 1.9, 0.95, 4);
-    addTree(-1.8, -5.2, 1.4, 5);
-    addTree(2.4, -5.0, 1.15, 6);
-
-    // Rounded garden shrubs hugging the brick knee wall corners
-    const shrubCoords = [
-      [-3.15, 1.95, 0.45], [-3.25, 1.35, 0.36],
-      [3.15, 1.95, 0.42], [3.2, 1.35, 0.34],
-      [-3.15, -1.9, 0.48], [3.15, -2.0, 0.44],
-    ];
-    shrubCoords.forEach(([sx, sz, r], i) => {
-      const shrub = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(r, 1),
-        foliageMats[i % foliageMats.length]
-      );
-      shrub.position.set(sx, r * 0.62, sz);
-      shrub.scale.set(1.15, 0.78, 1.05);
-      shrub.castShadow = true;
-      shrub.receiveShadow = true;
-      this.scene.add(shrub);
+      yield;
+    }
+    this.anchors = this.parts[0].anchors;
+    // The lamps are turned down and whitened here, so that they do not tint the card orange
+    this.lamps = this.parts[0].lights.map((light) => {
+      light.color.setHex(0xffe0c0);
+      return { light, full: light.intensity * 0.66 };
     });
   }
 
-  _buildGlasshouse() {
-    const group = new THREE.Group();
-    group.userData.role = ROLE.structure;
-
-    const W = 5.2;
-    const D = 3.8;
-    const hx = W / 2;
-    const hz = D / 2;
-    const kneeH = 0.44;
-    const wallH = 1.82;
-    const ridgeH = 1.12;
-    const eaveY = kneeH + wallH;
-    const ridgeY = eaveY + ridgeH;
-
-    // Interior flagstone floor & central walkway
-    const floorBase = new THREE.Mesh(
-      new THREE.BoxGeometry(W + 0.16, 0.08, D + 0.16),
-      new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.88 })
-    );
-    floorBase.position.y = 0.04;
-    floorBase.receiveShadow = true;
-    group.add(floorBase);
-
-    // Textured brick knee wall (0.44m tall) around perimeter, open at front doorway
-    const brickMat = new THREE.MeshStandardMaterial({ map: this.textures.brick, roughness: 0.88, metalness: 0.04 });
-    const sillMat = new THREE.MeshStandardMaterial({ color: 0x6f6960, roughness: 0.75 });
-    const wt = 0.16;
-
-    const addKneeWall = (x, z, lenX, lenZ) => {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(lenX, kneeH, lenZ), brickMat);
-      wall.position.set(x, kneeH / 2, z);
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      group.add(wall);
-
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(lenX + 0.04, 0.045, lenZ + 0.04), sillMat);
-      sill.position.set(x, kneeH + 0.02, z);
-      sill.castShadow = true;
-      group.add(sill);
-    };
-
-    addKneeWall(-hx, 0, wt, D + wt);
-    addKneeWall(hx, 0, wt, D + wt);
-    addKneeWall(0, -hz, W + wt, wt);
-    const frontWallW = (W - 1.15) / 2;
-    addKneeWall(-hx + frontWallW / 2, hz, frontWallW, wt);
-    addKneeWall(hx - frontWallW / 2, hz, frontWallW, wt);
-
-    // Detailed dark powder-coated steel frame
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: COLORS.steel,
-      roughness: 0.36,
-      metalness: 0.65,
-    });
-    const up = new THREE.Vector3(0, 1, 0);
-    const addBeam = (x1, y1, z1, x2, y2, z2, th = 0.062) => {
-      const p1 = new THREE.Vector3(x1, y1, z1);
-      const p2 = new THREE.Vector3(x2, y2, z2);
-      const dir = new THREE.Vector3().subVectors(p2, p1);
-      const len = dir.length();
-      if (len < 1e-4) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(th, len, th), steelMat);
-      m.position.copy(p1).add(p2).multiplyScalar(0.5);
-      m.quaternion.setFromUnitVectors(up, dir.normalize());
-      m.castShadow = true;
-      group.add(m);
-    };
-
-    // Eaves, ridge & gutter channels
-    addBeam(-hx, eaveY, -hz, -hx, eaveY, hz, 0.075);
-    addBeam(hx, eaveY, -hz, hx, eaveY, hz, 0.075);
-    addBeam(0, ridgeY, -hz, 0, ridgeY, hz, 0.085);
-    addBeam(-hx, eaveY, -hz, hx, eaveY, -hz, 0.065);
-    addBeam(-hx, eaveY, hz, hx, eaveY, hz, 0.065);
-
-    // Portal mullions & rafters
-    const zStops = [-hz, -hz / 3, hz / 3, hz];
-    for (const z of zStops) {
-      addBeam(-hx, kneeH, z, -hx, eaveY, z, 0.068);
-      addBeam(hx, kneeH, z, hx, eaveY, z, 0.068);
-      addBeam(-hx, eaveY, z, 0, ridgeY, z, 0.062);
-      addBeam(hx, eaveY, z, 0, ridgeY, z, 0.062);
-    }
-
-    // Front sliding glass door frame + brushed handle
-    addBeam(-0.58, 0.06, hz, -0.58, eaveY, hz, 0.06);
-    addBeam(0.58, 0.06, hz, 0.58, eaveY, hz, 0.06);
-    addBeam(-0.58, eaveY - 0.08, hz, 0.58, eaveY - 0.08, hz, 0.055);
-    addBeam(0, kneeH, -hz, 0, ridgeY, -hz, 0.055);
-
-    // Slightly ajar sliding door leaf on front +Z
-    const doorHandle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.014, 0.32, 8),
-      new THREE.MeshStandardMaterial({ color: 0xc4c4be, roughness: 0.25, metalness: 0.85 })
-    );
-    doorHandle.position.set(0.42, 1.15, hz + 0.06);
-    group.add(doorHandle);
-
-    // Overhead suspended LED grow-light bars inside the glasshouse
-    const barMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.4, metalness: 0.7 });
-    const stripMat = new THREE.MeshBasicMaterial({ color: COLORS.warmLed });
-    this.growStripMat = stripMat;
-    for (const lx of [-1.38, 1.38]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 2.7), barMat);
-      bar.position.set(lx, 2.46, 0);
-      group.add(bar);
-
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 2.6), stripMat);
-      strip.position.set(lx, 2.435, 0);
-      group.add(strip);
-
-      // Suspension cables
-      for (const cz of [-1.0, 1.0]) {
-        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.55, 6), steelMat);
-        cable.position.set(lx, 2.74, cz);
-        group.add(cable);
-      }
-    }
-
-    // Physically reflective glass panes
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdff0f8,
-      transparent: true,
-      opacity: 0.22,
-      roughness: 0.08,
-      metalness: 0.06,
-      reflectivity: 0.95,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      depthWrite: false,
-    });
-
-    const sideGeo = new THREE.PlaneGeometry(D, wallH);
-    const leftGlass = new THREE.Mesh(sideGeo, glassMat);
-    leftGlass.rotation.y = Math.PI / 2;
-    leftGlass.position.set(-hx, kneeH + wallH / 2, 0);
-    group.add(leftGlass);
-
-    const rightGlass = new THREE.Mesh(sideGeo, glassMat);
-    rightGlass.rotation.y = Math.PI / 2;
-    rightGlass.position.set(hx, kneeH + wallH / 2, 0);
-    group.add(rightGlass);
-
-    const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, wallH), glassMat);
-    backGlass.position.set(0, kneeH + wallH / 2, -hz);
-    group.add(backGlass);
-
-    const frontLeftGlass = new THREE.Mesh(new THREE.PlaneGeometry(frontWallW, wallH), glassMat);
-    frontLeftGlass.position.set(-hx + frontWallW / 2, kneeH + wallH / 2, hz);
-    group.add(frontLeftGlass);
-
-    const frontRightGlass = new THREE.Mesh(new THREE.PlaneGeometry(frontWallW, wallH), glassMat);
-    frontRightGlass.position.set(hx - frontWallW / 2, kneeH + wallH / 2, hz);
-    group.add(frontRightGlass);
-
-    const gableShape = new THREE.Shape();
-    gableShape.moveTo(-hx, 0);
-    gableShape.lineTo(hx, 0);
-    gableShape.lineTo(0, ridgeH);
-    gableShape.closePath();
-    const gableGeo = new THREE.ShapeGeometry(gableShape);
-
-    const fGable = new THREE.Mesh(gableGeo, glassMat);
-    fGable.position.set(0, eaveY, hz);
-    group.add(fGable);
-
-    const bGable = new THREE.Mesh(gableGeo, glassMat);
-    bGable.position.set(0, eaveY, -hz);
-    group.add(bGable);
-
-    const roofLen = Math.hypot(hx, ridgeH);
-    const roofAngle = Math.atan2(ridgeH, hx);
-    const roofGeo = new THREE.PlaneGeometry(roofLen, D);
-
-    const lRoof = new THREE.Mesh(roofGeo, glassMat);
-    lRoof.position.set(-hx / 2, eaveY + ridgeH / 2, 0);
-    lRoof.rotation.order = 'YXZ';
-    lRoof.rotation.x = -Math.PI / 2;
-    lRoof.rotation.y = -roofAngle;
-    group.add(lRoof);
-
-    const rRoof = new THREE.Mesh(roofGeo, glassMat);
-    rRoof.position.set(hx / 2, eaveY + ridgeH / 2, 0);
-    rRoof.rotation.order = 'YXZ';
-    rRoof.rotation.x = -Math.PI / 2;
-    rRoof.rotation.y = roofAngle;
-    group.add(rRoof);
-
-    for (const m of group.children) if (m.material === glassMat) m.userData.role = ROLE.glass;
-    this.scene.add(group);
+  /** One static part of a lab device. */
+  _part(parent, geometry, material, x, y, z, tiltX = 0) {
+    const mesh = new THREE.Mesh(geometry, this.materials[material]);
+    mesh.position.set(x, y, z);
+    mesh.rotation.x = tiltX;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
   }
 
-  _buildPlantersAndBotanicals() {
-    const cedarMat = new THREE.MeshStandardMaterial({ map: this.textures.cedar, roughness: 0.78, metalness: 0.04 });
-    const bracketMat = new THREE.MeshStandardMaterial({ color: 0x222426, roughness: 0.4, metalness: 0.75 });
-    const soilMat = new THREE.MeshStandardMaterial({ map: this.textures.soil, roughness: 0.96, metalness: 0.02 });
-    const dripMat = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.6 });
-
-    const leafPalette = [0x2d5e37, 0x3e7a48, 0x4f8f54, 0x224a2b];
-    const leafMats = leafPalette.map(
-      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.58, metalness: 0.04 })
-    );
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x2c4e2c, roughness: 0.75 });
-    const tomatoMat = new THREE.MeshStandardMaterial({ color: 0xe0483e, roughness: 0.3, metalness: 0.05 });
-    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xf7f2df, roughness: 0.6 });
-
-    // Shared curved botanical leaf geometry (organic flattened ellipsoid, NOT spiky cone)
-    const leafGeo = new THREE.SphereGeometry(0.11, 7, 5);
-    leafGeo.scale(1.45, 0.22, 0.72);
-    const tomatoGeo = new THREE.SphereGeometry(0.032, 8, 8);
-    const blossomGeo = new THREE.SphereGeometry(0.022, 6, 6);
-
-    const createBotanicalPlant = (x, y, z, scale = 1.0, seed = 1) => {
-      const plant = new THREE.Group();
-      plant.position.set(x, y, z);
-
-      // Multi-stem branching herb/tomato plant
-      const stemCount = 3 + (seed % 2);
-      for (let s = 0; s < stemCount; s++) {
-        const angle = (s / stemCount) * Math.PI * 2 + seed * 0.9;
-        const h = (0.34 + (s % 2) * 0.14) * scale;
-        const stem = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.01 * scale, 0.018 * scale, h, 5),
-          stemMat
-        );
-        stem.position.set(Math.cos(angle) * 0.04 * scale, h / 2, Math.sin(angle) * 0.04 * scale);
-        stem.rotation.z = -Math.cos(angle) * 0.18;
-        stem.rotation.x = Math.sin(angle) * 0.18;
-        plant.add(stem);
-
-        // Layered arched leaves along each stem
-        for (let l = 0; l < 4; l++) {
-          const la = angle + l * 1.45;
-          const ly = h * (0.42 + l * 0.18);
-          const leaf = new THREE.Mesh(leafGeo, leafMats[(l + s + seed) % leafMats.length]);
-          leaf.scale.multiplyScalar((0.75 + (l % 2) * 0.28) * scale);
-          leaf.position.set(
-            Math.cos(la) * 0.12 * scale,
-            ly,
-            Math.sin(la) * 0.12 * scale
-          );
-          leaf.rotation.y = -la;
-          leaf.rotation.z = -0.32 - (l % 2) * 0.16;
-          leaf.castShadow = true;
-          plant.add(leaf);
-        }
-
-        // Occasional ripe cherry tomatoes or subtle white blossoms
-        if ((seed + s) % 3 === 0) {
-          const fruit = new THREE.Mesh(tomatoGeo, tomatoMat);
-          fruit.position.set(Math.cos(angle + 0.5) * 0.11 * scale, h * 0.72, Math.sin(angle + 0.5) * 0.11 * scale);
-          plant.add(fruit);
-        } else if ((seed + s) % 4 === 1) {
-          const fl = new THREE.Mesh(blossomGeo, blossomMat);
-          fl.position.set(Math.cos(angle - 0.4) * 0.1 * scale, h * 0.85, Math.sin(angle - 0.4) * 0.1 * scale);
-          plant.add(fl);
-        }
-      }
-
-      this.scene.add(plant);
-      this.plants.push({
-        group: plant,
-        phase: seed * 1.17,
-        speed: 1.1 + (seed % 4) * 0.16,
-        amp: 0.032 + (seed % 3) * 0.008,
-      });
-    };
-
-    let seed = 1;
-    for (const bx of [-1.42, 1.42]) {
-      // Warm cedar wood raised planter bed
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 3.05), cedarMat);
-      bed.position.set(bx, 0.34, 0);
-      bed.castShadow = true;
-      bed.receiveShadow = true;
-      bed.userData.role = ROLE.structure;
-      this.scene.add(bed);
-
-      // Corner steel brackets
-      for (const cx of [-0.76, 0.76]) {
-        for (const cz of [-1.52, 1.52]) {
-          const br = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.53, 0.05), bracketMat);
-          br.position.set(bx + cx, 0.34, cz);
-          this.scene.add(br);
-        }
-      }
-
-      // Rich dark soil
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.08, 2.92), soilMat);
-      soil.position.set(bx, 0.58, 0);
-      soil.receiveShadow = true;
-      soil.userData.role = ROLE.structure;
-      this.scene.add(soil);
-
-      // Black drip-irrigation tubing running down each planter bed
-      for (const dx of [-0.32, 0.32]) {
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.82, 6), dripMat);
-        tube.rotation.x = Math.PI / 2;
-        tube.position.set(bx + dx, 0.625, 0);
-        this.scene.add(tube);
-      }
-
-      // Distribute realistic botanical plants (leaving center clear for sensor stake)
-      const zOffsets = [-1.12, -0.58, 0.58, 1.12];
-      const xOffsets = [-0.36, 0.36];
-      for (const zo of zOffsets) {
-        for (const xo of xOffsets) {
-          createBotanicalPlant(
-            bx + xo + ((seed % 3) - 1) * 0.04,
-            0.61,
-            zo + ((seed % 2) - 0.5) * 0.06,
-            0.9 + (seed % 4) * 0.12,
-            seed++
-          );
-        }
-      }
-    }
+  /** A small solar panel on a bracket, tilted towards the front of the farm. */
+  _solarPanel(x, y, z, width) {
+    this._part(this.hardware, new THREE.BoxGeometry(width + 0.04, 0.02, width * 0.66 + 0.04), 'steel', x, y, z, 0.6);
+    this._part(this.hardware, new THREE.BoxGeometry(width, 0.012, width * 0.66), 'panel', x, y + 0.016, z + 0.011, 0.6);
   }
 
-  /**
-   * Joins meshes that never move on their own into one mesh per material.
-   * Each plant and tree keeps its own group so it can still sway.
-   */
-  _mergeStaticMeshes() {
-    const swaying = [...this.plants, ...this.trees].map((p) => p.group);
-    const inSwaying = (o) => { for (; o; o = o.parent) if (swaying.includes(o)) return true; return false; };
-    for (const group of swaying) this._mergeByMaterial(group, () => true);
-    this._mergeByMaterial(this.scene, (o) => !inSwaying(o));
-  }
-
-  _mergeByMaterial(root, accept) {
+  /** Joins meshes that never move on their own into one mesh per material. */
+  *_mergeByMaterial(root, accept) {
     root.updateWorldMatrix(true, true);
     const toRoot = root.matrixWorld.clone().invert();
     const buckets = new Map();
@@ -1368,163 +868,63 @@ class GreenhouseScene {
       merged.userData.role = role;
       for (const m of meshes) m.removeFromParent();
       root.add(merged);
+      yield;
     }
   }
 
+  /** The lab's sensors are those of the model: here are only their status, pulse ring, label and close view. */
   _buildSensorNodes() {
-    this.sensorNodes.sensor01 = this._createSensorAssembly('sensor01', -1.38, 0.62, 0.05, true);
-    this.sensorNodes.sensor02b = this._createSensorAssembly('sensor02b', 1.38, 0.62, 0.05, false);
-  }
-
-  _createSensorAssembly(id, x, y, z, supportsEsp32) {
-    const root = new THREE.Group();
-    root.position.set(x, y, z);
-
-    // Brushed aluminum mounting stake
-    const alumMat = new THREE.MeshStandardMaterial({ color: 0x9ea4a8, roughness: 0.3, metalness: 0.82 });
-    const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.64, 10), alumMat);
-    stake.position.y = 0.32;
-    stake.castShadow = true;
-    root.add(stake);
-
-    // Compact weatherproof enclosure
-    const boxMat = new THREE.MeshStandardMaterial({
-      color: 0x2b2e31,
-      emissive: 0x000000,
-      emissiveIntensity: 0.25,
-      roughness: 0.45,
-      metalness: 0.35,
-    });
-    const enc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.11), boxMat);
-    enc.position.y = 0.64;
-    enc.castShadow = true;
-    root.add(enc);
-
-    // Illuminated status collar around enclosure top shoulder
-    const collarMat = new THREE.MeshBasicMaterial({ color: COLORS.offlineNode });
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.011, 8, 24), collarMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.752;
-    root.add(collar);
-
-    // Status LED on enclosure front
-    const ledMat = new THREE.MeshBasicMaterial({ color: COLORS.offlineLed });
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), ledMat);
-    led.position.set(0, 0.69, 0.062);
-    root.add(led);
-
-    const nodeLight = new THREE.PointLight(COLORS.offlineLed, 0.12, 2.4, 2.0);
-    nodeLight.position.set(0, 0.75, 0.12);
-    root.add(nodeLight);
-
-    // Animated horizontal beacon pulse ring (emerald pulse when live, hidden when offline)
-    const beaconRingMat = new THREE.MeshBasicMaterial({
-      color: COLORS.emerald,
-      transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.145, 28), beaconRingMat);
-    beaconRing.rotation.x = Math.PI / 2;
-    beaconRing.position.set(0, 0.85, 0);
-    root.add(beaconRing);
-
-    // Standard white DHT22 sensor grille mounted on top
-    const dhtMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f0, roughness: 0.42, metalness: 0.05 });
-    const stdDht = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.06), dhtMat);
-    stdDht.position.set(0, 0.82, 0);
-    stdDht.castShadow = true;
-    root.add(stdDht);
-
-    // ESP32-S3 board with a status light, a white DHT22 and a blue DHT11 (visible in esp32 mode on sensor01)
-    let esp32Group = null;
-    let esp32TftMat = null;
-    if (supportsEsp32) {
-      esp32Group = new THREE.Group();
-      esp32Group.position.set(0, 0.68, 0.08);
-      esp32Group.visible = false;
-
-      const pcb = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.24, 0.03),
-        new THREE.MeshStandardMaterial({ color: 0x164a32, roughness: 0.5 })
-      );
-      esp32Group.add(pcb);
-
-      esp32TftMat = new THREE.MeshStandardMaterial({
-        color: 0x0f2a38,
-        emissive: COLORS.amber,
-        emissiveIntensity: 0.35,
+    this.presets = { ...CAMERA_PRESETS };
+    const status = this.parts[0].status;
+    for (const [id, { part, side }] of Object.entries(SENSORS)) {
+      const anchorWorld = this.anchors[part];
+      const beaconRingMat = new THREE.MeshBasicMaterial({
+        color: COLORS.emerald,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
       });
-      const tft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.016), esp32TftMat);
-      tft.position.set(-0.01, 0, 0.02);
-      esp32Group.add(tft);
-
-      const dht11Mat = new THREE.MeshStandardMaterial({ color: 0x2a9ac4, roughness: 0.45 });
-      for (const [dx, mat] of [[-0.09, dhtMat], [0.09, dht11Mat]]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.045), mat);
-        p.position.set(dx, 0.18, -0.02);
-        esp32Group.add(p);
-      }
-      root.add(esp32Group);
+      // On the floor round the hole, one half for each sensor, on its own side
+      const beaconRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.6, 48, 1, (side < 0 ? Math.PI / 2 : -Math.PI / 2) + 0.1, Math.PI - 0.2),
+        beaconRingMat
+      );
+      beaconRing.rotation.x = -Math.PI / 2;
+      beaconRing.position.set(0, 1.085, 0);
+      beaconRing.userData.role = ROLE.signal;
+      this.scene.add(beaconRing);
+      this.sensorNodes[id] = {
+        side,
+        anchorWorld,
+        statusMat: status[part].material,
+        beaconRing,
+        beaconRingMat,
+        running: false,
+        targetColor: new THREE.Color(STATUS_DIM),
+        beaconMode: 'offline', // 'live' | 'waiting' | 'alert' | 'offline'
+        beaconColor: new THREE.Color(COLORS.offlineLed),
+        phaseOffset: 0,
+      };
+      // Close view: from the front above through the front window, a little from the sensor's own side
+      const target = [anchorWorld.x + side * 0.18, anchorWorld.y - 0.12, anchorWorld.z];
+      this.presets[id] = { pos: [target[0] + side * 0.75, target[1] + 1.95, target[2] + 2.55], target, zoom: 2 };
     }
-
-    this.scene.add(root);
-
-    return {
-      id,
-      root,
-      anchorWorld: new THREE.Vector3(x, y + 0.88, z),
-      labelWorld: new THREE.Vector3(
-        id === 'sensor01' ? -1.62 : 1.62,
-        y + (id === 'sensor01' ? 1.28 : 1.12),
-        z
-      ),
-      boxMat,
-      collarMat,
-      ledMat,
-      nodeLight,
-      beaconRing,
-      beaconRingMat,
-      stdDht,
-      esp32Group,
-      esp32TftMat,
-      running: false,
-      targetLedColor: new THREE.Color(COLORS.offlineLed),
-      targetCollarColor: new THREE.Color(COLORS.offlineNode),
-      targetEmissiveColor: new THREE.Color(0x14080a),
-      targetLightIntensity: 0.1,
-      targetTftColor: new THREE.Color(COLORS.amber),
-      targetTftIntensity: 0.3,
-      beaconMode: 'offline', // 'live' | 'waiting' | 'alert' | 'offline'
-      beaconColor: new THREE.Color(COLORS.offlineLed),
-      phaseOffset: id === 'sensor01' ? 0 : 1.4,
-    };
   }
 
   _buildPoleGateway() {
+    const at = new THREE.Vector3(3.0, 0, -1.4);
     const g = new THREE.Group();
-    g.position.set(3.25, 0, -1.55);
+    g.position.copy(at);
     g.userData.role = ROLE.device;
+    const part = (geometry, material, x, y, z) => this._part(this.hardware, geometry, material, at.x + x, y, at.z + z);
 
-    // Cedar timber utility post beside the greenhouse gable
-    const post = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 2.55, 0.18),
-      new THREE.MeshStandardMaterial({ map: this.textures.cedar, roughness: 0.82 })
-    );
-    post.position.y = 1.275;
-    post.castShadow = true;
-    post.receiveShadow = true;
-    g.add(post);
-
-    // Weatherproof NEMA enclosure for the broker and bridge
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.44, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x34383c, roughness: 0.45, metalness: 0.4 })
-    );
-    box.position.set(-0.04, 1.95, 0.15);
-    box.castShadow = true;
-    g.add(box);
+    // Galvanised post on a concrete foot, with the weatherproof broker and bridge box
+    part(new THREE.CylinderGeometry(0.2, 0.22, 0.12, 12), 'concrete', 0, 0.06, 0);
+    part(new THREE.CylinderGeometry(0.06, 0.07, 2.5, 10), 'steel', 0, 1.3, 0);
+    part(new THREE.BoxGeometry(0.4, 0.46, 0.22), 'box', -0.04, 1.95, 0.15);
+    part(new THREE.BoxGeometry(0.46, 0.025, 0.3), 'steel', -0.04, 2.2, 0.17);
+    this._solarPanel(at.x + 0.3, 2.45, at.z, 0.42);
 
     // Dual status LEDs: LED 1 = Mosquitto mTLS (:8883), LED 2 = Bridge Uplink (:8443)
     const ledBrokerMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
@@ -1543,13 +943,8 @@ class GreenhouseScene {
     strip.position.set(-0.04, 1.95, 0.265);
     g.add(strip);
 
-    // Vertical black dipole antenna + glowing tip
-    const ant = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.016, 0.022, 0.68, 8),
-      new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.35, metalness: 0.6 })
-    );
-    ant.position.set(-0.04, 2.51, 0.15);
-    g.add(ant);
+    // Vertical dipole antenna + glowing tip
+    part(new THREE.CylinderGeometry(0.016, 0.022, 0.68, 8), 'dark', -0.04, 2.51, 0.15);
 
     const tipMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), tipMat);
@@ -1574,8 +969,8 @@ class GreenhouseScene {
     g.add(gwLight);
 
     this.scene.add(g);
-    this.gatewayAnchor = new THREE.Vector3(3.21, 2.86, -1.40);
-    this.gatewayLabelWorld = new THREE.Vector3(3.21, 3.16, -1.40);
+    this.gatewayAnchor = new THREE.Vector3(at.x - 0.04, 2.86, at.z + 0.15);
+    this.gatewayLabelWorld = this.gatewayAnchor.clone().setY(3.16);
     this.gatewayVisuals = {
       ledBrokerMat,
       ledBridgeMat,
@@ -1594,34 +989,19 @@ class GreenhouseScene {
   }
 
   _buildPlatformRelay() {
-    // Architectural Ubuntu VM / Mobius CSE (:8443) Uplink Relay Mast behind the glasshouse
+    // Ubuntu VM / Mobius CSE (:8443): a slim field server cabinet with its mast, beside the greenhouse
+    const at = new THREE.Vector3(-3.5, 0, -1.6);
     const g = new THREE.Group();
-    g.position.set(0.15, 0, -3.45);
+    g.position.copy(at);
     g.userData.role = ROLE.device;
+    const part = (geometry, material, x, y, z) => this._part(this.hardware, geometry, material, at.x + x, y, at.z + z);
 
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.14, 0.56),
-      new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.85, metalness: 0.06 })
-    );
-    plinth.position.y = 0.07;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    g.add(plinth);
-
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.38, metalness: 0.72 });
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.062, 3.05, 10), steelMat);
-    mast.position.y = 1.62;
-    mast.castShadow = true;
-    g.add(mast);
-
-    // Compact server/CSE relay enclosure mounted on mast
-    const cab = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.58, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.42, metalness: 0.5 })
-    );
-    cab.position.set(0, 2.02, 0.04);
-    cab.castShadow = true;
-    g.add(cab);
+    part(new THREE.BoxGeometry(0.9, 0.14, 0.7), 'concrete', 0, 0.07, 0);
+    part(new THREE.BoxGeometry(0.62, 1.3, 0.42), 'box', 0, 0.82, 0.04);
+    part(new THREE.BoxGeometry(0.72, 0.05, 0.54), 'steel', 0, 1.5, 0.06);
+    part(new THREE.BoxGeometry(0.44, 0.5, 0.012), 'dark', 0, 1.02, 0.255);
+    part(new THREE.CylinderGeometry(0.045, 0.065, 4.75, 10), 'steel', 0, 2.5, -0.24);
+    this._solarPanel(at.x, 3.55, at.z - 0.13, 0.55);
 
     // 3 status strips on relay cabinet (Nginx/Mobius, InfluxDB, Grafana/Node-RED)
     const ledNginxMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
@@ -1630,18 +1010,16 @@ class GreenhouseScene {
     const stripMats = [ledNginxMat, ledMidMat, ledBotMat];
     stripMats.forEach((mat, idx) => {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.022, 0.016), mat);
-      bar.position.set(0, 2.18 - idx * 0.11, 0.165);
+      bar.position.set(0, 1.18 - idx * 0.15, 0.27);
       g.add(bar);
     });
 
     // Upper crown collar + glowing Mobius uplink receiver orb
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.12, 12), steelMat);
-    crown.position.y = 3.16;
-    g.add(crown);
+    part(new THREE.CylinderGeometry(0.11, 0.07, 0.12, 12), 'dark', 0, 4.88, -0.24);
 
     const orbMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 14), orbMat);
-    orb.position.y = 3.32;
+    orb.position.set(0, 5.04, -0.24);
     g.add(orb);
 
     const haloMat = new THREE.MeshBasicMaterial({
@@ -1651,18 +1029,18 @@ class GreenhouseScene {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.20, 28), haloMat);
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.23, 28), haloMat);
     halo.rotation.x = Math.PI / 2;
-    halo.position.y = 3.32;
+    halo.position.copy(orb.position);
     g.add(halo);
 
     const platformLight = new THREE.PointLight(COLORS.slateDim, 0.3, 4.2, 2.0);
-    platformLight.position.set(0, 3.32, 0.1);
+    platformLight.position.set(0, 5.04, -0.14);
     g.add(platformLight);
 
     this.scene.add(g);
-    this.platformAnchor = new THREE.Vector3(0.15, 3.32, -3.45);
-    this.platformLabelWorld = new THREE.Vector3(0.15, 3.72, -3.45);
+    this.platformAnchor = new THREE.Vector3(at.x, 5.04, at.z - 0.24);
+    this.platformLabelWorld = this.platformAnchor.clone().setY(5.44);
     this.platformVisuals = {
       ledNginxMat,
       ledMidMat,
@@ -1680,32 +1058,17 @@ class GreenhouseScene {
   }
 
   _buildExternalNode() {
-    // External client transceiver node positioned outside the greenhouse perimeter
+    // External client transceiver node outside the greenhouse
+    const at = new THREE.Vector3(-3.3, 0, 1.6);
     const g = new THREE.Group();
-    g.position.set(-3.4, 0, 1.4);
+    g.position.copy(at);
     g.userData.role = ROLE.device;
+    const part = (geometry, material, x, y, z) => this._part(this.hardware, geometry, material, at.x + x, y, at.z + z);
 
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.38, 0.14, 6),
-      new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.72, metalness: 0.25 })
-    );
-    plinth.position.y = 0.07;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    g.add(plinth);
-
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.44, metalness: 0.62 });
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1.08, 8), chassisMat);
-    ped.position.y = 0.66;
-    ped.castShadow = true;
-    g.add(ped);
-
-    // Compact dark charcoal hexagonal/beveled external client transceiver body
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.30), chassisMat);
-    body.position.set(0, 1.32, 0);
-    body.rotation.y = Math.PI * 0.22;
-    body.castShadow = true;
-    g.add(body);
+    part(new THREE.CylinderGeometry(0.26, 0.3, 0.12, 8), 'concrete', 0, 0.06, 0);
+    part(new THREE.CylinderGeometry(0.05, 0.065, 1.1, 8), 'steel', 0, 0.66, 0);
+    part(new THREE.BoxGeometry(0.42, 0.36, 0.3), 'dark', 0, 1.32, 0).rotation.y = Math.PI * 0.22;
+    this._solarPanel(at.x - 0.3, 1.7, at.z, 0.36);
 
     // Subtle crimson accent strip across the chassis face
     const stripMat = new THREE.MeshBasicMaterial({ color: 0x5c1f1f });
@@ -1715,12 +1078,7 @@ class GreenhouseScene {
     g.add(strip);
 
     // Directional antenna mast + crimson emitter orb
-    const ant = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.022, 0.62, 8),
-      new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.35, metalness: 0.7 })
-    );
-    ant.position.set(0, 1.81, 0);
-    g.add(ant);
+    part(new THREE.CylinderGeometry(0.015, 0.022, 0.62, 8), 'dark', 0, 1.81, 0);
 
     const tipMat = new THREE.MeshBasicMaterial({ color: 0x6e2424 });
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), tipMat);
@@ -1745,8 +1103,8 @@ class GreenhouseScene {
     g.add(extLight);
 
     this.scene.add(g);
-    this.externalAnchor = new THREE.Vector3(-3.4, 2.16, 1.4);
-    this.externalLabelWorld = new THREE.Vector3(-3.4, 2.52, 1.4);
+    this.externalAnchor = new THREE.Vector3(at.x, 2.16, at.z);
+    this.externalLabelWorld = this.externalAnchor.clone().setY(2.52);
     this.externalVisuals = {
       stripMat,
       tipMat,
@@ -1759,25 +1117,19 @@ class GreenhouseScene {
   }
 
   _buildTrajectoryCurves() {
-    // Zone A & Zone B sensor -> broker and bridge optical conduits
-    for (const id of ['sensor01', 'sensor02b']) {
-      const start = this.sensorNodes[id].anchorWorld.clone();
-      const end = this.gatewayAnchor.clone();
-      const mid = new THREE.Vector3(
-        (start.x + end.x) * 0.5,
-        id === 'sensor01' ? 3.48 : 3.32,
-        (start.z + end.z) * 0.5
-      );
-      const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+    // Zone A & Zone B sensor -> broker and bridge optical conduits, from the top of each sensor
+    for (const id of LANES) {
+      const curve = new THREE.CatmullRomCurve3([
+        this.sensorNodes[id].anchorWorld.clone(),
+        this.sensorNodes[id].anchorWorld.clone().add(new THREE.Vector3(0, RISE / 2, 0)),
+        this.sensorNodes[id].anchorWorld.clone().add(new THREE.Vector3(0, RISE, 0)),
+        ...SENSORS[id].route.map((p) => new THREE.Vector3(...p)),
+        this.gatewayAnchor.clone(),
+      ]);
       this.curves[id] = curve;
 
-      const mat = new THREE.MeshBasicMaterial({
-        color: COLORS.slateDim,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.013, 6, false), mat);
+      const mat = arcMaterial(0.14);
+      const mesh = new THREE.Mesh(arcGeometry(curve, 160, 0.013, 6), mat);
       this.scene.add(mesh);
       this.conduits[id] = {
         mesh,
@@ -1792,17 +1144,12 @@ class GreenhouseScene {
     if (this.gatewayAnchor && this.platformAnchor) {
       const start = this.gatewayAnchor.clone();
       const end = this.platformAnchor.clone();
-      const mid = new THREE.Vector3(1.72, 3.92, -2.52);
-      const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+      // Behind the greenhouse, above the eaves
+      const curve = new THREE.CatmullRomCurve3([start, new THREE.Vector3(1.6, 4.3, -2.4), new THREE.Vector3(-1.4, 5.2, -2.5), end]);
       this.curves.uplink = curve;
 
-      const mat = new THREE.MeshBasicMaterial({
-        color: COLORS.slateDim,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.019, 7, false), mat);
+      const mat = arcMaterial(0.16);
+      const mesh = new THREE.Mesh(arcGeometry(curve, 96, 0.019, 7), mat);
       this.scene.add(mesh);
       this.conduits.uplink = {
         mesh,
@@ -1814,34 +1161,6 @@ class GreenhouseScene {
     }
   }
 
-  _buildFireflies() {
-    const count = 52;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 3.2 + Math.random() * 5.8;
-      const x = Math.cos(a) * r;
-      const y = 0.55 + Math.random() * 2.6;
-      const z = Math.sin(a) * r;
-      positions[i * 3] = x;
-      positions[i * 3 + 1] = y;
-      positions[i * 3 + 2] = z;
-      this.fireflyBase.push({ x, y, z, phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 0.8 });
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xffd580,
-      size: 0.085,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.fireflies = new THREE.Points(geo, mat);
-    this.scene.add(this.fireflies);
-  }
-
   _roleFor(mesh) {
     for (let o = mesh; o; o = o.parent) {
       if (o.userData.role != null) return o.userData.role;
@@ -1849,61 +1168,135 @@ class GreenhouseScene {
     return ROLE.scenery;
   }
 
-  _buildMinimal() {
+  *_buildMinimal() {
     const tag = (o, role) => { if (o) o.userData.role = role; };
-    for (const p of this.plants) tag(p.group, ROLE.plant);
-    for (const id of ['sensor01', 'sensor02b']) tag(this.sensorNodes[id]?.root, ROLE.device);
     // Heavier lanes for the construct view, sharing each conduit's live material
     this._heavyLanes = Object.entries(this.conduits).map(([lane, c]) => {
       tag(c.mesh, ROLE.signal);
-      const heavy = new THREE.Mesh(new THREE.TubeGeometry(this.curves[lane], 48, 0.03, 8, false), c.mat);
+      const heavy = new THREE.Mesh(arcGeometry(this.curves[lane], lane === 'uplink' ? 96 : 160, 0.03, 8), c.mat);
       heavy.visible = false;
       tag(heavy, ROLE.signal);
       this.scene.add(heavy);
       return heavy;
     });
-    // The planting beds vanish in the construct view, so each sensor gets a stand
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33 });
-    const at = new THREE.Vector3();
-    for (const id of ['sensor01', 'sensor02b']) {
-      this.sensorNodes[id].root.getWorldPosition(at);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, at.y + 0.02, 10), standMat);
-      pole.position.set(at.x, (at.y + 0.02) / 2, at.z);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.3), standMat);
-      foot.position.set(at.x, 0.03, at.z);
-      for (const m of [pole, foot]) {
-        m.visible = false;
-        tag(m, ROLE.device);
-        this.scene.add(m);
-        this._heavyLanes.push(m);
-      }
-    }
     // Lit indicators keep their live colour in both views
     this.scene.traverse((o) => {
       if (o.isMesh && o.material.isMeshBasicMaterial && this._roleFor(o) === ROLE.device) o.userData.role = ROLE.signal;
     });
     this.minimal = new MinimalLayer(this);
-    this.minimal.build((m) => this._roleFor(m));
-    this._fireflyOpacity = this.fireflies.material.opacity;
+    // The model is the main drawing; the farm around it stays light
+    const drawings = this.parts.map((part, i) => ({ group: part.group, lines: part.lines, main: i === 0 }));
+    yield* this.minimal.build((m) => this._roleFor(m), drawings);
   }
 
+  /**
+   * Resolves with true at the moment the switch starts: at once, except while the World is still being
+   * prepared behind the Minimal view. Resolves with false if a later call replaced this one.
+   */
   setView(view, opts = {}) {
-    if (!this.ready || !this.minimal) {
+    if (!this.ready) {
       this._pendingView = view;
-      return;
+      return Promise.resolve(true);
+    }
+    if (this._warming) {
+      this._queued?.resolve(false);
+      this._queued = null;
+      if (view === 'minimal') return Promise.resolve(true); // still showing it
+      return new Promise((resolve) => { this._queued = { view, opts, resolve }; });
     }
     this.minimal.set(view === 'minimal', opts);
     if ((this._activePreset || 'overview') === 'overview') this.setCamera('overview');
+    if (this.minimal.settledOn && !this._worldDrawn) this._warmWorld();
+    return Promise.resolve(true);
+  }
+
+  /** Compiles and uploads the World and the transition in small steps, so the first switch does not freeze. */
+  async _warmWorld() {
+    this._warming = true;
+    try {
+      await this._nextFrame(); // let the Minimal view appear first
+      await this._nextFrame();
+      await this._prepare(true);
+    } catch (err) {
+      console.warn('[Greenhouse3D] warm-up failed:', err);
+    }
+    this._warming = false;
+    this._worldDrawn = true;
+    const queued = this._queued;
+    this._queued = null;
+    if (!queued) return;
+    this.setView(queued.view, queued.opts);
+    queued.resolve(true);
+  }
+
+  /** Uploads the textures, compiles the shaders and draws each material once: all of the World, or only what shows now. */
+  async _prepare(all) {
+    const objects = new Map();
+    const add = (o) => { if (o.material) objects.set([o.material.uuid, o.castShadow, o.isInstancedMesh].join(), o); };
+    if (all) this.scene.traverse(add);
+    else this.scene.traverseVisible(add);
+    const textures = new Set();
+    for (const { material } of objects.values()) {
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+    }
+    for (const texture of textures) {
+      await this._nextFrame();
+      this.renderer.initTexture(texture);
+    }
+    const compiled = [];
+    let start = 0;
+    for (const object of objects.values()) {
+      if (performance.now() - start > 8) {
+        await this._nextFrame();
+        start = performance.now();
+      }
+      compiled.push(this.renderer.compileAsync(object, this.camera, this.scene));
+    }
+    await Promise.all(compiled);
+    // The shadow pass and the driver finish their shaders only when something is drawn
+    this._warmShadows = all;
+    start = 0;
+    for (const object of objects.values()) {
+      // Before the first frame several fit in one task; later the loop draws one just before its own frame covers it
+      if (this.rafId != null || performance.now() - start > 8) {
+        await this._nextFrame();
+        start = performance.now();
+      }
+      this._warmObject = object;
+      if (this.rafId == null) this._drawWarmObject();
+      while (this._warmObject) await this._nextFrame();
+    }
+  }
+
+  /** Draws one object into a single pixel; the frame rendered right after covers it. */
+  _drawWarmObject() {
+    const object = this._warmObject;
+    this._warmObject = null;
+    const restore = [];
+    const set = (target, key, value) => {
+      restore.push([target, key, target[key]]);
+      target[key] = value;
+    };
+    this.scene.traverse((o) => { if (o.material && o.material !== object.material) set(o.material, 'visible', false); });
+    for (let o = object; o; o = o.parent) set(o, 'visible', true);
+    set(object, 'frustumCulled', false);
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.setScissorTest(true);
+    this.renderer.shadowMap.needsUpdate = this._warmShadows;
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
+    for (let i = restore.length - 1; i >= 0; i--) restore[i][0][restore[i][1]] = restore[i][2];
   }
 
   _buildControls() {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0.15, 1.35, 0.0);
+    this.controls.target.set(...CAMERA_PRESETS.overview.target);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 1.5; // one turn in 40 s
-    this.controls.minDistance = 1.4;
+    this.controls.enablePan = false; // the camera stays on its targets: above the ground, out of the buildings
+    this.controls.minDistance = 3.2;
     this.controls.maxDistance = 16;
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.14;
@@ -1994,6 +1387,14 @@ class GreenhouseScene {
         val: el.querySelector('.callout-val'),
         stem: el.querySelector('.callout-stem'),
       };
+      // A sensor's label stands off to its side, with a line to the sensor itself
+      if (SENSORS[d.id]) {
+        const leader = document.createElement('div');
+        leader.className = 'callout-leader';
+        el.appendChild(leader);
+        this.calloutEls[d.id].leader = leader;
+        this.calloutEls[d.id].stem.style.display = 'none';
+      }
     }
   }
 
@@ -2197,10 +1598,11 @@ class GreenhouseScene {
 
     // Project 3D anchors to screen coordinates & resolve overlaps cleanly.
     // The construct view moves callouts off the lanes so packets stay in the clear.
-    const off = this.minimal?.on ? { sensor01: [-6, 118], sensor02b: [6, 118], gateway: [98, 30], platform: [-98, 30], external: [-72, 24] } : null;
+    const off = this.minimal?.on ? { gateway: [98, 30], platform: [-98, 30], external: [-72, 24] } : null;
+    const closeView = Boolean(SENSORS[this._activePreset]);
     const entries = [
-      { id: 'sensor01', world: this.sensorNodes.sensor01?.labelWorld, show: true },
-      { id: 'sensor02b', world: this.sensorNodes.sensor02b?.labelWorld, show: true },
+      // In a close view only that zone's sensor has a label
+      ...LANES.map((id) => ({ id, world: this.sensorNodes[id].anchorWorld, show: !closeView || this._activePreset === id, side: SENSORS[id].side })),
       { id: 'gateway', world: this.gatewayLabelWorld, show: true },
       { id: 'platform', world: this.platformLabelWorld, show: this._lastW >= 520 },
       { id: 'external', world: this.externalLabelWorld, show: this._lastW >= 520 },
@@ -2208,8 +1610,12 @@ class GreenhouseScene {
 
     const W = this._lastW;
     const H = this._lastH;
+    const free = this.frame;
     const placed = [];
-    this._readOverlays();
+    // Minimal has no sign
+    for (const rect of [this.minimal?.on ? null : this._frontRect(SIGN_CORNERS), closeView ? null : this._frontRect(HOLE_CORNERS)]) {
+      if (rect) placed.push(rect);
+    }
 
     for (const item of entries) {
       const ui = this.calloutEls[item.id];
@@ -2224,27 +1630,28 @@ class GreenhouseScene {
         continue;
       }
 
+      const px = (this._projVec.x * 0.5 + 0.5) * W;
+      const py = (-this._projVec.y * 0.5 + 0.5) * H;
+      // A close view hides what has no place in it, so nothing piles up at the edges
+      if (closeView && !item.side && (px < free.x || px > free.x + free.w || py < free.y || py > free.y + free.h)) {
+        ui.root.style.display = 'none';
+        continue;
+      }
       ui.root.style.display = 'flex';
       const w = ui.root.offsetWidth || 152;
       const h = ui.root.offsetHeight || 40;
-      const far = off ? THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
-      const rawX = (this._projVec.x * 0.5 + 0.5) * W + (off ? off[item.id][0] * far : 0);
-      const rawY = (-this._projVec.y * 0.5 + 0.5) * H + (off ? off[item.id][1] * far : 0);
-      const minX = w * 0.5 + 8;
-      const maxX = Math.max(minX, W - w * 0.5 - 8);
-      let minY = h + 10;
-      let maxY = H - 14;
-      // Keep clear of the counters and the feed that the page draws over the scene
-      const cx = THREE.MathUtils.clamp(rawX, minX, maxX);
-      for (const o of this._overlays) {
-        if (Math.abs(cx - o.x) >= (w + o.w) / 2) continue;
-        if (o.y - o.h / 2 < H / 2) minY = Math.max(minY, o.y + h + 6);
-        else maxY = Math.min(maxY, o.y - o.h - 6);
-      }
-      maxY = Math.max(minY, maxY);
+      const far = off?.[item.id] ? THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
+      const narrow = Math.min(1, free.w / 900);
+      const rawX = px + (item.side ? item.side * (w / 2 + (closeView ? 170 : 90) * narrow) : far ? off[item.id][0] * far : 0);
+      const rawY = py + (item.side ? (closeView ? h / 2 : 120 * narrow) : far ? off[item.id][1] * far : 0);
+      const minX = free.x + w * 0.5 + 8;
+      const maxX = Math.max(minX, free.x + free.w - w * 0.5 - 8);
+      const minY = free.y + h + 10;
+      const maxY = Math.max(minY, free.y + free.h - 14);
 
       placed.push({
         ui,
+        sensor: item.side ? { x: px, y: py } : null,
         w,
         h,
         rawX,
@@ -2260,11 +1667,13 @@ class GreenhouseScene {
 
     // Iterative 2D bounding-box relaxation: zero overlap or viewport clipping
     const gap = 8;
-    for (let iter = 0; iter < 5; iter++) {
+    for (let iter = 0; iter < 8; iter++) {
       for (let i = 0; i < placed.length; i++) {
         for (let j = i + 1; j < placed.length; j++) {
           const a = placed[i];
           const b = placed[j];
+          // The sign stays where it is: the label takes the whole shift
+          const push = a.fixed ? 1.04 : 0.52;
           const dx = b.x - a.x;
           const aCy = a.y - a.h * 0.5;
           const bCy = b.y - b.h * 0.5;
@@ -2274,13 +1683,13 @@ class GreenhouseScene {
           if (overlapX > 0 && overlapY > 0) {
             if (overlapY <= overlapX * 0.85) {
               const dir = dy >= 0 ? 1 : -1;
-              const shift = overlapY * 0.52;
-              a.y = THREE.MathUtils.clamp(a.y - dir * shift, a.minY, a.maxY);
+              const shift = overlapY * push;
+              if (!a.fixed) a.y = THREE.MathUtils.clamp(a.y - dir * shift, a.minY, a.maxY);
               b.y = THREE.MathUtils.clamp(b.y + dir * shift, b.minY, b.maxY);
             } else {
               const dir = dx >= 0 ? 1 : -1;
-              const shift = overlapX * 0.52;
-              a.x = THREE.MathUtils.clamp(a.x - dir * shift, a.minX, a.maxX);
+              const shift = overlapX * push;
+              if (!a.fixed) a.x = THREE.MathUtils.clamp(a.x - dir * shift, a.minX, a.maxX);
               b.x = THREE.MathUtils.clamp(b.x + dir * shift, b.minX, b.maxX);
             }
           }
@@ -2288,35 +1697,62 @@ class GreenhouseScene {
       }
     }
 
+    // In a low strip (phones) the labels that do not fit are left out rather than stacked
+    const low = free.h < 200;
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i];
+      if (p.fixed) continue;
+      const fits = !this._noRoom && (!low || (p.h + 24 <= free.h && p.w + 16 <= free.w
+        && !placed.slice(0, i).some((q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - p.h / 2 - q.y + q.h / 2) < (p.h + q.h) / 2)));
+      if (fits) continue;
+      p.ui.root.style.display = 'none';
+      placed.splice(i--, 1);
+    }
+
     for (const p of placed) {
+      if (p.fixed) continue;
       p.ui.root.style.left = `${p.x.toFixed(1)}px`;
       p.ui.root.style.top = `${p.y.toFixed(1)}px`;
-      if (p.ui.stem) {
+      if (p.sensor) this._drawLeader(p);
+      else if (p.ui.stem) {
         const disp = Math.hypot(p.x - p.rawX, p.y - p.rawY);
         p.ui.stem.style.opacity = disp > 42 ? '0.16' : '0.85';
       }
     }
 
-    for (const o of this._overlays) placed.push(o);
     this._placeEventLabels(placed);
     this._placeChips(placed);
   }
 
-  /** Areas the page draws over the scene; event labels keep out of them. */
-  _readOverlays() {
-    const now = performance.now();
-    if (now - this._overlaysAt < 500) return;
-    this._overlaysAt = now;
-    const base = this.container.getBoundingClientRect();
-    this._overlays.length = 0;
-    for (const el of this.container.parentElement.querySelectorAll('.ev-counts, .ev-feed')) {
-      const r = el.getBoundingClientRect();
-      if (r.width && r.height) {
-        const x = r.left - base.left + r.width / 2;
-        const y = r.bottom - base.top;
-        this._overlays.push({ x, y, w: r.width, h: r.height });
-      }
+  /** A front detail's rectangle on screen as a label that cannot move, or null while the camera sees the front at a slant. */
+  _frontRect(corners) {
+    const { position } = this.camera;
+    if (position.z - corners[0].z < 0.35 * Math.hypot(position.x, position.z)) return null;
+    const xs = [];
+    const ys = [];
+    for (const corner of corners) {
+      if (!this._toScreen(corner)) return null;
+      xs.push(this._projVec.x);
+      ys.push(this._projVec.y);
     }
+    const w = Math.max(...xs) - Math.min(...xs);
+    const h = Math.max(...ys) - Math.min(...ys);
+    return { fixed: true, x: Math.min(...xs) + w / 2, y: Math.max(...ys), w, h };
+  }
+
+  /** The line from a sensor's label (the nearest point of its box) to the sensor. */
+  _drawLeader({ ui, x, y, w, h, sensor }) {
+    const left = x - w / 2;
+    const top = y - h;
+    const fromX = THREE.MathUtils.clamp(sensor.x, left, x + w / 2);
+    const fromY = THREE.MathUtils.clamp(sensor.y, top, y);
+    const dx = sensor.x - fromX;
+    const dy = sensor.y - fromY;
+    const { style } = ui.leader;
+    style.left = `${(fromX - left - 1).toFixed(1)}px`;
+    style.top = `${(fromY - top - 1).toFixed(1)}px`;
+    style.height = `${Math.hypot(dx, dy).toFixed(1)}px`;
+    style.transform = `rotate(${Math.atan2(-dx, dy).toFixed(3)}rad)`;
   }
 
   _toScreen(world) {
@@ -2330,12 +1766,11 @@ class GreenhouseScene {
   /** Event labels take the first spot around their stage that leaves the device callouts clear. */
   _placeEventLabels(placed) {
     const now = performance.now();
-    const W = this._lastW;
-    const H = this._lastH;
+    const free = this.frame;
     for (const id in this.eventLabels) {
       const ui = this.eventLabels[id];
       const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' ? this.fx.bridgePoint : this.platformAnchor;
-      if (now >= ui.until || !this._toScreen(world)) {
+      if (now >= ui.until || this._noRoom || !this._toScreen(world)) {
         if (ui.root.style.display !== 'none') ui.root.style.display = 'none';
         if (now >= ui.until) ui.count = 0;
         continue;
@@ -2363,10 +1798,12 @@ class GreenhouseScene {
       for (let i = 0; i < 33; i++) {
         // Eight spots around the stage, then a 5 x 5 grid over the whole view for crowded screens
         const dx = i === 1 || i === 5 ? -side : i === 2 || i === 6 ? side : 0;
-        const rawX = i < 8 ? x + dx : w / 2 + 8 + ((i - 8) % 5) * (W - w - 16) / 4;
-        const rawY = i < 8 ? y + [h + 16, h / 2, h / 2, -62, 2 * h + 34, h + 40, h + 40, -62 - h - 8][i] : h + 8 + Math.floor((i - 8) / 5) * (H - h - 16) / 4;
-        const cx = THREE.MathUtils.clamp(rawX, w / 2 + 8, Math.max(w / 2 + 8, W - w / 2 - 8));
-        const cy = THREE.MathUtils.clamp(rawY, h + 8, Math.max(h + 8, H - 8));
+        const minX = free.x + w / 2 + 8;
+        const minY = free.y + h + 8;
+        const rawX = i < 8 ? x + dx : minX + ((i - 8) % 5) * (free.w - w - 16) / 4;
+        const rawY = i < 8 ? y + [h + 16, h / 2, h / 2, -62, 2 * h + 34, h + 40, h + 40, -62 - h - 8][i] : minY + Math.floor((i - 8) / 5) * (free.h - h - 16) / 4;
+        const cx = THREE.MathUtils.clamp(rawX, minX, Math.max(minX, free.x + free.w - w / 2 - 8));
+        const cy = THREE.MathUtils.clamp(rawY, minY, Math.max(minY, free.y + free.h - 8));
         let cover = 0;
         for (const p of placed) {
           const ox = (w + p.w) / 2 + 6 - Math.abs(cx - p.x);
@@ -2380,6 +1817,10 @@ class GreenhouseScene {
           by = cy;
           ui.spot = i;
         }
+      }
+      if (free.h < 200 && least >= 1e5) {
+        ui.root.style.display = 'none';
+        continue;
       }
       placed.push({ x: bx, y: by, w, h });
       ui.root.style.left = `${bx.toFixed(1)}px`;
@@ -2395,7 +1836,8 @@ class GreenhouseScene {
       if (!p.shown || !p.active || p.count < 2 || !this._toScreen(p.pos)) continue;
       const x = this._projVec.x + 9;
       const y = this._projVec.y - 18;
-      if (x < 0 || y < 0 || x > this._lastW - 34 || y > this._lastH - 14) continue;
+      const free = this.frame;
+      if (x < free.x || y < free.y || x > free.x + free.w - 34 || y > free.y + free.h - 14) continue;
       let blocked = false;
       for (let i = 0; i < used && !blocked; i++) blocked = Math.abs(x - this.chips[i].x) < 34 && Math.abs(y - this.chips[i].y) < 14;
       for (const l of placed) blocked ||= x + 30 > l.x - l.w / 2 && x < l.x + l.w / 2 && y + 14 > l.y - l.h && y < l.y;
@@ -2432,7 +1874,13 @@ class GreenhouseScene {
   }
 
   event(ev) {
-    if (!this.ready || !ev) return;
+    if (!ev) return;
+    if (!this.ready) {
+      // Kept until the scene is there
+      this._pendingEvents.push(ev);
+      if (this._pendingEvents.length > MAX_PACKETS) this._pendingEvents.shift();
+      return;
+    }
     // Age is measured against the freshest event seen, so a viewer's wrong clock drops nothing
     const lag = Date.now() / 1000 - Number(ev.ts);
     if (Number.isFinite(lag)) {
@@ -2590,13 +2038,6 @@ class GreenhouseScene {
       this._laneLive[lane] = live;
     }
 
-    // Toggle ESP32 hardware mesh on Zone A
-    const n1 = this.sensorNodes.sensor01;
-    if (n1 && n1.esp32Group) {
-      n1.esp32Group.visible = isEsp;
-      n1.stdDht.visible = !isEsp;
-    }
-
     // Independent Zone A & Zone B sensor node & sensor->gateway conduit visuals
     for (const id of ['sensor01', 'sensor02b']) {
       const node = this.sensorNodes[id];
@@ -2610,16 +2051,9 @@ class GreenhouseScene {
 
       if (info.running && !brokerUp) {
         // Sensor running, but Mosquitto 8883 broker is DOWN -> fault red
-        node.targetLedColor.setHex(COLORS.danger);
-        node.targetCollarColor.setHex(COLORS.danger);
-        node.targetEmissiveColor.setHex(0x2a0808);
-        node.targetLightIntensity = 0.85;
+        node.targetColor.setHex(COLORS.danger);
         node.beaconMode = 'alert';
         node.beaconColor.setHex(COLORS.danger);
-        if (isEspNode) {
-          node.targetTftColor.setHex(COLORS.danger);
-          node.targetTftIntensity = 0.55;
-        }
         if (conduit) {
           conduit.targetColor.setHex(COLORS.danger);
           conduit.targetOpacity = 0.62;
@@ -2627,16 +2061,9 @@ class GreenhouseScene {
         }
       } else if (isAlert) {
         // High-temperature alert while live
-        node.targetLedColor.setHex(COLORS.danger);
-        node.targetCollarColor.setHex(COLORS.danger);
-        node.targetEmissiveColor.setHex(0x300a0a);
-        node.targetLightIntensity = 1.25;
+        node.targetColor.setHex(COLORS.danger);
         node.beaconMode = 'alert';
         node.beaconColor.setHex(COLORS.danger);
-        if (isEspNode) {
-          node.targetTftColor.setHex(COLORS.danger);
-          node.targetTftIntensity = 0.75;
-        }
         if (conduit) {
           conduit.targetColor.setHex(COLORS.danger);
           conduit.targetOpacity = 0.58;
@@ -2644,16 +2071,9 @@ class GreenhouseScene {
         }
       } else if (info.running) {
         // Running + healthy -> vibrant emerald beacon pulse + active stream
-        node.targetLedColor.setHex(COLORS.emeraldBright);
-        node.targetCollarColor.setHex(COLORS.emerald);
-        node.targetEmissiveColor.setHex(0x0a2e1f);
-        node.targetLightIntensity = 1.15;
+        node.targetColor.setHex(COLORS.emeraldBright);
         node.beaconMode = 'live';
         node.beaconColor.setHex(COLORS.emerald);
-        if (isEspNode) {
-          node.targetTftColor.setHex(COLORS.emerald);
-          node.targetTftIntensity = 0.72;
-        }
         if (conduit) {
           conduit.targetColor.setHex(id === 'sensor01' ? COLORS.cyan : COLORS.emerald);
           conduit.targetOpacity = 0.56;
@@ -2661,14 +2081,9 @@ class GreenhouseScene {
         }
       } else if (isEspNode) {
         // ESP32 hardware mode waiting for physical board
-        node.targetLedColor.setHex(COLORS.amber);
-        node.targetCollarColor.setHex(0x785016);
-        node.targetEmissiveColor.setHex(0x1f1404);
-        node.targetLightIntensity = 0.32;
+        node.targetColor.setHex(COLORS.amber);
         node.beaconMode = 'waiting';
         node.beaconColor.setHex(COLORS.amber);
-        node.targetTftColor.setHex(COLORS.amber);
-        node.targetTftIntensity = 0.28;
         if (conduit) {
           conduit.targetColor.setHex(COLORS.slateDim);
           conduit.targetOpacity = 0.14;
@@ -2676,10 +2091,7 @@ class GreenhouseScene {
         }
       } else {
         // Stopped / offline -> muted red-slate, NO green pulse, dim conduit
-        node.targetLedColor.setHex(COLORS.offlineLed);
-        node.targetCollarColor.setHex(COLORS.offlineNode);
-        node.targetEmissiveColor.setHex(0x12090b);
-        node.targetLightIntensity = 0.1;
+        node.targetColor.setHex(COLORS.offlineLed);
         node.beaconMode = 'offline';
         node.beaconColor.setHex(COLORS.offlineLed);
         if (conduit) {
@@ -2794,14 +2206,8 @@ class GreenhouseScene {
       }
     }
 
-    // Dim interior active streaming grow-light glow softly to standby slate when all sensors are off
-    if (anySensor && brokerUp) {
-      this._growTargetIntensity = 2.85;
-      this._growStripTargetColor.setHex(COLORS.warmLed);
-    } else {
-      this._growTargetIntensity = 1.45;
-      this._growStripTargetColor.setHex(COLORS.standbyLed);
-    }
+    // The lamps of the model glow fully while readings arrive, softly while all sensors are off
+    this._lampLevel = anySensor && brokerUp ? 1 : 0.55;
   }
 
   setCamera(preset = 'overview') {
@@ -2809,43 +2215,317 @@ class GreenhouseScene {
       this._pendingPreset = preset;
       return;
     }
-    const alias = preset === 'iso' || preset === 'reset' || preset === 'top' ? 'overview' : preset;
-    const spec = CAMERA_PRESETS[alias] || CAMERA_PRESETS.overview;
+    const alias = this.presets[preset] ? preset : 'overview';
+    const spec = this.presets[alias];
     this._activePreset = alias;
 
     this._camLerp = {
       pos: new THREE.Vector3(spec.pos[0], spec.pos[1], spec.pos[2]),
       target: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
     };
-    // With the scenery gone, the overview can sit closer to the devices
-    if (alias === 'overview' && this.minimal?.on) this._camLerp.pos.lerp(this._camLerp.target, 0.32);
-
     if (this.controls) {
       this.controls.autoRotate = false;
     }
     this._scheduleIdleOrbit();
+    this._reframe();
+  }
+
+  setInsets(insets = {}) {
+    for (const side of ['top', 'right', 'bottom', 'left']) this.insets[side] = Math.max(0, Number(insets[side]) || 0);
+    this._reframe();
+  }
+
+  /** The part of the canvas that the interface leaves free, and the zoom that fits the active preset in it. */
+  _frameGoal() {
+    const W = this._lastW;
+    const H = this._lastH;
+    const { top, right, bottom, left } = this.insets;
+    let x = left;
+    let y = top;
+    let w = W - left - right;
+    let h = H - top - bottom;
+    // Too little room: the whole window frames the scene, and no label goes over the interface
+    this._noRoom = w < 280 || h < 100;
+    if (this._noRoom) {
+      x = y = 0;
+      w = W;
+      h = H;
+    }
+    // Half extents of the free area at distance 1, before zoom
+    const tv = Math.tan(THREE.MathUtils.degToRad(this.minimal?.baseFov ?? this.camera.fov) / 2);
+    const tx = tv * w / H;
+    const ty = tv * h / H;
+    let zoom = Math.min(h / H, tx / 0.36);
+    if ((this._activePreset || 'overview') === 'overview') {
+      const { pos, target } = CAMERA_PRESETS.overview;
+      const offset = new THREE.Vector3(...pos).sub(new THREE.Vector3(...target));
+      const dist = offset.length();
+      const sin = offset.y / dist;
+      const cos = Math.sqrt(1 - sin * sin);
+      const fill = this.minimal?.on ? 1 : 0.95; // Minimal has no walls, so it may sit closer
+      zoom = Infinity;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        for (const [px, py, pz] of OVERVIEW_POINTS) {
+          const qx = px - target[0];
+          const qy = py - target[1];
+          const qz = pz - target[2];
+          const along = qx * Math.sin(a) + qz * Math.cos(a);
+          const depth = dist - along * cos - qy * sin;
+          const across = Math.abs(qx * Math.cos(a) - qz * Math.sin(a));
+          const up = Math.abs(qy * cos - along * sin);
+          zoom = Math.min(zoom, depth * tx * fill / across, depth * ty * fill / up);
+        }
+      }
+    }
+    const lens = this.presets?.[this._activePreset]?.zoom || 1; // the close views of the sensors
+    return { x, y, w, h, zoom: THREE.MathUtils.clamp(zoom, 0.3, 1.6) * lens };
+  }
+
+  _reframe(instant = false) {
+    if (!this.camera || !this._lastW) return;
+    const goal = this._frameGoal();
+    // Asked again for what is already on the way: let that ease finish
+    if (!instant && this._frameTween && Object.keys(goal).every((key) => goal[key] === this._frameTween.goal[key])) return;
+    if (instant || !this.frame || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this._frameTween = null;
+      this._applyFrame(goal);
+    } else {
+      this._frameTween = { from: { ...this.frame }, goal, t: 0 };
+    }
+  }
+
+  _stepFrame(dt) {
+    const tween = this._frameTween;
+    if (!tween) return;
+    tween.t = Math.min(1, tween.t + dt / FRAME_TWEEN);
+    const k = THREE.MathUtils.smoothstep(tween.t, 0, 1);
+    const frame = {};
+    for (const key in tween.goal) frame[key] = THREE.MathUtils.lerp(tween.from[key], tween.goal[key], k);
+    if (tween.t === 1) this._frameTween = null;
+    this._applyFrame(frame);
+  }
+
+  /** Moves the centre of the projection to the centre of the free area; picking, labels and orbit follow it. */
+  _applyFrame(frame) {
+    this.frame = frame;
+    const W = this._lastW;
+    const H = this._lastH;
+    this.camera.zoom = frame.zoom;
+    this.camera.setViewOffset(W, H, W / 2 - (frame.x + frame.w / 2), H / 2 - (frame.y + frame.h / 2), W, H);
+  }
+
+  /** The canvas lies behind the whole page: the wheel and a vertical swipe belong to the page. */
+  _buildPointerRules() {
+    const canvas = this.renderer.domElement;
+    canvas.style.touchAction = 'pan-y'; // OrbitControls sets none
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    this.container.addEventListener('wheel', (e) => {
+      // A plain wheel never reaches OrbitControls, so the browser scrolls
+      if (!e.ctrlKey) {
+        e.stopPropagation();
+        return;
+      }
+      e.preventDefault(); // Ctrl or trackpad pinch: zoom the scene, not the browser
+      if (e.target !== canvas) {
+        e.stopPropagation();
+        canvas.dispatchEvent(new WheelEvent('wheel', e));
+      }
+    }, { capture: true, passive: false });
   }
 
   resize() {
-    if (!this.container || !this.renderer || !this.camera) return;
+    if (!this.ready || !this.container) return;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h || w < 10 || h < 10) return;
 
     this._lastW = w;
-    this._lastH = h;
+    this._lastH = arcCap.uViewH.value = h;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setSize(w, h, false);
-    this._shadowAge = Infinity;
+    // A lowered ratio stays until the size changes
+    const sizeKey = `${w}x${h}@${window.devicePixelRatio}`;
+    const resized = sizeKey !== this._sizeKey;
+    if (resized) {
+      this._sizeKey = sizeKey;
+      this._ratio = this._ratioFor(w, h);
+      this._frames.length = 0;
+      this._reframe(true);
+      // Setting the size clears the canvas, so it is only done when the size changes
+      this.renderer.setPixelRatio(this._ratio);
+      this.renderer.setSize(w, h, false);
+      this._shadowAge = Infinity;
+    }
+    // Cleared, or back from another tab: draw before the next paint
+    if (resized || this.rafId == null) {
+      this._onScreen = true;
+      this._render();
+      this._updateCallouts();
+    }
     this._checkResumeLoop();
+  }
+
+  /** Copies the present World picture into a 2D canvas; false while there is none to show. */
+  snapshot(ctx, width, height) {
+    if (!this.ready || this.minimal.on) return false;
+    // The WebGL buffer is only readable in the task that draws it
+    this.renderer.render(this.scene, this.camera);
+    ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
+    return true;
+  }
+
+  _render() {
+    const gl = this.renderer.getContext();
+    const timer = this._gpuTimer;
+    if (this._gpuQuery && gl.getQueryParameter(this._gpuQuery, gl.QUERY_RESULT_AVAILABLE)) {
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
+        this._gpuMs = gl.getQueryParameter(this._gpuQuery, gl.QUERY_RESULT) / 1e6;
+        this._gpuTimes.push(this._gpuMs);
+      }
+      gl.deleteQuery(this._gpuQuery);
+      this._gpuQuery = null;
+    }
+    const measure = timer && !this._gpuQuery;
+    if (measure) {
+      this._gpuQuery = gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, this._gpuQuery);
+    }
+    this.renderer.render(this.scene, this.camera);
+    if (measure) gl.endQuery(timer.TIME_ELAPSED_EXT);
+  }
+
+  /** The display's frame interval, from the quickest frames while the page loads. */
+  _measureDisplay() {
+    const times = [];
+    let last = null;
+    const tick = (t) => {
+      if (last != null) times.push(t - last);
+      last = t;
+      if (times.length < 40) return requestAnimationFrame(tick);
+      this._interval = times.sort((a, b) => a - b)[4];
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** First step: what this GPU had at this window size last time, else a guess from its name. */
+  _initQuality() {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    this._software = SOFTWARE_GPU.test(name);
+    this._smallGpu = SMALL_GPU.test(name);
+    this._gpuKey = [name, Math.round(this.container.clientWidth / 200), Math.round(this.container.clientHeight / 200)].join('|');
+    this._calmNeeded = this._gpuTimer ? 15 : 60; // calm seconds before a step up; 15 bring the last step back in 90
+    this._calm = this._slow = 0;
+    this._lastUp = -Infinity;
+    this._best = 0; // the best step still worth trying
+    // ?gpu=high|medium|low fixes the level, for tests
+    const forced = STEPS.findIndex(([level]) => level === new URLSearchParams(location.search).get('gpu'));
+    this._forced = forced >= 0;
+    if (this._forced) return this._setStep(forced);
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(GPU_KEY))?.[this._gpuKey]; } catch {}
+    const guess = this._software ? STEPS.length - 1 : this._smallGpu ? 2 : 0;
+    this._setStep(!this._software && Number.isInteger(stored) && STEPS[stored] ? stored : guess);
+  }
+
+  _ratioFor(w, h) {
+    return Math.min(window.devicePixelRatio || 1, STEPS[this._step][1], Math.sqrt(MAX_PIXELS / (w * h)));
+  }
+
+  _setStep(step) {
+    this._step = step;
+    this._wantedStep = null;
+    this._frames.length = this._gpuTimes.length = 0;
+    const level = STEPS[step][0];
+    const [size, , k] = LEVELS[level];
+    document.body.dataset.gpu = level;
+    if (!this._forced && !this._software) try {
+      const all = JSON.parse(localStorage.getItem(GPU_KEY)) || {};
+      all[this._gpuKey] = step;
+      localStorage.setItem(GPU_KEY, JSON.stringify(all));
+    } catch {}
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x !== size) {
+      shadow.mapSize.set(size, size);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    this._shadowAge = Infinity;
+    this.scene.traverse((o) => {
+      const keep = o.userData.keep;
+      if (keep) o.count = Math.round(o.instanceMatrix.count * keep[k]);
+      const lines = o.geometry?.userData.keep;
+      if (lines) o.geometry.setDrawRange(0, 2 * Math.round((o.geometry.attributes.position.count / 2) * lines[k]));
+    });
+    const ratio = this._ratioFor(this._lastW, this._lastH);
+    if (ratio !== this._ratio) {
+      this._ratio = ratio;
+      this.renderer.setPixelRatio(ratio); // the frame drawn right after covers the cleared canvas
+    }
+  }
+
+  /**
+   * One-second windows of the World view, trimmed so that a single stall counts for nothing.
+   * Two slow windows in a row step down; a step up needs a long calm time, and a step that did
+   * not hold is not tried again, so the level never goes back and forth.
+   */
+  _govern(ms, now) {
+    if (this._wantedStep != null && (this.controls.autoRotate || this._camLerp || now - this._wantedAt > 5000)) {
+      this._setStep(this._wantedStep);
+    }
+    // Not the load on a GPU: Minimal, the change to it, warm-up, a capped loop, the first frames after a pause
+    if (this._forced || this.minimal.on || this.minimal.trans || this._warming || this._gap || this._wantedStep != null
+      || now < this._quietUntil || !(ms > 0 && ms < 1000)) {
+      this._frames.length = this._gpuTimes.length = 0;
+      return;
+    }
+    this._frames.push(ms);
+    const span = this._frames.reduce((sum, t) => sum + t, 0);
+    if (span < 1000 || this._frames.length < 5) return;
+    const sorted = (list) => list.sort((a, b) => a - b);
+    const frames = sorted(this._frames);
+    // The mean without the slowest tenth: a stall counts for nothing, every second frame missed counts
+    const kept = frames.slice(0, Math.ceil(frames.length * 0.9));
+    const frame = kept.reduce((sum, t) => sum + t, 0) / kept.length;
+    const quick = frames[(frames.length / 10) | 0];
+    const gpu = this._gpuTimes.length ? sorted(this._gpuTimes)[this._gpuTimes.length >> 1] : null;
+    this._frames = [];
+    this._gpuTimes = [];
+    // A quicker display, or a slower one: even frames while the GPU idles most of the time
+    if (quick < this._interval * 0.9 || (gpu != null && quick > this._interval * 1.5 && frame < quick * 1.1 && gpu < quick * 0.4)) {
+      this._interval = Math.max(quick, 3);
+      return;
+    }
+    const budget = this._smallGpu ? Math.max(this._interval, 1000 / 60) : this._interval;
+    const slow = frame > budget * 1.2 && (gpu == null || gpu > budget * 0.6);
+    // Only a slow window starts the calm time again: at light load the card lowers its clock and the
+    // GPU time rises, so a window in between just does not count
+    const calm = frame < budget * 1.1 && (gpu == null || gpu < budget * 0.8);
+    this._slow = slow ? this._slow + 1 : 0;
+    if (slow) this._calm = 0;
+    else if (calm) this._calm += span / 1000;
+    const lowest = STEPS.length - 2;
+    let step = this._step;
+    if (this._slow >= 2 && step < lowest) {
+      step = Math.min(lowest, step + (frame > budget * 2 ? 2 : 1));
+      if (now - this._lastUp < 60000) this._best = step;
+    } else if (this._calm >= this._calmNeeded && step > this._best) {
+      step--;
+      this._lastUp = now;
+    } else {
+      return;
+    }
+    this._slow = this._calm = 0;
+    this._wantedStep = step;
+    this._wantedAt = now;
   }
 
   _startLoop() {
     if (this.rafId != null || this.disposed) return;
     this.fx?.clear(); // nothing left over from before the pause
     this._clockLast = performance.now();
+    this._quietUntil = this._clockLast + 3000; // loading and the first frames after a pause are no measure
     this.rafId = requestAnimationFrame((t) => this._animate(t));
   }
 
@@ -2897,6 +2577,10 @@ class GreenhouseScene {
     this.rafId = requestAnimationFrame((t) => this._animate(t));
 
     const ts = typeof now === 'number' && Number.isFinite(now) ? now : performance.now();
+    // Under the page's content sheet 30 frames a second are enough; software rendering draws 10
+    const gap = this._software ? 100 : window.scrollY > this._lastH * 0.9 ? 33 : 0;
+    if (ts - this._clockLast < gap - 2) return;
+    this._gap = gap;
     const rawDt = (ts - this._clockLast) / 1000;
     const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.08) : 0.016;
     this._clockLast = ts;
@@ -2912,71 +2596,25 @@ class GreenhouseScene {
     }
 
     const smooth = 1 - Math.exp(-6.5 * dt);
+    for (const { light, full } of this.lamps) light.intensity += (full * this._lampLevel - light.intensity) * smooth;
 
     this.minimal?.update(dt);
     const construct = this.minimal ? this.minimal.amount : 0;
-    const garden = !this.minimal?.settledOn; // false once only the devices are left
-    if (this.fireflies) {
-      this.fireflies.visible = garden;
-      this.fireflies.material.opacity = this._fireflyOpacity * (1 - construct);
-    }
+    const world = !this.minimal?.settledOn; // false once only the drawing is left
+    arcCap.uArcPx.value = construct > 0.5 ? ARC_PIXELS.minimal : ARC_PIXELS.world;
     for (const m of this._heavyLanes) m.visible = construct > 0.5;
+    if (world) for (const part of this.parts) part.update?.(dt, this._elapsed);
 
-    // Sway plants & garden trees in the twilight breeze
-    if (garden) for (const p of this.plants) {
-      p.group.rotation.z = Math.sin(this._elapsed * p.speed + p.phase) * p.amp;
-      p.group.rotation.x = Math.cos(this._elapsed * (p.speed * 0.8) + p.phase) * (p.amp * 0.65);
-    }
-    if (garden) for (const tr of this.trees) {
-      tr.group.rotation.z = Math.sin(this._elapsed * 0.85 + tr.phase) * tr.amp;
-    }
-
-    // Drifting golden fireflies
-    if (this.fireflies && garden) {
-      const attr = this.fireflies.geometry.attributes.position;
-      for (let i = 0; i < this.fireflyBase.length; i++) {
-        const b = this.fireflyBase[i];
-        attr.setXYZ(
-          i,
-          b.x + Math.sin(this._elapsed * b.speed + b.phase) * 0.35,
-          b.y + Math.cos(this._elapsed * (b.speed * 0.8) + b.phase) * 0.22,
-          b.z + Math.cos(this._elapsed * (b.speed * 0.6) + b.phase) * 0.35
-        );
-      }
-      attr.needsUpdate = true;
-    }
-
-    // Smooth interior grow-light transition (vibrant warm active vs calm standby)
-    if (this.growLightLeft) {
-      this.growLightLeft.intensity += (this._growTargetIntensity - this.growLightLeft.intensity) * smooth;
-    }
-    if (this.growLightRight) {
-      this.growLightRight.intensity += (this._growTargetIntensity - this.growLightRight.intensity) * smooth;
-    }
-    if (this.growStripMat) {
-      this.growStripMat.color.lerp(this._growStripTargetColor, smooth);
-    }
-
-    // Smooth sensor node & beacon animations
-    for (const id of ['sensor01', 'sensor02b']) {
+    // Sensor status lights and pulse rings
+    for (const id of LANES) {
       const node = this.sensorNodes[id];
-      if (!node) continue;
-      node.ledMat.color.lerp(node.targetLedColor, smooth);
-      node.collarMat.color.lerp(node.targetCollarColor, smooth);
-      node.boxMat.emissive.lerp(node.targetEmissiveColor, smooth);
-      node.nodeLight.color.lerp(node.targetLedColor, smooth);
-      const pulseBoost = node.beaconMode === 'live'
-        ? 0.22 * Math.sin(this._elapsed * 3.2 + node.phaseOffset)
-        : node.beaconMode === 'alert'
-          ? 0.35 * Math.sin(this._elapsed * 6.0 + node.phaseOffset)
-          : 0;
-      const targetInt = Math.max(0.05, node.targetLightIntensity + pulseBoost);
-      node.nodeLight.intensity += (targetInt - node.nodeLight.intensity) * smooth;
-      if (node.esp32TftMat) {
-        node.esp32TftMat.emissive.lerp(node.targetTftColor, smooth);
-        node.esp32TftMat.emissiveIntensity += (node.targetTftIntensity - node.esp32TftMat.emissiveIntensity) * smooth;
-      }
+      node.statusMat.color.lerp(node.targetColor, smooth);
       this._animateBeaconRing(node.beaconRing, node.beaconRingMat, node.beaconMode, node.beaconColor, node.phaseOffset, dt);
+      // A clean ring of one width: it pulses in brightness only
+      node.beaconRing.scale.setScalar(1);
+      if (node.beaconMode !== 'offline') node.beaconRingMat.opacity = 0.25 + 0.75 * node.beaconRingMat.opacity;
+      // Close to the sensor the ring is large on screen: keep it faint
+      if (SENSORS[this._activePreset]) node.beaconRingMat.opacity *= 0.3;
     }
 
     // Smooth gateway visuals
@@ -3056,18 +2694,23 @@ class GreenhouseScene {
     }
 
     if (this.controls) this.controls.update(dt); // same speed at any refresh rate
-    // Shadows only change with the slow sway, and the Minimal view has none
+    // Shadows change slowly, and the Minimal view has none
     this._shadowAge += dt;
-    if (garden && this._shadowAge >= SHADOW_INTERVAL) {
+    if (world && this._shadowAge >= LEVELS[STEPS[this._step][0]][1]) {
       this.renderer.shadowMap.needsUpdate = true;
       this._shadowAge = 0;
     }
-    this.renderer.render(this.scene, this.camera);
+    this._stepFrame(dt);
+    this._govern(rawDt * 1000, ts);
+    if (world) this._worldDrawn = true;
+    if (this._warmObject) this._drawWarmObject();
+    this._render();
     this._updateCallouts();
   }
 }
 
 const instance = new GreenhouseScene();
+ensureOverlayStyles(); // the wrapper has the view's colour before the scene exists
 
 window.Greenhouse3D = {
   init(containerEl) {
@@ -3083,10 +2726,16 @@ window.Greenhouse3D = {
     instance.setCamera(preset);
   },
   setView(view, opts) {
-    instance.setView(view, opts);
+    return instance.setView(view, opts);
   },
   resize() {
     instance.resize();
+  },
+  setInsets(insets) {
+    instance.setInsets(insets);
+  },
+  snapshot(ctx, width, height) {
+    return instance.snapshot(ctx, width, height);
   },
 };
 

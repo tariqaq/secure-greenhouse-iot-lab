@@ -1,0 +1,225 @@
+/* Acrylic material: blurred backdrop, tint, light edge and fine noise.
+   Tokens: --ac-tint and --ac-lum fill a window, --ac-edge and --ac-hi draw its rim, --ac-btn* fill a control.
+   A window: background-color: var(--ac-tint); background-image: var(--ac-sheen); border: 1px solid var(--ac-edge);
+   box-shadow: var(--ac-rim), var(--ac-shadow). Only a surface over the 3D view adds backdrop-filter: var(--ac-filter). */
+
+/* Registered so the World / Minimal change can cross-fade them */
+@property --ac-tint { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-lum { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-edge { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-hi { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-btn { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-btn-hover { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ac-btn-press { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+body {
+  --ac-tint: rgba(19, 21, 25, 0.66);
+  --ac-lum: rgba(255, 255, 255, 0.04);
+  --ac-edge: rgba(255, 255, 255, 0.11);
+  --ac-hi: rgba(255, 255, 255, 0.15);
+  --ac-btn: rgba(255, 255, 255, 0.075);
+  --ac-btn-hover: rgba(255, 255, 255, 0.14);
+  --ac-btn-press: rgba(255, 255, 255, 0.045);
+  --ac-solid: #1a1c1f;
+  --ac-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  --ac-noise: url("data:image/png;base64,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");
+  --ac-sheen: var(--ac-noise), linear-gradient(var(--ac-lum), var(--ac-lum));
+  --ac-filter: blur(30px) saturate(1.3);
+  --ac-rim: inset 0 1px 0 var(--ac-hi);
+  --ac-radius: 18px;
+}
+
+/* The light Minimal view */
+body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+  --ac-tint: rgba(246, 248, 250, 0.62);
+  --ac-lum: rgba(255, 255, 255, 0.24);
+  --ac-edge: rgba(30, 36, 44, 0.13);
+  --ac-hi: rgba(255, 255, 255, 0.95);
+  --ac-btn: rgba(255, 255, 255, 0.52);
+  --ac-btn-hover: rgba(255, 255, 255, 0.86);
+  --ac-btn-press: rgba(218, 223, 229, 0.72);
+  --ac-solid: #f6f7f9;
+  --ac-shadow: 0 10px 28px rgba(30, 40, 55, 0.13);
+}
+
+body[data-tab="live"].scene-fade {
+  transition: --ac-tint 700ms ease 500ms, --ac-lum 700ms ease 500ms, --ac-edge 700ms ease 500ms, --ac-hi 700ms ease 500ms, --ac-btn 700ms ease 500ms, --ac-btn-hover 700ms ease 500ms, --ac-btn-press 700ms ease 500ms;
+}
+
+/* One class for a plain acrylic window */
+.acrylic {
+  background-color: var(--ac-tint);
+  background-image: var(--ac-sheen);
+  border: 1px solid var(--ac-edge);
+  border-radius: var(--ac-radius);
+  box-shadow: var(--ac-rim), var(--ac-shadow);
+}
+
+/* ==========================================================================
+   Controls, on every tab
+   ========================================================================== */
+:is(.pill-btn, .quick-pill, .s-pill, .link-btn, .seg-btn, .seg-opt, .modal-tab, .exp-chip, .ev-toggle, .ev-handle) {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 140ms ease;
+}
+
+/* Secondary buttons, pills and chips */
+:is(.pill-btn:not(.primary, .ghost), .quick-pill, .s-pill:not(.active, .is-running), .exp-chip) {
+  background-color: var(--ac-btn);
+  background-image: var(--ac-noise);
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim);
+}
+:is(.pill-btn:not(.primary, .ghost), .quick-pill, .s-pill:not(.active, .is-running), .exp-chip):hover:not(:disabled) {
+  background-color: var(--ac-btn-hover);
+  border-color: var(--ac-hi);
+  color: var(--ink);
+}
+
+/* Primary stays the strongest */
+.pill-btn.primary,
+.s-pill.active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+.pill-btn.primary:hover:not(:disabled) {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
+}
+.pill-btn.primary:disabled {
+  background-color: var(--ac-btn);
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim);
+}
+
+/* Stops the services: red at rest, a full red under the mouse */
+.pill-btn.danger {
+  background-color: rgba(255, 69, 58, 0.16);
+  border-color: rgba(255, 90, 80, 0.45);
+  color: var(--down);
+}
+.pill-btn.danger:hover:not(:disabled) {
+  background-color: #d92d20;
+  border-color: #f0574b;
+  color: #fff;
+}
+.pill-btn.danger:active:not(:disabled) {
+  background-color: #b42318;
+}
+
+.pill-btn.ghost:hover:not(:disabled),
+.link-btn:hover:not(:disabled) {
+  background-color: var(--ac-btn);
+}
+.link-btn {
+  border-radius: 9999px;
+  padding: 2px 8px;
+}
+
+/* Pressed: the material gives a little */
+:is(.pill-btn, .quick-pill, .s-pill, .link-btn, .seg-btn, .seg-opt, .modal-tab, .exp-chip, .ev-toggle):active:not(:disabled) {
+  transform: scale(0.96);
+}
+:is(.pill-btn:not(.primary, .ghost), .quick-pill, .s-pill:not(.active, .is-running), .exp-chip):active:not(:disabled) {
+  background-color: var(--ac-btn-press);
+}
+
+:is(.pill-btn, .quick-pill, .s-pill, .link-btn, .tab, .seg-btn, .seg-opt, .modal-tab, .ev-toggle, .ev-handle, .ev-search, .exp-input):focus-visible,
+.sw input:focus-visible + .sw-track,
+.exp-chip:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+:is(.pill-btn, .quick-pill, .s-pill, .link-btn, .seg-btn, .seg-opt, .modal-tab):disabled {
+  cursor: not-allowed;
+}
+:is(.quick-pill, .s-pill, .link-btn, .seg-btn, .seg-opt, .modal-tab):disabled {
+  opacity: 0.45;
+}
+
+/* Tab bar, segmented switches and their tracks */
+:is(.tabs, .ev-seg, .exp-seg, .modal-tabs) {
+  background-color: var(--ac-btn-press);
+  background-image: var(--ac-noise);
+  border-color: var(--ac-edge);
+  box-shadow: var(--ac-rim);
+}
+.tab-pill,
+.view-switch::before,
+:is(.seg-btn, .seg-opt, .modal-tab).active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+:is(.tab, .seg-btn, .seg-opt, .modal-tab):not(.active):hover:not(:disabled) {
+  background-color: var(--ac-btn);
+}
+.view-switch {
+  border-color: var(--ac-edge);
+}
+
+/* Toggles and inputs: a shade pressed into the material */
+.sw-track {
+  background-color: var(--ac-btn-hover);
+  border-color: var(--ac-edge);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.sw input:not(:disabled) + .sw-track:hover {
+  border-color: var(--ac-hi);
+}
+:is(.ev-search, .exp-input) {
+  background-color: var(--ac-btn-press);
+  background-image: var(--ac-noise);
+  border-color: var(--ac-edge);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+:is(.ev-search, .exp-input):hover:not(:disabled) {
+  background-color: var(--ac-btn);
+}
+:is(.ev-search, .exp-input):focus {
+  border-color: var(--ac-hi);
+}
+:is(.ev-search, .exp-input):disabled {
+  opacity: 0.45;
+}
+
+/* ==========================================================================
+   Slower graphics: scene3d.js sets body[data-gpu]. Only the tint changes with it, never the layout
+   ========================================================================== */
+body[data-tab="live"] {
+  transition: --ac-tint 300ms ease;
+}
+body[data-gpu="medium"] {
+  --ac-filter: blur(14px) saturate(1.2);
+}
+body[data-gpu="low"] {
+  --ac-filter: none;
+}
+body[data-gpu="low"] .modal-backdrop {
+  backdrop-filter: none;
+}
+body[data-tab="live"][data-gpu="low"] {
+  --ac-tint: color-mix(in srgb, var(--ac-solid) 90%, transparent);
+}
+
+/* ==========================================================================
+   No blur wanted or possible: nearly solid surfaces instead
+   ========================================================================== */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body,
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+    --ac-tint: var(--ac-solid);
+    --ac-lum: transparent;
+    --ac-noise: none;
+    --ac-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  body,
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+    --ac-edge: color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body,
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+    --ac-tint: var(--ac-solid);
+    --ac-filter: none;
+  }
+}
