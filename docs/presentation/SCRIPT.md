@@ -50,7 +50,7 @@ Amjad will now show you how the system is built.
 - **Why did you use STRIDE?**
   It gives six threat types to check on each part of the data flow diagram: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. This makes it harder to miss one.
 - **Which risk is still the highest?**
-  A stolen device key, at 15 out of 25, in the high band. No physical node is connected yet, and the keys are files. We can revoke a stolen key, but that does not prevent extraction. Two risks are medium: unsigned or old updates on the device and a message flood.
+  A stolen device key, at 15 out of 25, in the high band. No physical node is connected yet, and the keys are files. We can revoke a stolen key, but that does not prevent extraction. One risk is medium: unsigned or old updates on the device.
 - **Does the system hold personal data?**
   The sensor readings do not. Account names and login records do, so access to them is limited and the security events are deleted after 30 days.
 

@@ -36,15 +36,35 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 
 | Button | Does |
 |---|---|
-| **Start** | Starts Mosquitto, the VM, tunnel, log shipper, panel, sensors and bridge |
-| **Stop** | Stops everything and shuts the VM down cleanly. Use it before you turn off the laptop |
+| **Start** | Encrypts the key files, starts Mosquitto, the VM, tunnel, log shipper, panel, sensors and bridge, and copies new VM backups to the laptop |
+| **Stop** | Copies new VM backups, stops everything and shuts the VM down cleanly. Use it before you turn off the laptop |
 | **Update** | Shows the number of new commits. A click gets them and restarts only what changed |
 | **Check** | Compares your settings with the original and lists what differs |
 
 - Closing the window keeps the launcher in the tray. The lab keeps running.
 - The launcher looks for updates when it opens and every 30 minutes. It installs nothing without a click.
 - The Control Panel, Grafana and Node-RED are for this computer only.
-- The VM backs up its databases daily at 02:30 VM time. **Check** shows if the backup timer is active.
+- The VM backs up its databases daily at 02:30 VM time and encrypts each backup. The laptop copies are kept 30 days.
+- **Check** also shows these rows:
+
+| Check row | Expected |
+|---|---|
+| VM backup timer | `active` |
+| Key files encrypted | `yes` |
+| Newest backup copy | `2 days or less` |
+| Log archive | `intact` |
+
+### Recovery file
+
+**Start** encrypts the private keys in `.local\pki`, except `broker.key`. The password is tied to your Windows account (DPAPI). If the Windows password is reset, the keys stay locked without a recovery file.
+
+Make it once, after the first **Start**, on a USB stick. In the `iotproject` folder, with your stick's drive letter:
+
+```powershell
+.\.local\Scripts\python.exe src\keystore.py recovery E:\greenhouse-recovery.txt
+```
+
+The file holds the password as text. Keep the stick away from the laptop. To use it, run the same command with `recover` in place of `recovery`.
 
 | Page | Address | Login |
 |---|---|---|
@@ -175,6 +195,7 @@ Click **Check** first.
 
 ## Good to know
 
+- The keys in the Drive ZIP files are not encrypted. **Start** encrypts your copy.
 - Everyone who uses the Drive files has the same keys. Run the lab only on your own laptop.
 - The CA private key is not included, so you cannot issue or revoke certificates. Ask the owner.
 - Your readings and changes stay on your laptop. Nothing syncs back.

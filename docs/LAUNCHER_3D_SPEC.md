@@ -38,7 +38,8 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.2 Window
 
-- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active and that the three pages listen on `127.0.0.1` only.
+- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact.
+- Start encrypts the private key files. Start and Stop copy new VM backups to the laptop, kept 30 days.
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
 - A progress line shows the current step. A failure shows the exact error.
 - Tray menu: Open window, Start, Stop, Control Panel, Exit. Exit asks whether to stop the lab when it is running.

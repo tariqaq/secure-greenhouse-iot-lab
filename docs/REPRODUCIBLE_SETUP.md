@@ -92,10 +92,13 @@ When bringing up the testbed on a fresh Windows 11 host (or migrating an existin
 
 1. Clone the repository and inspect `AGENTS.md`, `STATE.md`, `RESUME.md`, and `scripts/setup-all.ps1`.
 2. Verify VirtualBox Host-Only Ethernet Adapter is bound to `192.168.56.1/24` and VM `iot_ubuntu_server` is fixed at **2048 MB RAM, 3 vCPUs, `paravirtprovider=default`, NAT + Host-Only `192.168.56.10`**.
-3. For a copied VM, first put the matching `.local/pki/`, `.local/lab-admin` and `.local/known_hosts` in the repository folder. The VM trusts only that CA and SSH key; a newly generated PKI will not match it. If SSH reports an unprotected key file, run `icacls .local\lab-admin /inheritance:r /grant:r "${env:USERNAME}:F"`.
+3. For a copied VM, first put the matching `.local/pki/`, `.local/lab-admin` and `.local/known_hosts` in the repository folder. The VM trusts only that CA and SSH key; a newly generated PKI will not match it. Encrypted key files from another Windows account also need the recovery file: `.\.local\Scripts\python.exe src\keystore.py recover FILE`. If SSH reports an unprotected key file, run `icacls .local\lab-admin /inheritance:r /grant:r "${env:USERNAME}:F"`.
 4. Run `scripts/setup-all.ps1 -Phase all -DryRun` to verify preflight checks.
 5. Execute `-Phase host`, `-Phase vm`, `-Phase platform`, `-Phase monitoring`, and `-Phase verify` in order.
 6. Verify CRL freshness (`openssl crl -in .local/pki/revoked.crl -noout -nextupdate`) and confirm `mobius.service` + `warm-mysql-cache.conf` survive a clean VM reboot.
+7. Click **Start** in `Greenhouse.exe`. It encrypts the private keys in `.local/pki/` except `broker.key` (PKCS#8, AES-256, password protected with DPAPI).
+8. Once, write the recovery file to a USB stick: `.\.local\Scripts\python.exe src\keystore.py recovery E:\greenhouse-recovery.txt`. Without it a reset Windows password locks all keys.
+9. Click **Check**. Expect `Key files encrypted: yes`, `Newest backup copy: 2 days or less` and `Log archive: intact`. A new laptop has no backup copy until the VM has made a backup and **Start** or **Stop** has copied it.
 
 ---
 

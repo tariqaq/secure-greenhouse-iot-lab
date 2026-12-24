@@ -114,18 +114,27 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - The lab was stopped and started again with the launcher script (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
 - **This computer only (user, 25 Dec):** LAN viewing is removed from the Control Panel, the launcher and the guides. `8788`, `3000` and `1880` listen on `127.0.0.1`. From the network address of the laptop, from `192.168.56.1` and from the VM all three are not reachable. The Control Panel answers `403` to a foreign Host or Origin.
 - **No administrator rights for lab programs (user, 25 Dec):** `Greenhouse.exe` still asks once when it opens. Tunnel, log shipper, Control Panel, bridge and sensors get the normal rights of the signed-in user (process tokens read after the start: no elevation). Stop from an administrator process ended all of them. Mosquitto stays a Windows service under LocalSystem. Not tested: an administrator account that is not the signed-in user.
-- **Daily backups on the VM (user, 25 Dec):** `greenhouse-backup.timer`, 02:30, a missed run follows after the next boot. Two runs started at the same moment both succeeded, one after the other (3.4 MB each, MySQL dump with 19 tables complete, archives readable). Not tested: a restore, and a run made up after boot. The backups are not encrypted and stay on the VM disk.
+- **Daily backups on the VM (user, 25 Dec):** `greenhouse-backup.timer`, 02:30, a missed run follows after the next boot (not seen yet).
 - **`logrotate.service` fixed (00:38).** It failed at midnight on 24 and 25 December, because the MySQL account `debian-sys-maint` did not exist: it was lost when the database was initialized again on 16 December. The account exists again with the password of `/etc/mysql/debian.cnf` and only the `RELOAD` privilege. A forced rotation of the MySQL logs and a run of the service pass; the VM has no failed units. The next timer run is on 26 December, 00:00. Copies of the VM made before this fix still have the fault.
 - To stop the lab, use `Greenhouse.exe`. While it is open, it restarts the panel, tunnel and log shipper as long as the VM and Mosquitto run.
 - Do not use `docker stop` for the monitoring containers before a shutdown: with `unless-stopped` they then stay off at the next boot.
 
-### Risk assessment (25 Dec 2026, 02:35 +08:00)
+### Software fixes for the risk assessment (25 Dec 2026, live since 02:53, checked until 03:02 +08:00)
 
-- `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 2 Medium (`G04`, `G09`), 7 Low, 4 Very Low. `G07`, `G12` and `G11` went down with the changes above. The values of 22 December stay listed in the Lab 6 document.
-- `G04`, `G09`, `G11` and `G14` are accepted by the user as Context & Risk Lead (25 December). Dasuki and Fadhil are the risk owners; no confirmation from them is recorded.
-- Evidence: all 10 Defense Checks passed on the live system at 01:17 (34.8 s) and again after the changes at 02:34 (34.9 s). Grafana and Node-RED refuse anonymous access (`401`).
-- Open gaps: no disk-full alert, no limits in the broker, no memory limits for the containers, backups not encrypted and on the same disk.
-- The DFD has the Control Panel (`8.0`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
+- **Message flood (`G09`):** Mosquitto limits connections (40), packet size (16 KB), queues and memory. The bridge accepts 1 message per second for each device (burst 10). nginx allows 10 requests per second and 10 connections for each certificate, then `429`. The containers have memory and process limits. Measured: 324 of 393 flood messages dropped, the other sensor not affected; 12 of 45 extra connections refused; 253 of 300 fast HTTPS requests got `429`.
+- **Backups (`G08`):** encrypted on the VM (OpenSSL CMS, AES-256-GCM); the private key is only on the laptop. Start and Stop copy new backups to `.local/backup/copies/`, kept 30 days. Restore test into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. The four older unencrypted backups were converted and removed. Not tested: a restore over the live data.
+- **Disk-full alert (`G10`):** from 80 % on, critical from 90 % on. Test at 84 %: alert in the Control Panel after 46 s.
+- **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). Open: the recovery file on a USB stick (`python src/keystore.py recovery FILE`); without it a reset Windows password locks all keys, also `ca.key`. The setup package in `Share_With_Friends` still holds unencrypted key copies.
+- **Log archive (`G05`):** the Control Panel writes every security event, now also `sudo` commands on the VM, to `.local/log-archive/` with a hash chain. `python src/control_panel/archive.py verify` found a changed line in a copy.
+- 147 Python tests and the Node-RED function tests pass. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s).
+- A restart of Node-RED clears the baseline of the `rate-anomaly` rule: it needs 10 minutes of normal data before it can raise an alert.
+
+### Risk assessment (25 Dec 2026, 03:05 +08:00)
+
+- `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 1 Medium (`G04`), 5 Low, 7 Very Low. The values of 22 December stay listed in the Lab 6 document.
+- `G04`, `G11` and `G14` are accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December, agreement reported by the user).
+- `G01` stays at 8 until the unencrypted keys in the setup package are gone; then it is 4.
+- The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
 
 ### Clean shutdown (25 Dec 2026, 00:07 +08:00)
 

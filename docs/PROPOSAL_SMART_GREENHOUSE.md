@@ -157,7 +157,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **3** | IAM | IAAA | **Yes** | Named VM/Grafana RBAC (`secadmin`, `operator`, `auditor`), Node-RED `adminAuth`, topic ACLs, Mobius ACPs | SR-03, SR-04, SR-05 |
 | **4** | Data | Communication security | **Yes** | TLS 1.2+/1.3 mTLS; plaintext `:1883` & external `:7579` closed | SR-02 |
 | **5** | Data | Data management security | **Yes** | Bridge schema/range validation (`0–100%` RH), 30-day `et`/retention, backup plan | SR-03, SR-06, SR-12 |
-| **6** | Data | Cryptographic data protection | **Yes** | Restricted key permissions (Windows ACLs / `0640`), `ca.key` excluded from VM/containers | SR-02, SR-07 |
+| **6** | Data | Cryptographic data protection | **Yes** | Restricted key permissions (Windows ACLs / `0640`), laptop keys encrypted except `broker.key`, `ca.key` excluded from VM/containers | SR-02, SR-07 |
 | **7** | Data | User data privacy & protection (PDPA 2010) | **Yes** | PII-free telemetry; named logs minimized, RBAC-restricted & expired after 30 days (`720h0m0s`) | SR-06 |
 | **8** | Device | Secure configuration management | **Yes** | Anonymous MQTT disabled, SSH key-only, `fail2ban`, UFW allowlist, Lynis `59 → 63` | SR-01, SR-07, SR-08 |
 | **9** | Device | Software & firmware update security | **Yes** | ECDSA SHA-256 signed updates with atomic monotonic anti-rollback (`src/updater.py`) | SR-09 |
@@ -170,7 +170,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **16** | Monitoring | Vulnerability & patch management | **Yes** | Ubuntu `dpkg --audit`/`apt` updates and pinned component versions | SR-08 |
 | **17** | Monitoring | Security logging & monitoring | **Yes** | 4-layer ingestion + Node-RED 5 + InfluxDB 2.7 + Grafana 11.4.0 (`TTD < 60 s`) | SR-10 |
 | **18** | Resilience | Supply chain security (SBOM) | **No** | Formal vendor SBOM governance out of educational prototype scope; versions/commits pinned | — |
-| **19** | Resilience | Resilience & availability | **Yes** | Isolated services, daily backup procedure (`backup.sh`), 10-minute recovery objective, uninterrupted `sensor01` | SR-12 |
+| **19** | Resilience | Resilience & availability | **Yes** | Isolated services, daily encrypted backup (`backup.sh`), 10-minute recovery objective, uninterrupted `sensor01` | SR-12 |
 | **20** | Resilience | Incident response & recovery | **Yes** | 1-page NIST SP 800-61 playbook + rehearsed layered `sensor02` → `sensor02b` revocation | SR-12 |
 | **21** | Resilience | Pre-installation security assessment | **No** | Commercial certification out of scope; covered academically by Lab 1 baseline & Lab 6 threat model | — |
 | **22–29** | Safety | Functional safety controls | **No** | Advisory monitoring only; zero actuators or safety-critical control loops | — |

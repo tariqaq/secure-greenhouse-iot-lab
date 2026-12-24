@@ -74,7 +74,7 @@ A cardboard greenhouse for the ESP32-S3 node. The board slides into a compartmen
 
 **On a laptop that is already set up**
 
-Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. The lab programs run with your normal rights. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
+Open `Greenhouse.exe`, accept the administrator prompt and click **Start**. It starts Mosquitto, the VM, the SSH tunnel, the log shipper and the Control Panel. The lab programs run with your normal rights. **Start** also encrypts the private key files. **Start** and **Stop** copy the encrypted VM backups to the laptop. Make a [recovery file](share/SETUP.md#recovery-file) for the keys once. **Stop** shuts all of it down cleanly. **Update** gets new commits from this repository.
 
 The commands behind it are in [RESUME.md](RESUME.md).
 

@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="880" viewBox="0 0 1500 880" font-family="Segoe UI, Arial, sans-serif" text-rendering="geometricPrecision">
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="980" viewBox="0 0 1500 980" font-family="Segoe UI, Arial, sans-serif" text-rendering="geometricPrecision">
 <defs><marker id="a0f766e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/></marker><marker id="a1e293b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1e293b"/></marker><marker id="a475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
-<rect x="0" y="0" width="1500" height="880" rx="0" fill="#f8fafc" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="1500" height="980" rx="0" fill="#f8fafc" stroke="none" stroke-width="1.5"/>
 <rect x="0" y="0" width="1500" height="58" rx="0" fill="#0f172a" stroke="none" stroke-width="1.5"/>
 <text x="24" y="28" font-size="18" fill="#fff" font-weight="700" text-anchor="start">Smart Greenhouse IoT Security DFD (STRIDE — OWASP Threat Dragon v2 Model: grp-greenhouse)</text>
 <text x="24" y="47" font-size="11.5" fill="#94a3b8" font-weight="400" text-anchor="start">IIB20804 Lab 6 · 4 Trust Boundaries · Numbered Processes 1.0–8.0 · All Data Flows Labeled with Protocol, Port &amp; Protection</text>
-<rect x="20" y="78" width="235" height="752" rx="10" fill="#fffbeb" stroke="#ca8a04" stroke-width="1.8" stroke-dasharray="7 4"/>
+<rect x="20" y="78" width="235" height="852" rx="10" fill="#fffbeb" stroke="#ca8a04" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="32" y="100" font-size="13.5" fill="#854d0e" font-weight="700" text-anchor="start">TB1: Sensor Nodes</text>
 <text x="32" y="116" font-size="11" fill="#854d0e" font-weight="400" text-anchor="start">(Python Simulators; Planned ESP32)</text>
-<rect x="295" y="78" width="320" height="752" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="7 4"/>
+<rect x="295" y="78" width="320" height="852" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="307" y="100" font-size="13.5" fill="#1e40af" font-weight="700" text-anchor="start">TB2: Windows Host Gateway</text>
 <text x="307" y="116" font-size="11" fill="#1e40af" font-weight="400" text-anchor="start">192.168.56.1 (Mosquitto, Bridge, Panel, PKI CA)</text>
 <rect x="655" y="78" width="560" height="660" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="667" y="100" font-size="13.5" fill="#166534" font-weight="700" text-anchor="start">TB3: Ubuntu Server VM Platform &amp; Monitoring</text>
 <text x="667" y="116" font-size="11" fill="#166534" font-weight="400" text-anchor="start">192.168.56.10 (2048 MB RAM / 3 vCPU, UFW Default Deny)</text>
-<rect x="1255" y="78" width="225" height="752" rx="10" fill="#fdf2f8" stroke="#db2777" stroke-width="1.8" stroke-dasharray="7 4"/>
+<rect x="1255" y="78" width="225" height="852" rx="10" fill="#fdf2f8" stroke="#db2777" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="1267" y="100" font-size="13.5" fill="#9d174d" font-weight="700" text-anchor="start">TB4: Operators &amp; Admins</text>
 <text x="1267" y="116" font-size="11" fill="#9d174d" font-weight="400" text-anchor="start">Named RBAC Accounts</text>
 <path d="M228,200 H353" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#a0f766e)"/>
@@ -36,6 +36,8 @@
 <path d="M560,718 H720 V594" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#a0f766e)"/>
 <path d="M359,715 H338 V352 H353" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
 <path d="M363,745 H275 V228 H224" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
+<path d="M795,597 V867 H562" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#a0f766e)"/>
+<path d="M457,776 V828" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
 <rect x="235" y="160" width="110" height="34" rx="4" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.2"/>
 <text x="290" y="174" font-size="9.5" fill="#134e4a" font-weight="700" text-anchor="middle">F1 MQTT/TLS :8883</text>
 <text x="290" y="188" font-size="9" fill="#134e4a" font-weight="400" text-anchor="middle">mTLS + ACL (G03,G07)</text>
@@ -115,7 +117,7 @@
 <rect x="975" y="312" width="210" height="70" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
 <path d="M975,312 h210 M975,382 h210" stroke="#0f172a" stroke-width="1.8"/>
 <text x="1080" y="340" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">D3 MySQL Database</text>
-<text x="1080" y="357" font-size="10.5" fill="#1e293b" font-weight="400" text-anchor="middle">127.0.0.1:3306 (0600 backups)</text>
+<text x="1080" y="357" font-size="10.5" fill="#1e293b" font-weight="400" text-anchor="middle">127.0.0.1:3306 (encrypted backups)</text>
 <text x="1080" y="374" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G08)</text>
 <rect x="975" y="500" width="210" height="80" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
 <path d="M975,500 h210 M975,580 h210" stroke="#0f172a" stroke-width="1.8"/>
@@ -130,5 +132,15 @@
 <text x="1367.5" y="525" font-size="13" fill="#0f172a" font-weight="700" text-anchor="middle">E2 Operator /</text>
 <text x="1367.5" y="543" font-size="13" fill="#0f172a" font-weight="700" text-anchor="middle">Auditor</text>
 <text x="1367.5" y="563" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(Viewer RBAC)</text>
-<text x="24" y="858" font-size="10.5" fill="#475569" font-weight="400" text-anchor="start">Legend: Rounded = Process (1.0–8.0) · Parallel lines = Data Store (D1–D5) · Rectangle = External Entity (E1–E2) · Dashed box = Trust Boundary (TB1–TB4) · Teal arrow = TLS/SSH encrypted · Dark arrow = not TLS (loopback, private net, local)</text>
+<rect x="635" y="850" width="120" height="34" rx="4" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.2"/>
+<text x="695" y="864" font-size="9.5" fill="#134e4a" font-weight="700" text-anchor="middle">F15 SSH :22</text>
+<text x="695" y="878" font-size="9" fill="#134e4a" font-weight="400" text-anchor="middle">encrypted backups</text>
+<text x="466" y="800" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">F16 security events</text>
+<text x="466" y="813" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">(append)</text>
+<rect x="355" y="830" width="205" height="75" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
+<path d="M355,830 h205 M355,905 h205" stroke="#0f172a" stroke-width="1.8"/>
+<text x="457.5" y="858" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">D6 Laptop archive:</text>
+<text x="457.5" y="875" font-size="10.5" fill="#1e293b" font-weight="400" text-anchor="middle">log copy, encrypted backups</text>
+<text x="457.5" y="892" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G05, G08)</text>
+<text x="24" y="958" font-size="10.5" fill="#475569" font-weight="400" text-anchor="start">Legend: Rounded = Process (1.0–8.0) · Parallel lines = Data Store (D1–D6) · Rectangle = External Entity (E1–E2) · Dashed box = Trust Boundary (TB1–TB4) · Teal arrow = TLS/SSH encrypted · Dark arrow = not TLS (loopback, private net, local)</text>
 </svg>

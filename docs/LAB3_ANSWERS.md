@@ -31,6 +31,8 @@ A dedicated EC P-256 (`secp256r1`) Certificate Authority (`Greenhouse Lab CA`, v
 
 In this lab, all device and service private keys were generated centrally on the security-officer workstation (`scripts/generate_pki.py`) and then copied to their respective hosts/services. **This is an intentional lab shortcut.** In production, each IoT device should generate its own ECDSA key pair inside a hardware secure element (e.g., ATECC608B, TPM 2.0, or MCU TrustZone/HSM) so the private key never leaves the silicon, and only the Certificate Signing Request (CSR) is transmitted to the CA for signing. Generating keys centrally introduces three risks: (1) **single-point key escrow**—compromise of the provisioning workstation or its backups exposes every device's private key simultaneously; (2) **in-transit exposure** while distributing `.key` files to endpoints; and (3) **loss of non-repudiation**, since the provisioning operator possesses a copy of each device's private key and could forge messages indistinguishable from the device.
 
+Since 25 December 2026 the private keys in `.local/pki/` are encrypted (PKCS#8, AES-256), except `broker.key`, because the Mosquitto service cannot ask for a password. The password is protected with Windows DPAPI. The setup package for the team laptops still holds unencrypted copies.
+
 ---
 
 ## 2. Part B: Broker mTLS, ACLs & Positive/Negative Test Results (T1–T7)

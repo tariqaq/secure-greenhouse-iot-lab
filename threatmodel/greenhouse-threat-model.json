@@ -24,7 +24,7 @@
         "cells": [
           {
             "position": { "x": 20, "y": 40 },
-            "size": { "width": 250, "height": 680 },
+            "size": { "width": 250, "height": 780 },
             "shape": "trust-boundary-box",
             "id": "tb1-field",
             "zIndex": 1,
@@ -37,7 +37,7 @@
           },
           {
             "position": { "x": 310, "y": 40 },
-            "size": { "width": 320, "height": 680 },
+            "size": { "width": 320, "height": 780 },
             "shape": "trust-boundary-box",
             "id": "tb2-host",
             "zIndex": 1,
@@ -63,7 +63,7 @@
           },
           {
             "position": { "x": 1230, "y": 40 },
-            "size": { "width": 220, "height": 680 },
+            "size": { "width": 220, "height": 780 },
             "shape": "trust-boundary-box",
             "id": "tb4-users",
             "zIndex": 1,
@@ -94,7 +94,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 2x5=10 Medium, assessed 25 December 2026).",
-                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot until the ESP32 is in use. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026."
+                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot until the ESP32 is in use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 },
                 {
                   "id": "G13",
@@ -128,7 +128,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
-                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: no physical node is connected yet and keys are files. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026."
+                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: no physical node is connected yet and keys are files. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 }
               ]
             }
@@ -153,7 +153,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "Rogue client connects without cert or publishes to another sensor's topic (MTSFB T-Sec-3; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
-                  "mitigation": "mTLS with one EC P-256 certificate per device on :8883, :1883 closed, per-device topic ACL and CRL (SR-01, SR-02, SR-03, Lab 3). Gap: private keys are files on the laptop, with no hardware secure element."
+                  "mitigation": "mTLS with one EC P-256 certificate per device on :8883, :1883 closed, per-device topic ACL and CRL (SR-01, SR-02, SR-03, Lab 3). All private keys in .local/pki except broker.key are encrypted on the laptop (PKCS#8, AES-256); the password is protected with Windows DPAPI for the signed-in user. Gap: a program that runs as the same user can still use the keys. broker.key stays unencrypted because the Mosquitto service cannot ask for a password; only SYSTEM, administrators and the user can read it. The setup package for the team's laptops still holds unencrypted copies; the residual becomes 1x4=4 once they are gone. No hardware secure element."
                 },
                 {
                   "id": "G09",
@@ -161,8 +161,8 @@
                   "status": "Mitigated",
                   "severity": "High",
                   "type": "Denial of service",
-                  "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 3x4=12 Medium, assessed 25 December 2026).",
-                  "mitigation": "Mosquitto listens only on the host-only address. UFW, fail2ban, brute-force and rate-anomaly alerts (SR-08, SR-10). Gap: no connection or rate limit in the broker, one VM with 2048 MB and 3 vCPU, no memory limits for the containers. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026."
+                  "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
+                  "mitigation": "Mosquitto listens only on the host-only address. UFW, fail2ban, brute-force and rate-anomaly alerts (SR-08, SR-10). Mosquitto limits: 40 connections, packets up to 16 KB, 20 messages in flight, 1000 queued messages or 1 MiB, 128 MiB memory. The bridge limits each device to 1 message per second (burst 10). nginx: 10 requests per second and 10 connections for each certificate, then 429. Memory limits: InfluxDB 384 MB, Node-RED and Grafana 256 MB each, 200 processes each. Tests: of 393 valid sensor01 messages in 75 s the bridge dropped 324, sensor02b not affected; a 20,000 byte packet ended the connection; of 45 extra connections 12 were refused; of 300 fast HTTPS requests 253 got 429. Gap: Mosquitto has no message rate limit per client; while one device floods, its own real readings are dropped too. Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 }
               ]
             }
@@ -187,7 +187,7 @@
                   "severity": "High",
                   "type": "Elevation of privilege",
                   "description": "Compromised bridge attempts to delete resources or alter Mobius ACPs (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 1x5=5 Low, assessed 25 December 2026).",
-                  "mitigation": "Limited Cbridge ACP: DELETE and ACP change are denied with 403/4103 (SR-04, SR-05, Labs 4 and 5). On the Windows host the bridge runs with the normal rights of the signed-in user, without elevation. Accepted by Abdul Guddus Tariq (Context & Risk Lead), 25 December 2026."
+                  "mitigation": "Limited Cbridge ACP: DELETE and ACP change are denied with 403/4103 (SR-04, SR-05, Labs 4 and 5). On the Windows host the bridge runs with the normal rights of the signed-in user, without elevation. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 }
               ]
             }
@@ -281,7 +281,7 @@
             "data": {
               "type": "tm.Store",
               "name": "D3 MySQL DB\n(127.0.0.1:3306)",
-              "description": "Mobius backend database bound strictly to loopback with 0600 backups.",
+              "description": "Mobius backend database bound strictly to loopback with encrypted backups.",
               "outOfScope": false,
               "hasOpenThreats": false,
               "threats": [
@@ -291,8 +291,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Information disclosure",
-                  "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 2x4=8 Low, assessed 25 December 2026).",
-                  "mitigation": "MySQL on loopback, InfluxDB on a private Docker network, .env and backups 0600 (folders 0700, root), no secrets in Git (SR-06, SR-07, SR-08). Gap: backups are not encrypted and stay on the VM disk; the disk has no encryption."
+                  "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
+                  "mitigation": "MySQL on loopback, InfluxDB on a private Docker network, .env files 0600, no secrets in Git (SR-06, SR-07, SR-08). Each backup is encrypted on the VM with OpenSSL CMS (AES-256-GCM) for a certificate whose private key is only on the laptop, so the VM cannot decrypt its own backups. The launcher copies new backups to the laptop at Start and Stop, kept 30 days. The old unencrypted backups were converted (checksums equal) and removed. Restore test with the newest copy into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. Gap: a restore over the live data was not tested; the VM disk is not encrypted."
                 }
               ]
             }
@@ -356,8 +356,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Denial of service",
-                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 2x4=8 Low, assessed 25 December 2026).",
-                  "mitigation": "InfluxDB 30-day retention, disk 48 % used, usage shown in the Control Panel, daily backup by greenhouse-backup.timer (02:30 VM time, a missed run follows after the next boot) with 30-day pruning (SR-06, Lab 7). Gap: a restore from these backups was not tested; no alert for a full disk. The VM log rotation failed on 24 and 25 December and was repaired on 25 December."
+                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
+                  "mitigation": "InfluxDB 30-day retention, disk usage shown in the Control Panel, daily backup by greenhouse-backup.timer with 30-day pruning (SR-06, Lab 7). The log shipper on the VM checks the disk every 60 s; from 80 % Node-RED raises disk-full (warning, from 90 % critical). Test with a file that filled the disk to 84 %: alert in the Control Panel after 46 s, file removed. The VM log rotation failed on 24 and 25 December and was repaired on 25 December."
                 }
               ]
             }
@@ -381,8 +381,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Repudiation",
-                  "description": "Admin denies modifying configuration or executing commands (MTSFB T-Sec-3; Initial 3x3=9 Low -> Residual 2x3=6 Low, assessed 25 December 2026).",
-                  "mitigation": "Named accounts, key-only SSH and log shipping to InfluxDB with 30-day retention (SR-04, SR-10, Labs 4 and 7). Gap: no off-host write-once log."
+                  "description": "Admin denies modifying configuration or executing commands (MTSFB T-Sec-3; Initial 3x3=9 Low -> Residual 1x3=3 Very Low, assessed 25 December 2026).",
+                  "mitigation": "Named accounts, key-only SSH and log shipping to InfluxDB with 30-day retention (SR-04, SR-10, Labs 4 and 7). sudo commands on the VM are recorded as admin_command, besides ssh_login. The Control Panel writes every security event to an archive on the laptop, one line each with the SHA-256 of the line before, 30 days, at most 50 MB a day; the VM has no access to it. archive.py verify found a changed line in a copy. Gap: a person with full access to the laptop could rewrite the whole chain; it records only while the Control Panel runs."
                 }
               ]
             }
@@ -397,6 +397,21 @@
               "type": "tm.Actor",
               "name": "E2 Operator / Auditor\n(operator, auditor)",
               "description": "Read-only Grafana Viewer and scoped VM operator/auditor accounts.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 385, "y": 730 },
+            "size": { "width": 170, "height": 70 },
+            "shape": "store",
+            "id": "d6-laptop-archive",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Store",
+              "name": "D6 Laptop archive:\nlog copy, encrypted backups",
+              "description": "Hash-chained copy of the security events and encrypted VM backups, kept 30 days on the laptop.",
               "outOfScope": false,
               "hasOpenThreats": false,
               "threats": []
@@ -730,6 +745,46 @@
               "type": "tm.Flow",
               "name": "F14: local start/stop",
               "protocol": "Local process control",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f15-vm-backups",
+            "zIndex": 3,
+            "source": { "cell": "p7-monitoring" },
+            "target": { "cell": "d6-laptop-archive" },
+            "labels": [
+              { "attrs": { "text": { "text": "F15: SSH :22 encrypted backups" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F15: SSH :22 encrypted backups",
+              "protocol": "SSH v2 key-only",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f16-panel-archive",
+            "zIndex": 3,
+            "source": { "cell": "p8-control-panel" },
+            "target": { "cell": "d6-laptop-archive" },
+            "labels": [
+              { "attrs": { "text": { "text": "F16: security events (append)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F16: security events (append)",
+              "protocol": "Local file write",
               "isEncrypted": false,
               "isPublicNetwork": false,
               "outOfScope": false,
