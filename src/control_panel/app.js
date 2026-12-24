@@ -1254,6 +1254,7 @@
     const list = document.getElementById("check-list");
     const statusEl = document.getElementById("check-status");
     const allBtn = document.getElementById("btn-check-all");
+    window.Greenhouse3D?.setCheck?.(CHECK_RUNNING); // the External Client shows while a check runs
     if (!panel || !list) return;
 
     if (!CHECKS_ALLOWED || !CHECK_CATALOG.length) {

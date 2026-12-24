@@ -64,6 +64,9 @@ function arcMaterial(opacity) {
 }
 const STATUS_DIM = 0x5b6066;
 const DENY_LABEL_MS = 1600;
+// The External Client stands in the scene only while it has something to do
+const CLIENT_HOLD_MS = 6000;
+const CLIENT_SEEN = 0.7; // its red packets start once it is this far in
 const ALERT_MS = 6000;
 const MAX_PIXELS = 3.7e6;
 // Quality, best first: level and pixel ratio limit. The last step is only for software rendering.
@@ -340,16 +343,22 @@ class EventFx {
     const target = atVm ? 'vm' : stage;
     const reason = String(ev.reason || 'Denied');
     this.host._pulseExternal();
-    if (this.host.externalAnchor) this.ring(this.host.externalAnchor, this.colors.danger);
+    const lead = this.host._callClient(reduced); // seconds until the client is there
     if (reduced) {
       this.ring(this.paths[key].end, this.colors.danger);
       this.host._noteDenied(target, reason, count);
     } else {
-      this.spawn(key, 'denied', target, reason, count, this.colors.danger, ev.detail);
+      this.spawn(key, 'denied', target, reason, count, this.colors.danger, ev.detail, lead);
     }
   }
 
-  spawn(key, verdict, target, reason, count, color, detail) {
+  /** True while a denied packet is waiting or under way. */
+  get denying() {
+    for (const p of this.packets) if (p.active && p.verdict === 'denied') return true;
+    return false;
+  }
+
+  spawn(key, verdict, target, reason, count, color, detail, lead = 0) {
     let free = null;
     let twin = null;
     let samePath = null;
@@ -373,7 +382,7 @@ class EventFx {
     const slot = free || oldest;
     if (!slot) return; // full of other denials; the counters keep the exact number
     // The uplink leaves when the reading it carries has reached the gateway
-    let delay = 0;
+    let delay = lead;
     if (key === 'uplink' && verdict === 'accepted') {
       for (const p of this.packets) {
         if (p.active && p.verdict === 'accepted' && LANES.includes(p.key) && (!LANES.includes(detail) || detail === p.key)) {
@@ -568,6 +577,12 @@ class GreenhouseScene {
     this.externalLabelWorld = null;
     this.externalVisuals = null;
     this._externalPulseUntil = 0;
+    this.client = null; // group, materials and fade of the External Client
+    this._checkRunning = false;
+    this._clientUntil = 0;
+    this._clientChipUntil = 0;
+    this._clientRing = false;
+    this._clientBlocked = false;
     this._lampLevel = 0.55; // full while sensors stream, lower in standby
 
     this._camLerp = null;
@@ -666,7 +681,10 @@ class GreenhouseScene {
     });
     this.resizeObserver.observe(this.container);
     this._onVisibilityChange = () => {
-      if (document.hidden) this.fx.clear();
+      if (document.hidden) {
+        this.fx.clear();
+        this._dropClient();
+      }
       this._checkResumeLoop();
     };
     document.addEventListener('visibilitychange', this._onVisibilityChange);
@@ -701,7 +719,8 @@ class GreenhouseScene {
       this._warmWorld(); // loaded in Minimal: nothing of the World has been compiled or uploaded yet
     } else {
       // Have the shaders that only the switch to Minimal uses ready too
-      for (const object of [...this.minimal.fields, this.minimal.edges[0]]) this.renderer.compileAsync(object, this.camera, this.scene);
+      const clientLine = this.minimal.edges.find((l) => l.material.uniforms.uOp === this.client.fade);
+      for (const object of [...this.minimal.fields, this.minimal.edges[0], clientLine]) this.renderer.compileAsync(object, this.camera, this.scene);
     }
   }
 
@@ -845,9 +864,9 @@ class GreenhouseScene {
   }
 
   /** A small solar panel on a bracket, tilted towards the front of the farm. */
-  _solarPanel(x, y, z, width) {
-    this._part(this.hardware, new THREE.BoxGeometry(width + 0.04, 0.02, width * 0.66 + 0.04), 'steel', x, y, z, 0.6);
-    this._part(this.hardware, new THREE.BoxGeometry(width, 0.012, width * 0.66), 'panel', x, y + 0.016, z + 0.011, 0.6);
+  _solarPanel(x, y, z, width, parent = this.hardware) {
+    this._part(parent, new THREE.BoxGeometry(width + 0.04, 0.02, width * 0.66 + 0.04), 'steel', x, y, z, 0.6);
+    this._part(parent, new THREE.BoxGeometry(width, 0.012, width * 0.66), 'panel', x, y + 0.016, z + 0.011, 0.6);
   }
 
   /** Joins meshes that never move on their own into one mesh per material. */
@@ -1068,18 +1087,18 @@ class GreenhouseScene {
     };
   }
 
-  _buildExternalNode() {
+  *_buildExternalNode() {
     // External client transceiver node outside the greenhouse
     const at = new THREE.Vector3(-3.3, 0, 1.6);
     const g = new THREE.Group();
     g.position.copy(at);
     g.userData.role = ROLE.device;
-    const part = (geometry, material, x, y, z) => this._part(this.hardware, geometry, material, at.x + x, y, at.z + z);
+    const part = (geometry, material, x, y, z) => this._part(g, geometry, material, x, y, z);
 
     part(new THREE.CylinderGeometry(0.26, 0.3, 0.12, 8), 'concrete', 0, 0.06, 0);
     part(new THREE.CylinderGeometry(0.05, 0.065, 1.1, 8), 'steel', 0, 0.66, 0);
     part(new THREE.BoxGeometry(0.42, 0.36, 0.3), 'dark', 0, 1.32, 0).rotation.y = Math.PI * 0.22;
-    this._solarPanel(at.x - 0.3, 1.7, at.z, 0.36);
+    this._solarPanel(-0.3, 1.7, 0, 0.36, g);
 
     // Subtle crimson accent strip across the chassis face
     const stripMat = new THREE.MeshBasicMaterial({ color: 0x5c1f1f });
@@ -1109,11 +1128,37 @@ class GreenhouseScene {
     beaconRing.position.set(0, 2.16, 0);
     g.add(beaconRing);
 
-    const extLight = new THREE.PointLight(COLORS.danger, 0.2, 3.6, 2.0);
-    extLight.position.set(0, 2.16, 0);
-    g.add(extLight);
+    // Outside the group and dark while the client is away: a change in the number of lights would rebuild every shader
+    const extLight = new THREE.PointLight(COLORS.danger, 0, 3.6, 2.0);
+    extLight.position.set(at.x, 2.16, at.z);
+    this.scene.add(extLight);
 
+    // The client's own materials, blended by one value, so it fades in World and in Minimal without new shaders
+    const fade = { value: 0 };
+    const own = new Map();
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      let m = own.get(o.material);
+      if (!m) {
+        m = Object.values(this.materials).includes(o.material) ? o.material.clone() : o.material;
+        m.transparent = true;
+        // The ring keeps its own pulsing opacity, which _animate multiplies by the fade
+        if (m !== beaconRingMat) {
+          Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0 });
+        }
+        m.userData.clientFade = fade;
+        own.set(o.material, m);
+      }
+      o.material = m;
+    });
+    beaconRing.userData.role = ROLE.signal; // like the sensor rings: its opacity counts in Minimal too
+    g.visible = false;
     this.scene.add(g);
+    yield* this._mergeByMaterial(g, () => true);
+    const shadows = [];
+    g.traverse((o) => { if (o.isMesh && o.castShadow) shadows.push(o); });
+    for (const o of shadows) o.castShadow = false;
+    this.client = { group: g, materials: [...own.values()], shadows, fade, level: 0, glow: 0.18 };
     this.externalAnchor = new THREE.Vector3(at.x, 2.16, at.z);
     this.externalLabelWorld = this.externalAnchor.clone().setY(2.52);
     this.externalVisuals = {
@@ -1260,7 +1305,10 @@ class GreenhouseScene {
     const objects = new Map();
     const add = (o) => { if (o.material) objects.set([o.material.uuid, o.castShadow, o.isInstancedMesh].join(), o); };
     if (all) this.scene.traverse(add);
-    else this.scene.traverseVisible(add);
+    else {
+      this.scene.traverseVisible(add);
+      this.client.group.traverse(add); // hidden until a denial: ready before it is needed
+    }
     const textures = new Set();
     for (const { material } of objects.values()) {
       for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
@@ -1387,7 +1435,7 @@ class GreenhouseScene {
       { id: 'sensor02b', title: 'Zone B', cam: 'sensor02b', initVal: 'offline' },
       { id: 'gateway', title: 'Broker & Bridge', cam: 'gateway', initVal: 'standby' },
       { id: 'platform', title: 'Mobius', cam: 'platform', initVal: 'standby' },
-      { id: 'external', title: 'External Client', cam: 'external', initVal: 'idle' },
+      { id: 'external', title: 'External Client', cam: 'external', initVal: '' },
     ];
     for (const d of defs) {
       const el = document.createElement('button');
@@ -1612,11 +1660,13 @@ class GreenhouseScene {
 
     // External Client callout (quiet when idle, active red badge briefly when blocked traffic fires)
     const extUi = this.calloutEls.external;
-    if (extUi) {
+    const client = this.client;
+    if (extUi && client.level > 0) {
       const firing = performance.now() < this._externalPulseUntil;
+      extUi.root.style.opacity = client.level < 1 ? client.fade.value.toFixed(2) : '';
       this._setCalloutStyle(extUi, {
         title: 'External Client',
-        val: firing ? 'blocked' : 'idle',
+        val: this._clientBlocked ? 'blocked' : this._checkRunning ? 'check running' : 'check done',
         dotColor: firing ? '#ff453a' : '#6e2424',
         muted: !firing,
       });
@@ -1631,7 +1681,7 @@ class GreenhouseScene {
       ...LANES.map((id) => ({ id, world: this.sensorNodes[id].anchorWorld, show: !closeView || this._activePreset === id, side: SENSORS[id].side })),
       { id: 'gateway', world: this.gatewayLabelWorld, show: true },
       { id: 'platform', world: this.platformLabelWorld, show: this._lastW >= 520 },
-      { id: 'external', world: this.externalLabelWorld, show: this._lastW >= 520 },
+      { id: 'external', world: this.externalLabelWorld, show: this._lastW >= 520 && client.level > 0 },
     ];
 
     const W = this._lastW;
@@ -1883,7 +1933,59 @@ class GreenhouseScene {
     }
   }
 
+  setCheck(running) {
+    this._checkRunning = Boolean(running);
+  }
+
+  /** A denial starts at the client: bring it in. Returns the seconds until its packet may leave. */
+  _callClient(reduced) {
+    this._clientUntil = performance.now() + CLIENT_HOLD_MS;
+    this._clientRing = true;
+    this._clientBlocked = true;
+    return reduced ? 0 : Math.max(0, CLIENT_SEEN - this.client.level) * 0.4;
+  }
+
+  /** Fades the client in while a check or a denial needs it, and out a while after. */
+  _animateClient(dt) {
+    const c = this.client;
+    const now = performance.now();
+    if (this._checkRunning || this.fx.denying || now < this._clientChipUntil) this._clientUntil = now + CLIENT_HOLD_MS;
+    const want = this._checkRunning || now < this._clientUntil;
+    const short = this.minimal?.reduced?.matches;
+    const step = dt / (short ? 0.2 : want ? 0.4 : 0.8);
+    this._setClient(THREE.MathUtils.clamp(c.level + (want ? step : -step), 0, 1));
+    if (this._clientRing && c.level >= CLIENT_SEEN) {
+      this._clientRing = false;
+      this.fx.ring(this.externalAnchor, this.fx.colors.danger);
+    }
+  }
+
+  _setClient(level) {
+    const c = this.client;
+    if (level === c.level) return;
+    const there = level >= 0.5;
+    if (there !== c.level >= 0.5) {
+      for (const o of c.shadows) o.castShadow = there;
+      this._shadowAge = Infinity;
+    }
+    c.level = level;
+    c.fade.value = THREE.MathUtils.smoothstep(level, 0, 1);
+    for (const m of c.materials) m.blendAlpha = c.fade.value;
+    c.group.visible = level > 0;
+    if (level === 0) this._clientBlocked = false;
+  }
+
+  /** Nothing is drawn in a hidden tab: what was under way there is over. */
+  _dropClient() {
+    this._clientUntil = this._clientChipUntil = 0;
+    this._clientRing = false;
+    if (this._checkRunning) return;
+    this._setClient(0);
+    this.externalVisuals.extLight.intensity = 0;
+  }
+
   _noteDenied(target, reason, count) {
+    this._clientChipUntil = performance.now() + DENY_LABEL_MS;
     this._note(target, reason, count, DENY_LABEL_MS);
   }
 
@@ -2687,7 +2789,8 @@ class GreenhouseScene {
       ext.tipMat.color.lerp(targetCol, smooth);
       ext.stripMat.color.lerp(targetCol, smooth);
       const targetLight = firing ? 2.4 : 0.18;
-      ext.extLight.intensity += (targetLight - ext.extLight.intensity) * smooth;
+      this.client.glow += (targetLight - this.client.glow) * smooth;
+      ext.extLight.intensity = this.client.glow * this.client.fade.value;
       this._animateBeaconRing(
         ext.beaconRing,
         ext.beaconRingMat,
@@ -2696,6 +2799,7 @@ class GreenhouseScene {
         0.35,
         dt
       );
+      ext.beaconRingMat.opacity *= this.client.fade.value;
     }
 
     // Smooth optical conduit transitions
@@ -2715,6 +2819,7 @@ class GreenhouseScene {
       c.mat.opacity += (targetOp - c.mat.opacity) * smooth;
     }
 
+    this._animateClient(dt);
     this.fx.update(dt, construct, this.camera);
     this._animateAlert();
 
@@ -2762,6 +2867,9 @@ window.Greenhouse3D = {
   },
   event(ev) {
     instance.event(ev);
+  },
+  setCheck(running) {
+    instance.setCheck(running);
   },
   setCamera(preset) {
     instance.setCamera(preset);

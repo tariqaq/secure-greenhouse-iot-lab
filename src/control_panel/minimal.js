@@ -311,6 +311,7 @@ export class MinimalLayer {
     const drawn = new Set();
     for (const { group } of drawings) group.traverse((o) => drawn.add(o));
     const cache = new Map();
+    let fadeLine = null; // lines of a device that fades in and out (the External Client)
     const meshes = [];
     this.host.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
     for (const mesh of meshes) {
@@ -323,7 +324,12 @@ export class MinimalLayer {
         geo = new THREE.EdgesGeometry(mesh.geometry, 24);
         cache.set(mesh.geometry.uuid, geo);
       }
-      this._addLines(mesh, geo, deviceLine);
+      const fade = mesh.material.userData.clientFade;
+      if (fade && !fadeLine) {
+        fadeLine = edgeMaterial(0x16181b, 1.0, 0.03);
+        fadeLine.uniforms.uOp = fade;
+      }
+      this._addLines(mesh, geo, fade ? fadeLine : deviceLine);
       yield;
     }
     const shades = new Map();

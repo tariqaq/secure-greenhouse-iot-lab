@@ -125,6 +125,10 @@ Published: smaller heading, Events 14 px from the edge, Defense Checks below the
 - Fixes after the merge, from the viewer and accessibility check: a viewer on the LAN cannot move the switches on Sensors any more (the server refused such requests before too, with 403 in `server.py`); a sensor whose newest reading is older than 30 s no longer reads as live; reduced motion stops the orbit and the pulsing rings; switches, dots and selected tabs are visible with forced colours; the bridge is "stopped" everywhere.
 - Minimal has direct arcs from both sensors to the broker. World keeps the arcs through the windows. The edges of the sign are hidden in Minimal. Full check after both changes (`5ac6f31`): 70 of 70 in World, 69 of 69 in Minimal at the high and the low level.
 
+### External Client only when needed (user, 25 December 2026)
+
+- The External Client, its light, ring and label are hidden until a denial starts at it or a Defense Check runs on the page. It fades in over 0.4 s, its red packet leaves once it is visible, and it fades out over 0.8 s, 6 s after the last packet or chip. The camera does not move.
+
 ### Sensors in the model (user, 24 December 2026)
 
 The data starts at the real sensors of the cardboard model. There are no other sensor devices in the greenhouse.
