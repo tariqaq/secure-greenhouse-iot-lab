@@ -38,8 +38,11 @@ namespace Greenhouse
         string outside;               // action of a greenhouse.ps1 started elsewhere, or null
         string readError;
         bool newVersion, arranging;
-        int logHeight = 220, top;
-        int minHeight, maxHeight;     // window limits in pixels, 0 while the layout sets the size
+        int top;
+        float wantedWidth = 380, logHeight = 220; // in 96 dpi units, as the user last sized the window
+        // The smallest window in pixels, kept here because a minimized window reports other sizes. 0 while the layout sets the size.
+        int minWidth, minHeight;
+        bool arrangeLater;            // the layout changed while the window was minimized
         string needAction;
         bool wanted, startFailed, exiting, renamed;
         DateTime idleSince = DateTime.UtcNow;
@@ -63,7 +66,7 @@ namespace Greenhouse
             Text = "Smart Greenhouse";
             BackColor = Theme.Back;
             ForeColor = Theme.Text;
-            FormBorderStyle = FormBorderStyle.Sizable; // the height only, for the log
+            FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false;
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -129,9 +132,15 @@ namespace Greenhouse
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (arranging || top == 0 || WindowState != FormWindowState.Normal) return;
-            log.Height = Math.Max(0, ClientSize.Height - S(top) - S(12));
-            logHeight = (int)(log.Height / factor);
+            if (arranging || top == 0 || WindowState == FormWindowState.Minimized) return;
+            // Later: Windows is still restoring the old size during this message
+            if (arrangeLater) { Post(Arrange); return; }
+            if (WindowState == FormWindowState.Normal)
+            {
+                wantedWidth = ClientSize.Width / factor;
+                logHeight = ClientSize.Height / factor - top - 12;
+            }
+            Place();
         }
 
         // ---- log ----
@@ -253,22 +262,23 @@ namespace Greenhouse
                 return;
             }
             base.WndProc(ref m);
-            if (m.Msg == 0x24 && maxHeight > 0) // WM_GETMINMAXINFO: the smallest and largest track size
+            // WM_GETMINMAXINFO. Not MinimumSize: setting that activates the window and takes the focus.
+            if (m.Msg == 0x24 && minWidth > 0)
             {
-                Marshal.WriteInt32(m.LParam, 24, Width);
+                Marshal.WriteInt32(m.LParam, 24, minWidth);
                 Marshal.WriteInt32(m.LParam, 28, minHeight);
-                Marshal.WriteInt32(m.LParam, 32, Width);
-                Marshal.WriteInt32(m.LParam, 36, maxHeight);
             }
         }
 
-        int S(int value) { return (int)Math.Round(value * factor); }
+        int S(float value) { return (int)Math.Round(value * factor); }
 
         // All sizes are in 96 dpi units and scaled here, so one method covers every display setting
         void Arrange()
         {
+            // A minimized window cannot be sized. OnResize comes back here when it is restored.
+            arrangeLater = WindowState == FormWindowState.Minimized;
+            if (arrangeLater) return;
             arranging = true;
-            SuspendLayout();
             // New fonts only for a new scale: the fonts in use must not be disposed
             if (fontFactor != factor)
             {
@@ -277,44 +287,54 @@ namespace Greenhouse
                 log.Font = new Font("Consolas", 12 * factor, GraphicsUnit.Pixel);
             }
             status.Factor = factor;
+            top = (needAction != null ? 48 : 0) + 12 + status.Rows * StatusList.RowHeight + 2 * StatusList.Pad + 8 + 32 + 6 + 28 + 6 + 28 + 8;
+            if (WindowState == FormWindowState.Normal)
+            {
+                // What the screen can take, without the title bar and borders
+                var frame = SizeFromClientSize(Size.Empty);
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                int width = Math.Min(area.Width - frame.Width, S(Math.Max(380, wantedWidth)));
+                int height = Math.Min(area.Height - frame.Height, S(top + Math.Max(60, logHeight) + 12));
+                minWidth = minHeight = 0;
+                ClientSize = new Size(width, height);
+                minWidth = S(380) + frame.Width;
+                minHeight = Math.Min(area.Height, S(top + 60 + 12) + frame.Height);
+            }
+            arranging = false;
+            Place();
+        }
 
-            int width = 380, pad = 16, inner = width - 2 * pad, gap = 6, third = (inner - 2 * gap) / 3, y = 12;
-            Action<Control, int, int, int, int> place = (c, x, at, w, h) => c.SetBounds(S(x), S(at), S(w), S(h));
+        // Everything uses the full width, the log also the rest of the height
+        void Place()
+        {
+            SuspendLayout();
+            bool atEnd = log.AtEnd;
+            int pad = S(16), inner = ClientSize.Width - 2 * pad, gap = S(6), third = (inner - 2 * gap) / 3, y = S(12);
 
             if (needAction != null)
             {
                 need.Padding = new Padding(S(12), 0, 0, 0);
-                place(need, pad, y, inner - 120, 40);
-                place(needButton, pad + inner - 120, y, 120, 40);
-                y += 40 + 8;
+                need.SetBounds(pad, y, inner - S(120), S(40));
+                needButton.SetBounds(pad + inner - S(120), y, S(120), S(40));
+                y += S(48);
             }
-            int list = status.Rows * StatusList.RowHeight + 2 * StatusList.Pad;
-            place(status, pad, y, inner, list);
-            status.Invalidate();
-            y += list + 8;
-            place(start, pad, y, third, 32);
-            place(stop, pad + third + gap, y, third, 32);
-            place(update, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 32);
-            y += 32 + gap;
-            place(panel, pad, y, third, 28);
-            place(grafana, pad + third + gap, y, third, 28);
-            place(nodeRed, pad + 2 * (third + gap), y, inner - 2 * (third + gap), 28);
-            y += 28 + gap;
-            place(check, pad, y, inner, 28);
-            top = y + 28 + 8;
-
-            // The height that the screen can take, with the title bar and borders
-            var frame = new Size(Width - ClientSize.Width, Height - ClientSize.Height);
-            int room = Screen.FromControl(this).WorkingArea.Height - frame.Height;
-            int height = Math.Min(room, S(top + Math.Max(60, logHeight) + 12));
-            minHeight = maxHeight = 0;
-            ClientSize = new Size(S(width), height);
-            log.SetBounds(S(pad), S(top), S(inner), Math.Max(0, height - S(top) - S(12)));
-            // Not MinimumSize and MaximumSize: setting those activates the window and takes the focus
-            minHeight = Math.Min(room, S(top + 60 + 12)) + frame.Height;
-            maxHeight = room + frame.Height;
+            int list = S(status.Rows * StatusList.RowHeight + 2 * StatusList.Pad);
+            status.SetBounds(pad, y, inner, list);
+            y += list + S(8);
+            Action<Control, Control, Control, int> row = (left, middle, right, height) =>
+            {
+                left.SetBounds(pad, y, third, height);
+                middle.SetBounds(pad + third + gap, y, third, height);
+                right.SetBounds(pad + 2 * (third + gap), y, inner - 2 * (third + gap), height);
+                y += height + gap;
+            };
+            row(start, stop, update, S(32));
+            row(panel, grafana, nodeRed, S(28));
+            check.SetBounds(pad, y, inner, S(28));
+            log.SetBounds(pad, S(top), inner, Math.Max(0, ClientSize.Height - S(top) - S(12)));
             ResumeLayout();
-            arranging = false;
+            Invalidate(true); // the owner-drawn controls paint to their width
+            if (atEnd) log.ToEnd();
         }
 
         void Post(Action action)

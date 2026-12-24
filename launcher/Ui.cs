@@ -143,10 +143,14 @@ namespace Greenhouse
             SetWindowTheme(Handle, "DarkMode_Explorer", null);
         }
 
+        public bool AtEnd { get { return TextLength == 0 || GetPositionFromCharIndex(TextLength - 1).Y < ClientSize.Height; } }
+
+        public void ToEnd() { SendMessage(Handle, 0x115, (IntPtr)7, IntPtr.Zero); } // WM_VSCROLL, to the bottom
+
         // A line with the same key as one of the last few, seen within 10 s, moves to the end with a count
         public void Add(string time, string text, Color color, string key = null, int count = 1)
         {
-            bool follow = TextLength == 0 || GetPositionFromCharIndex(TextLength - 1).Y < ClientSize.Height;
+            bool follow = AtEnd;
             int from = SelectionStart, length = SelectionLength;
             var scroll = new Position();
             SendMessage(Handle, 0x4DD, IntPtr.Zero, ref scroll); // EM_GETSCROLLPOS
@@ -170,7 +174,7 @@ namespace Greenhouse
             if (follow && length == 0) Select(TextLength, 0);
             else Select(Math.Max(0, from), length);
             SendMessage(Handle, 0xB, (IntPtr)1, IntPtr.Zero);
-            if (follow) SendMessage(Handle, 0x115, (IntPtr)7, IntPtr.Zero); // WM_VSCROLL, to the bottom
+            if (follow) ToEnd();
             else SendMessage(Handle, 0x4DE, IntPtr.Zero, ref scroll);
             Invalidate();
         }

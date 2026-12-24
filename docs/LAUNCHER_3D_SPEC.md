@@ -41,13 +41,18 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 - Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact.
 - Start encrypts the private key files. Start and Stop copy new VM backups to the laptop, kept 30 days.
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
-- A progress line shows the current step. A failure shows the exact error.
+- The status is read every 2 s, whoever changed the lab. A row without a reading for 15 s shows `unknown`.
+- Log at the bottom, always visible, with the time of each line, at most 500 lines: every status change, the lines of Start, Stop, Update and Check, and denied packets and alerts from the Control Panel (`/api/events`). Repeated events get a count. Warnings are amber, errors and denials red.
+- The window can be resized in width and height.
+- `Greenhouse.exe --background` opens the window behind all others without taking the focus.
 - Tray menu: Open window, Start, Stop, Control Panel, Exit. Exit asks whether to stop the lab when it is running.
 
 ### 3.3 Behaviour
 
 - `share/greenhouse.ps1` moves to `launcher/greenhouse.ps1` and stays the only place with start, stop, setup and check logic. It already works on the other members' laptops. The exe runs it hidden and reads its `[OK]`, `[..]`, `[WARN]` and `[STOP]` lines. It gets a `-Base` parameter, because the script no longer sits in the folder that holds `iotproject` and `iot_ubuntu_server`.
 - While the lab is meant to be running, the exe restarts the tunnel, log shipper or panel if one ends, at most three times in ten minutes for each. It stops only processes that belong to this lab.
+- `greenhouse.ps1` can also run outside the window. It holds a named mutex while it works and writes its lines to `.local/launcher.log` (new file above 256 KB). The exe shows both and restarts nothing until the script has ended.
+- After `Greenhouse.exe` was replaced on disk, the running window shows a Restart button.
 - **Status checks must not connect to port 8883.** A bare TCP connection makes Mosquitto log a TLS error, which would appear as a false rejection. Use the Windows listener table.
 - Mosquitto permission: the administrator step reads the current service security descriptor and adds one entry for the user's own SID with start, stop and query rights. Existing entries stay. It is a separate action, so the owner's laptop does not need to run Setup.
 - Stop order: sensors and bridge, panel, log shipper, tunnel, VM through `systemctl poweroff`, Mosquitto.

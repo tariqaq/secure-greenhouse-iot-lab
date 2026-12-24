@@ -42,6 +42,7 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 | **Check** | Compares your settings with the original and lists what differs |
 
 - Closing the window keeps the launcher in the tray. The lab keeps running.
+- The log at the bottom shows status changes, the steps of Start and Stop, denied packets and alerts.
 - The launcher looks for updates when it opens and every 30 minutes. It installs nothing without a click.
 - The Control Panel, Grafana and Node-RED are for this computer only.
 - The VM backs up its databases daily at 02:30 VM time and encrypts each backup. The laptop copies are kept 30 days.
