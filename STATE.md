@@ -136,17 +136,19 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 ### VM settings (user instruction, 23 Dec 2026)
 
-- The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU stay at 3072 MB and 4 cores. Leave these settings as they are.
+- The user set Paravirtualization Interface to `Default` (effective provider KVM). RAM and CPU were 3072 MB and 4 cores until 24 Dec 2026; the user is now trying 2048 MB and 3 cores.
 - Start the VM with its normal window. Headless was slow because Windows kept it on the efficiency cores.
 - First boot with `Default`: SSH ready in 32 s, clock source `tsc`, guest clock at the same rate as the host, no kernel lockups. The load average rose to about 8 in the first 7 minutes with the CPU about 90% idle, then fell below 3. VirtualBox logged four pauses of 4 to 5 seconds.
 - If the VM becomes slow, check `sudo dmesg | grep -i lockup`. KVM mode showed soft lockups during the first MySQL setup on 16 Dec.
 
-### VM kernel crash (24 Dec 2026, 22:11 +08:00, open)
+### VM kernel crash and new VM size (24 Dec 2026, 22:11 +08:00, solved)
 
-- The Ubuntu kernel crashed at about 22:11:17 after 19 hours of uptime. The console shows repeated page faults and the VM no longer answers on the network. VirtualBox still reports the VM as running.
+- The Ubuntu kernel crashed at about 22:11:17 after 19 hours of uptime. The console showed repeated page faults and the VM no longer answered on the network. VirtualBox still reported it as running.
 - Between 22:11:15 and 22:11:19 Windows loaded a new kernel driver of other software on the laptop. The times match; the cause is not proven.
-- The sensors and the broker continue. The bridge cannot reach Mobius, so readings since then are not stored.
-- Next: close the other software, reset the VM, check the seven services and the data path.
+- The VM was powered off and started again at 22:21:04. SSH answered after 23 s. MySQL finished its crash recovery without an error. All seven services and the three containers are up, and the bridge forwards both sensors.
+- Readings between 22:11 and 22:21 are not stored in Mobius: the bridge counted about 240 failed or rejected messages.
+- **Trial (user, 24 Dec 2026): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. Long-term behaviour is not tested yet.
+- Way back: power the VM off, then `VBoxManage modifyvm iot_ubuntu_server --memory 3072 --cpus 4`.
 
 ### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
 
@@ -168,7 +170,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
 
 ## User Resource & Publication Constraints
-- Keep VM `iot_ubuntu_server` fixed at **3072 MB RAM and 4 CPU cores** (`paravirtprovider=default`, set by the user on 23 Dec 2026).
+- VM `iot_ubuntu_server`: trial with **2048 MB RAM and 3 CPU cores** since 24 Dec 2026 (user), before that 3072 MB and 4 cores (`paravirtprovider=default`, set by the user on 23 Dec 2026).
 - Publish only authored implementation, tests, and sanitized docs; keep `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, and raw captures local and git-ignored.
 
 ## Archived Bring-Up History (16 Dec 2026 — Historical Reference Only)
