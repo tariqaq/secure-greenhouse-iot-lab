@@ -99,6 +99,7 @@ namespace Greenhouse
             CenterToScreen();
             Buttons();
             IntPtr logHandle = log.Handle; // lines arrive before the window is shown
+            ReadScriptLog(); // the older lines first
 
             ThreadPool.RegisterWaitForSingleObject(show, (s, timedOut) => Post(ShowWindow), null, -1, false);
             var watcher = new Thread(Watch) { IsBackground = true };
@@ -176,8 +177,7 @@ namespace Greenhouse
             Log(text, Theme.Red, text, count is int ? (int)count : 1);
         }
 
-        // Everything that must not wait for the next status reading
-        void Tick()
+        void ReadScriptLog()
         {
             foreach (string line in scriptLog.Read())
             {
@@ -187,6 +187,12 @@ namespace Greenhouse
                 lock (script.Started) if (script.Started.Contains(pid)) continue;
                 LogScript(part[0], part[2]);
             }
+        }
+
+        // Everything that must not wait for the next status reading
+        void Tick()
+        {
+            ReadScriptLog();
             Dictionary<string, object> item;
             while (events != null && events.Queue.TryDequeue(out item)) LogEvent(item);
             CheckOutside();
