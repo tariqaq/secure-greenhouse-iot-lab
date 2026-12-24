@@ -134,7 +134,8 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window, a real LAN viewer. Details: `docs/LIVE_REDESIGN.md` on the branch.
 - Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`).
 - Last checks before the merge (`d2a7567`, headless Chrome on the RTX 4060): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level, no failure. During one full turn of the scene no label covers the heading, the readings or the buttons.
-- The merged copy passes 105 of 105 Python tests.
+- After the merge (`5ac6f31`): viewer switches, state of silent sensors, reduced motion and forced colours fixed; Minimal has direct arcs from both sensors to the broker. Full check again: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. 105 of 105 Python tests pass.
+- Not tested: integrated GPUs, a real touch screen, a real LAN viewer, screen readers. Camera flights between Overview, Zone A and Zone B still move with reduced motion.
 
 ### VM settings (user instruction, 23 Dec 2026)
 
@@ -149,7 +150,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Between 22:11:15 and 22:11:19 Windows loaded a new kernel driver of other software on the laptop. The times match; the cause is not proven.
 - The VM was powered off and started again at 22:21:04. SSH answered after 23 s. MySQL finished its crash recovery without an error. All seven services and the three containers are up, and the bridge forwards both sensors.
 - Readings between 22:11 and 22:21 are not stored in Mobius: the bridge counted about 240 failed or rejected messages.
-- **New size (user, 24 Dec 2026, permanent): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. Long-term behaviour is not tested yet.
+- **New size (user, 24 Dec 2026, permanent): 2048 MB RAM and 3 cores**, instead of 3072 MB and 4 cores. Paravirtualization stays at default. Two minutes after the start: 1179 of 1948 MB used, 768 MB available, 41 MB swap used, load 0.55, no soft lockup. After 43 minutes: 1161 MB used, 787 MB available, 108 MB swap used, load 0.96, no soft lockup and no out-of-memory message, all seven services active. A run of several hours is not tested yet.
 - Way back: power the VM off, then `VBoxManage modifyvm iot_ubuntu_server --memory 3072 --cpus 4`.
 
 ### Boot hang at "Loading essential drivers" (found and fixed 23 Dec 2026, 22:35)
