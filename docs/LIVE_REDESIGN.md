@@ -122,6 +122,7 @@ Published: smaller heading, Events 14 px from the edge, Defense Checks below the
 
 - `85e330f`: the default camera looks down by 21 degrees and the free area starts right under the heading, so the picture shows less sky. Order below the first screen: metrics, cards, Defense Checks. The scroll cue says "Metrics & Checks". 59 of 59 browser checks passed in World and in Minimal, 105 Python tests passed.
 - `69966e1`: Minimal shows only devices, sensors, wires and message paths, with the light line drawing of the farm. The cardboard model, planters and flowers are gone there. Last checks before the merge (`d2a7567`): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level.
+- Fixes after the merge, from the viewer and accessibility check: a viewer on the LAN cannot move the switches on Sensors any more (the server refused such requests before too, with 403 in `server.py`); a sensor whose newest reading is older than 30 s no longer reads as live; reduced motion stops the orbit and the pulsing rings; switches, dots and selected tabs are visible with forced colours; the bridge is "stopped" everywhere.
 - Possible later: a direct path from the DHT22 to the broker in Minimal. The present path still goes round a front window that is not drawn any more.
 
 ### Sensors in the model (user, 24 December 2026)
