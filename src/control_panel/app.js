@@ -1436,7 +1436,7 @@
       let state = CHECK_ERROR ? " err" : "";
       if (busy) {
         const match = CHECK_CATALOG.find(c => c.id === runningId);
-        text = runningId === "all" ? "Run all" : (match ? match.label : runningId);
+        text = runningId === "all" ? "Running" : (match ? match.label : runningId);
         state = " running";
       }
       // Rewriting the same text would make the live region announce it on every poll
@@ -1764,7 +1764,7 @@
   let CONTROL_TIMER = 0;
   function showControlError(text) {
     clearTimeout(CONTROL_TIMER);
-    document.querySelectorAll(".ctl-err").forEach(el => { el.textContent = text; });
+    document.querySelectorAll(".ctl-err").forEach(el => { el.textContent = el.title = text; });
     if (text) CONTROL_TIMER = setTimeout(() => showControlError(""), 8000);
   }
 

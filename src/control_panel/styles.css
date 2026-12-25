@@ -139,6 +139,20 @@ body.panel-offline:not([data-tab="live"]) .nav-off {
 .ctl-err:empty {
   display: none;
 }
+.ev-head-r .ctl-err {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 920px) {
+  .hero-sub {
+    flex-wrap: wrap;
+  }
+  .hero-sub .ctl-err {
+    flex-basis: 100%;
+  }
+}
 /* Beside the status line, so nothing on the Live page moves */
 @media (min-width: 920.02px) {
   .hero-sub {
