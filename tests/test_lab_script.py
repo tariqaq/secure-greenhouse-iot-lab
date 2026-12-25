@@ -332,6 +332,11 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.readings(500, 501, 502), "Readings reach Mobius (2 new)")
         self.assertEqual(self.readings(500, 501), "STOP The panel runs, but 1 new readings reached Mobius. Run Check.")
 
+    def test_one_slow_answer_of_the_panel_does_not_stop_the_start(self):
+        code = ("$script:n=0;function Start-Sleep{};function Good($T){$T|Write-Host};"
+                "function Delivered{$script:n++;if($n -eq 1){throw 'timeout'};502};WaitReadings 500")
+        self.assertEqual(functions(code)[1].strip(), "Readings reach Mobius (2 new)")
+
     def test_operator_uses_the_group_that_ubuntu_already_has(self):
         text = (ROOT / "deploy" / "platform" / "bootstrap.sh").read_text(encoding="utf-8")
         self.assertIn("useradd -m -s /bin/bash -g operator operator\n", text)
@@ -391,6 +396,19 @@ class RevocationListTests(Base):
             self.deployed.write_text(deployed)
             self.assertEqual(self.run_code(deploy), out)
             self.assertEqual(self.deployed.read_text(), after)
+
+    def test_a_failed_deployment_keeps_a_newer_list(self):
+        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "configure-secure-broker.ps1").write_text(
+            "Copy-Item \"$Repo\\.local\\pki\\*\" \"$BrokerData\\pki\" -Force;throw 'interrupted'")
+        for folder in (self.mine.parent, self.deployed.parent):
+            (folder / "ca.crt").write_text("same")
+        self.mine.write_text(crl(50, age=40))
+        self.deployed.write_text(new := crl(89))
+        out = self.run_code("$env:PSModulePath=[Environment]::GetEnvironmentVariable('PSModulePath','Machine');"
+                            "try{DeployBroker}catch{'STOP '+$_.Exception.Message}")
+        self.assertEqual(out, "STOP interrupted")
+        self.assertEqual(self.deployed.read_text(), new)
 
     @unittest.skipUnless(BASH.exists(), "needs Git Bash")
     def test_only_a_newer_list_is_sent_to_the_vm(self):

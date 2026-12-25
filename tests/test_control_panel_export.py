@@ -437,11 +437,14 @@ class RecordedResultTests(unittest.TestCase):
     def test_failed_deliveries_and_port_table_probe(self):
         ctx = _sample_context()
         ctx["bridge"].update(failed=7, started_ts=time.time() - 120, last_ts=time.time() - 60)
+        ctx["last_seen_ts"]["sensor01"] = time.time()
         ctx["probes"][0]["latency_ms"] = None
         doc = self.report(ctx)
         self.assertIn('Not delivered</td><td><span class="bad">7</span>', doc)
         self.assertNotIn('<td class="n">n/a</td>', doc)
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Not Delivering")
+        ctx["last_seen_ts"] = {"sensor01": time.time() - 60, "sensor02b": None}  # the sensor stopped, not Mobius
+        self.assertNotEqual(exporters._compute_pipeline_summary(ctx)[0], "Not Delivering")
         ctx["bridge"]["last_ts"] = time.time()
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Telemetry Streaming")
         rows = exporters._build_system_snapshot_rows(ctx, "iso_utc")

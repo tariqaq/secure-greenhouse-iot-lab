@@ -51,6 +51,8 @@ assert.strictEqual(status(lab({ last: null, started: 29 })), 'streaming');
 assert.strictEqual(status(lab({ last: null, started: 31 })), 'undelivered');
 // A server without these times raises nothing
 assert.strictEqual(status(lab({ last: null, started: null })), 'streaming');
+// The ESP32 stopped 21 s ago and counts as live for 30 s: that is no fault of Mobius
+assert.strictEqual(status(lab({ last: 21, mode: 'esp32', last_seen_ts: { sensor01: now / 1000 - 21, sensor02b: null }, telemetry: { sensor01: { temperature: 25, hum: 50, ts: now / 1000 - 21 } }, processes: { sensor01: { running: false, pid: null }, sensor02b: { running: false, pid: null }, bridge: { running: true, pid: 1 } } })), 'partial');
 // One live sensor is enough; an earlier fault keeps its own name
 const off = { running: false, pid: null }, on = { running: true, pid: 1 };
 assert.strictEqual(status(lab({ last: 60, processes: { sensor01: on, sensor02b: off, bridge: on } })), 'undelivered');

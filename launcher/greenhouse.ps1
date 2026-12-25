@@ -445,11 +445,9 @@ function DeployBroker {
     # The script below copies the list of the repository, also when a newer one of the same CA is deployed
     $newer = $null
     if ((SameFile "$Repo\.local\pki\ca.crt" "$BrokerData\pki\ca.crt") -and (CrlNewer (CrlText $crl) (CrlText "$Repo\.local\pki\revoked.crl"))) { $newer = LfText $crl }
-    & (Join-Path $Repo 'scripts\configure-secure-broker.ps1')
-    if ($newer) {
-        [IO.File]::WriteAllText($crl, $newer)
-        Restart-Service mosquitto
-    }
+    try { & (Join-Path $Repo 'scripts\configure-secure-broker.ps1') }
+    finally { if ($newer) { [IO.File]::WriteAllText($crl, $newer) } }
+    if ($newer) { Restart-Service mosquitto }
     # Start and Check compare this list without administrator rights
     & icacls $crl /grant "*${LabUser}:R" | Out-Null
     if ($LASTEXITCODE) { throw "Could not give your account read access to $crl" }
@@ -951,7 +949,7 @@ function Delivered { [long](Invoke-RestMethod "$PanelUrl/api/state" -TimeoutSec 
 # The total of the panel also has the readings from before this start
 function WaitReadings([long]$Before) {
     for ($i = 0; $i -lt 30; $i++) {
-        $new = (Delivered) - $Before
+        $new = try { (Delivered) - $Before } catch { 0 } # one slow answer is no failed start
         if ($new -ge 2) { Good "Readings reach Mobius ($new new)"; return }
         Start-Sleep 1
     }

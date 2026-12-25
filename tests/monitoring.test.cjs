@@ -97,7 +97,7 @@ for (let i = 0; i < 10; i++) {
   run({}, { tick: true });
   now += 60000;
 }
-for (let i = 0; i < 5; i++) run({ device: 's' }, { topic: 'greenhouse/s/telemetry' });
+for (let i = 0; i < 7; i++) run({ device: 's' }, { topic: 'greenhouse/s/telemetry' });
 assert(run({}, { tick: true }).payload.includes('message_rate_anomaly'));
 
 // 6. Disk usage of the VM: one disk-full alert per event; sudo commands are stored without alert
@@ -137,8 +137,8 @@ for (let seed = 1; seed <= 20; seed++) {
   let sim = rateSim(seed);
   assert.strictEqual(alertsIn(sim.minutes(600)), 0);
   assert(sim.counts.every(c => c >= 11 && c <= 13) && new Set(sim.counts).size > 1);
-  // A Defense Check sends two messages more
-  for (let i = 0; i < 10; i++) assert.strictEqual(alertsIn([...sim.minutes(1, { extra: 2 }), ...sim.minutes(5)]), 0);
+  // A Defense Check sends two messages more, two runs in one minute send four
+  for (const extra of [2, 4]) for (let i = 0; i < 10; i++) assert.strictEqual(alertsIn([...sim.minutes(1, { extra }), ...sim.minutes(5)]), 0);
   // Off for hours, then back
   assert.strictEqual(alertsIn([...sim.minutes(300, { off: true }), ...sim.minutes(30)]), 0);
   // Two floods in a row, then one after a normal minute, then a weaker one an hour later

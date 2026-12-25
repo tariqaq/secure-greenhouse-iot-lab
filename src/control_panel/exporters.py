@@ -783,7 +783,9 @@ def _compute_pipeline_summary(context: dict[str, Any]) -> tuple[str, str, str]:
         return "Bridge Paused", "MQTT local only — Mobius HTTPS forwarding halted.", "warn"
     started = (context.get("bridge") or {}).get("started_ts")
     delivered = (context.get("bridge") or {}).get("last_ts") or 0
-    if started and time.time() - max(started, delivered) > 30:
+    seen = max((ts for ts in (context.get("last_seen_ts") or {}).values() if ts), default=None)
+    # Without newer readings nothing waits for delivery: a sensor stopped
+    if started and time.time() - max(started, delivered) > 30 and (seen is None or seen > delivered + 5):
         return "Not Delivering", "No reading reached Mobius for 30 s.", "warn"
     if active_sensors == 1:
         active_label = "Zone A (sensor01)" if s1 else "Zone B (sensor02b)"

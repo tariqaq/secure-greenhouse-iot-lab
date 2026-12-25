@@ -85,7 +85,9 @@ def parse_event(line, layer=None):
     identity = next((m.group(1) for p in id_patterns if (m := re.search(p, line, re.I))), source)
     raw = line.rstrip()
     ssh = SSH_FAILURE.match(line) if kind == "ssh_auth_failure" else None
-    peer = SSH_PEER.match(line, ssh.end()) if ssh else None
+    # "Disconnecting" can repeat text of the client after the address, so two addresses prove nothing
+    clear = ssh and not (ssh.group().lower().endswith("disconnecting invalid user ") and len(re.findall(r" port \d", line)) > 1)
+    peer = SSH_PEER.match(line, ssh.end()) if clear else None
     if peer:
         source = peer.group(2)
         identity = peer.group(1).removesuffix(" from") or source
@@ -166,6 +168,8 @@ def _iter_lines(log_path, from_start=False):
         ino, pos = info.st_ino, 0 if from_start else info.st_size
     except OSError:
         pass
+    if ino is not None:
+        log_path.open("rb").close()  # a log without read access must end the program, not stay silent
     while True:
         try:
             info = log_path.stat()

@@ -132,6 +132,17 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.records(1)[0]["payload"], "next day")
         self.check(True, "OK")
 
+    def test_refused_requests_cannot_fill_the_day(self):
+        with mock.patch.object(archive, "MAX_DAY_BYTES", 4000):
+            log = self.open()
+            for number in range(40):
+                log.add_event(events.event("platform", "denied", "192.168.56.1", "external", "No certificate", f"GET /{number}"))
+            self.fill(log, "still kept")
+        records = self.records()
+        self.assertEqual([r.get("gap") for r in records].count(archive.PANEL_FULL), 1)
+        self.assertEqual(records[-1]["payload"], "still kept")
+        self.check(True, "OK")
+
     def test_retention_keeps_the_chain_valid(self):
         log = self.open()
         for day in (0, 1, 31):

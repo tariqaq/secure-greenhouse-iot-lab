@@ -303,10 +303,10 @@
   // Settles when the page change is over; heavy loading waits for it, so no frame drops
   let PAGE_CHANGE = Promise.resolve();
 
-  // While a page change runs the browser hit-tests nothing: a click on the header still counts
+  // While a page change runs the browser hit-tests nothing: a click on the header or in Customize still counts
   window.addEventListener("click", e => {
     if (e.target !== document.documentElement) return;
-    const hit = [...document.querySelectorAll(".nav .tab, .nav .wordmark, .nav .quick-pill")].find(el => {
+    const hit = [...document.querySelectorAll(".nav .tab, .nav .wordmark, .nav .quick-pill, #cust-pop:not(.hidden) :is(.sw, button)")].find(el => {
       const r = el.getBoundingClientRect();
       return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
     });
@@ -733,6 +733,8 @@
     else PATH_SINCE ??= 0;
     const { last_ts: last, started_ts: started } = d.bridge || {};
     if (!pathReady || (last == null && started == null)) return false;
+    // Without newer readings nothing waits for delivery: a sensor stopped
+    if (last != null && Math.max(0, ...Object.values(d.last_seen_ts || {})) < last + 5) return false;
     return Date.now() > Math.max((last || 0) * 1000 + 20000, (started || 0) * 1000 + 30000, PATH_SINCE + 20000);
   }
 
@@ -1497,7 +1499,7 @@
         renderChecks();
         return;
       }
-      await poll();
+      await refresh();
     } catch (err) {
       CHECK_RUNNING = null;
       CHECK_ERROR = err?.message || "Request failed";

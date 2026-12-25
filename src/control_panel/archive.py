@@ -25,6 +25,7 @@ FIRST = "0" * 64  # "prev" of the very first line
 DAY_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.jsonl")
 LINE_CUT = "line cut off"
 DAY_FULL = "daily limit reached"
+PANEL_FULL = "daily limit for panel events reached"
 
 
 def digest(line: bytes) -> str:
@@ -52,6 +53,7 @@ class Archive:
         self.prev = FIRST
         self.size = 0
         self.full = False
+        self.panel_full = False
         self.failed = False
         self.lock = threading.Lock()
 
@@ -73,7 +75,8 @@ class Archive:
             today = now.date().isoformat()
             if self.day is None or today > self.day:
                 self._open(today)
-            if self.full:
+            panel = topic.startswith("panel/")
+            if self.full or (panel and self.panel_full):
                 return
             record = {"time": now.isoformat(timespec="milliseconds"), "topic": topic,
                       "payload": payload.decode("utf-8", "backslashreplace")}
@@ -81,6 +84,10 @@ class Archive:
             if self.size + len(line) >= MAX_DAY_BYTES:
                 self.full = True
                 line = self._line({"time": record["time"], "gap": DAY_FULL})
+            elif panel and self.size + len(line) >= MAX_DAY_BYTES // 2:
+                # A client without a certificate can cause these without limit: leave room for secmon/#
+                self.panel_full = True
+                line = self._line({"time": record["time"], "gap": PANEL_FULL})
             self._write(line)
             self.failed = False
         except OSError as exc:
@@ -103,7 +110,7 @@ class Archive:
         """Continues the chain from the newest file, then deletes the files that are too old."""
         self.folder.mkdir(parents=True, exist_ok=True)
         files = day_files(self.folder)
-        self.prev, self.size, self.full = FIRST, 0, False
+        self.prev, self.size, self.full, self.panel_full = FIRST, 0, False, False
         # A clock that was set back must not write into an older file: the chain follows the file names
         self.day = max([today] + [p.stem for p in files[-1:]])
         for path in reversed(files):

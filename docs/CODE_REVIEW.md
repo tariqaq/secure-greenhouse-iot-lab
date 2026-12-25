@@ -131,3 +131,13 @@ Also fixed, not in the list above:
 
 - CSV export: log text that starts with `=`, `+`, `-` or `@` is marked as text. An attacker chooses parts of this text, for example the client name in Mosquitto, and a spreadsheet would run it as a formula.
 - From "Maybe": an interrupted Ubuntu download is not used again, 30 frames per second without focus, fades for the 3D event labels, for "Jump to latest" and for switching the 3D view off.
+
+### Second check of the fixes
+
+Four agents (Opus 5.6) tried to break the fixes, four (Sonnet 5.6) checked exports, pages, documents and leftovers. Found and corrected:
+
+- Two Defense Check runs within a minute still gave a false `rate-anomaly` in about 30 % of the simulated cases. The minimum deviation is now 1.5: 0 of 500.
+- Page: a second click in Customize was lost while the 3D view faded; "Readings not delivered." appeared for 10 s when the ESP32 stopped and the other sensor was off; a started check showed its old error for a moment.
+- Log shipper: a log without read access ended in silence, now it ends the program. A client could write a false address into one SSH message.
+- Archive: requests without a certificate could fill the daily limit. Events of the panel now stop at half of it, with a marker.
+- Launcher: a failed administrator step could replace a newer revocation list with the older one; one slow answer of the panel made Start fail.

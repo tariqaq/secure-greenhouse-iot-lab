@@ -54,9 +54,14 @@ class ParserTests(unittest.TestCase):
             ('Invalid user a from 1.2.3.4 from 192.168.56.1 port 5', 'a from 1.2.3.4'),
             ('Failed password for invalid user a 1.2.3.4 port 9 from 192.168.56.1 port 5 ssh2', 'a 1.2.3.4 port 9'),
             ('Connection closed by invalid user [sshd] Ban 1.2.3.4 192.168.56.1 port 5 [preauth]', '[sshd] Ban 1.2.3.4'),
+            ('Disconnecting invalid user bob 192.168.56.1 port 5: Too many authentication failures [preauth]', 'bob'),
         ]:
             event = ship.parse_event(line, layer='host')
             self.assertEqual((event['type'], event['source'], event['identity']), ('ssh_auth_failure', '192.168.56.1', identity), line)
+        # Here sshd repeats what the client sent, after the real address
+        forged = ship.parse_event('Disconnecting invalid user bob 192.168.56.1 port 5: Change of username or service not allowed: '
+                                  '(bob,ssh-connection) -> (x 9.9.9.9 port 5,ssh-connection) [preauth]', layer='host')
+        self.assertEqual((forged['type'], forged['source']), ('ssh_auth_failure', 'unknown'))
 
 
 class FollowTests(unittest.TestCase):
@@ -110,6 +115,12 @@ class FollowTests(unittest.TestCase):
         self.assertEqual(self.follow(2, lambda: None, lambda: self.write('first\n'), self.rotate,
                                      lambda: None, lambda: self.write('second\n')),
                          ['first', 'second'])
+
+    def test_a_log_without_read_access_is_an_error(self):
+        self.write('one\n')
+        with patch.object(ship.Path, 'open', side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                next(ship._iter_lines(self.log))
 
     def test_from_start(self):
         self.write('one\n')
