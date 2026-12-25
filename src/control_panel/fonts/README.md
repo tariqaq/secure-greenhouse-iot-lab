@@ -1,4 +1,5 @@
-Inter and JetBrains Mono (latin subsets, variable). Both are licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+Latin subsets, variable fonts, all licensed under the SIL Open Font License 1.1: https://openfontlicense.org
 
-- Inter: https://github.com/rsms/inter
-- JetBrains Mono: https://github.com/JetBrains/JetBrainsMono
+- Google Sans and Google Sans Code (page): https://github.com/google/fonts, folders `ofl/googlesans` and `ofl/googlesanscode`
+- Inter (page and PDF report): https://github.com/rsms/inter
+- JetBrains Mono (PDF report): https://github.com/JetBrains/JetBrainsMono

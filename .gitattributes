@@ -16,3 +16,6 @@
 *.cs text eol=lf
 *.ico binary
 *.exe binary
+
+# Unchanged copies of other projects
+src/control_panel/vendor/** -text
