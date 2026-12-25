@@ -32,6 +32,8 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 
 ## Running State (checked 25 Dec 2026, 03:53 +08:00)
 
+- **Code review (25 Dec, 13:05 to 13:20):** 28 findings worth fixing, 7 maybe: `docs/CODE_REVIEW.md`. Nothing is fixed yet. For the review the lab was started at 13:07 (72 s until readings reached Mobius), all 10 Defense Checks passed, then Mobius was stopped for 40 s and Mosquitto for 77 s on purpose. The denied events and alerts between 13:13 and 13:18 come from these tests.
+
 - Files on the VM, the Mosquitto configuration and the ACL are the same as in the repository (compared by checksum), and the Control Panel, bridge, sensors and log shipper run the current code since 03:51. No failed units on the VM, 785 MB memory available, disk 48 % used.
 - The lab was stopped and started again with the launcher script at 02:30 (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
 - **This computer only (user, 25 Dec):** LAN viewing is removed from the Control Panel, the launcher and the guides. `8788`, `3000` and `1880` listen on `127.0.0.1`. From the network address of the laptop, from `192.168.56.1` and from the VM all three are not reachable. The Control Panel answers `403` to a foreign Host or Origin.
@@ -79,6 +81,7 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 
 ## Known limits and open tests
 
+- Found in the review of 25 December, not fixed: false `rate-anomaly` alerts on normal traffic, repeated `fail2ban` events after the weekly log rotation, the page shows "Telemetry streaming" while Mobius is off, and a renewed `revoked.crl` is not deployed by Start (the current one ends on 22 March 2027). All findings: `docs/CODE_REVIEW.md`.
 - `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level.
 - ESP32 mode of the Control Panel reads real readings from MQTT. It is not tested without a board.
 - Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, a real touch screen, screen readers.

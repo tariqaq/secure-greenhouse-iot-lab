@@ -30,6 +30,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R7 — 3D External Client Node, Host-Only Defense Checks Panel & Unobstructed Layout** | `root` | 3D External Client node (World + Minimal), host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `GET /api/checks`, `POST /api/check`, 10 bounded checks + Run all), inline `.chart-bar` counters and 40-row scrollable Events + Defense Checks dock below 3D canvas | `done: 91/91 Python unit tests, node --check, node tests/monitoring.test.cjs PASS` |
 | **R8 — Defense Checks: Proof of Blocking, No DELETE** | `root`, Sonnet agents | A check passes only with a matching event, alert or exact response; `acp-denied` uses `GET`; pass or fail on each button | `done: 105 Python tests, live 10/10 with proof, forced failures detected; running in the panel since 03:07` |
 | **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs and a real touch screen not tested` |
+| **S — Code Review** | `root`, 15 agents | Whole project: logic, design, speed, dead code, visual faults, motion; main findings tested on the running lab. Results and verdicts: [CODE_REVIEW.md](CODE_REVIEW.md) | `review done, waiting for the decision of the user; nothing fixed yet` |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
@@ -37,6 +38,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
+- [ ] Decide which findings of `docs/CODE_REVIEW.md` are fixed (28 worth doing, 7 maybe).
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
