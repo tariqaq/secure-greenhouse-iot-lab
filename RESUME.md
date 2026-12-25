@@ -72,8 +72,8 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 150 tests PASS on 25 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, and VM `node tests/monitoring.test.cjs` PASS.
-- **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 03:51 +08:00, 10 of 10 passed.
+- **Offline unit tests:** Python `unittest` (`tests/`, 201 tests PASS on 25 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, `node tests/monitoring.test.cjs` and `node tests/panel.test.cjs` PASS.
+- **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 15:24 +08:00, 10 of 10 passed.
 - **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).
 - **Lab 7 Wave 3 verified TTDs (all 4 alert rules `<60 s`):** A5 `acp-changed` **0.243 s**, A2 `brute-force` **0.552 s**, A6 `implausible-value` **`<1 s`**, A4 `brute-force` **2.035 s** (+ `cse_denied 4103` **0.999 s**), A3 Welford `rate-anomaly` **58.001 s** (`n=11`), plus A1 `tls_failure` **0.383 s** & A7 `fail2ban_ban` **0.277 s**; 10 high-res screenshots in `.local/evidence/lab7-screenshots/` and secret-scanned `.local/Lab7_Complete_Evidence_Package.zip`.

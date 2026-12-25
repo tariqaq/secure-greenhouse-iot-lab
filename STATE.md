@@ -27,12 +27,19 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / bridge stopped / sensors off / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): Minimal shows the devices, sensors, wires, message paths and packets with a light line drawing of the farm; the cardboard greenhouse model is not drawn; the choice persists in the browser and reduced motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
-- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. export and PDF tests in `tests/test_control_panel_export.py`) **150 tests PASS** (25 Dec); VM `node tests/monitoring.test.cjs` PASS; `node --check` PASS on `app.js` & `scene3d.js` plus 12/12 pipeline-state checks and 9/9 3D state-machine scenarios PASS.
+- **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. export and PDF tests in `tests/test_control_panel_export.py`) **201 tests PASS** (25 Dec); `node tests/monitoring.test.cjs` and `node tests/panel.test.cjs` (pipeline state, documents, log lines) PASS; `node --check` PASS on `app.js` & `scene3d.js`.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
 
 ## Running State (checked 25 Dec 2026, 03:53 +08:00)
 
-- **Code review (25 Dec, 13:05 to 13:25):** 33 findings worth fixing, 8 maybe: `docs/CODE_REVIEW.md`. Nothing is fixed yet. For the review the lab was started at 13:07 (72 s until readings reached Mobius), all 10 Defense Checks passed, then Mobius was stopped for 40 s and Mosquitto for 77 s on purpose. The denied events and alerts between 13:13 and 13:18 come from these tests.
+- **Review fixes (25 Dec, 15:04 to 16:00):** all 33 findings of `docs/CODE_REVIEW.md` are fixed and run on the lab since 15:35. Test results: section 10 there.
+  - The page says "Readings not delivered." when Mobius is off and counts undelivered readings apart from denials. When the Control Panel stops, an open page shows "offline" everywhere.
+  - After 30 s without Mosquitto, readings came back in 12.6 s, without a burst. A rotated log is followed without repeats.
+  - Stop with a VM that does not answer over SSH: 12 s, with the ACPI power button. Start with VM boot: 72 s.
+  - Start and Update deploy a newer revocation list, Check shows the days left (87 on 25 December).
+  - three.js and the fonts are local files. The page made no request to another host.
+  - The denied events and alerts between 13:13 and 13:18 and between 15:22 and 16:00, the bans of `203.0.113.7` to `.9` and the short outages come from the tests.
+- **Restart at 14:03 (25 Dec):** the daily Ubuntu security update restarted services on the VM. Mobius was off for 8 s. This can happen on any day and is no fault.
 
 - Files on the VM, the Mosquitto configuration and the ACL are the same as in the repository (compared by checksum), and the Control Panel, bridge, sensors and log shipper run the current code since 03:51. No failed units on the VM, 785 MB memory available, disk 48 % used.
 - The lab was stopped and started again with the launcher script at 02:30 (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.
@@ -54,8 +61,8 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 - **Backups (`G08`):** encrypted on the VM (OpenSSL CMS, AES-256-GCM); the private key is only on the laptop. Start and Stop copy new backups to `.local/backup/copies/`, kept 30 days. Restore test into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. The four older unencrypted backups were converted and removed. Not tested: a restore over the live data.
 - **Disk-full alert (`G10`):** from 80 % on, critical from 90 % on. Test at 84 %: alert in the Control Panel after 46 s.
 - **Key files (`G01`):** encrypted in `.local/pki/`, except `broker.key`. The password is bound to the Windows account (DPAPI). A recovery file (`.local\Scripts\python.exe src\keystore.py recovery FILE`) exists outside the repository, on the same laptop (user decision). Test with a copy of the keys: it opened all 10 encrypted keys, also `ca.key` and the backup key. It helps after a reset Windows password, not after a loss of the laptop.
-- **Log archive (`G05`):** the Control Panel writes every security event, now also `sudo` commands on the VM, to `.local/log-archive/` with a hash chain. `python src/control_panel/archive.py verify` found a changed line in a copy.
-- 147 Python tests and the Node-RED function tests passed then; 150 tests now. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s, and again at 03:19).
+- **Log archive (`G05`):** the Control Panel writes every security event it gets while it runs (broker, host with `sudo` commands, refusals by nginx and the bridge, undelivered readings, Node-RED alerts) to `.local/log-archive/` with a hash chain. `python src/control_panel/archive.py verify` found a changed line in a copy.
+- 147 Python tests and the Node-RED function tests passed then. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s, and again at 03:19).
 - A restart of Node-RED clears the baseline of the `rate-anomaly` rule: it needs 10 minutes of normal data before it can raise an alert.
 
 ### Risk assessment (25 Dec 2026, 03:05 +08:00)
@@ -81,10 +88,12 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 
 ## Known limits and open tests
 
-- Found in the review of 25 December, not fixed: false `rate-anomaly` alerts on normal traffic, repeated `fail2ban` events after the weekly log rotation, the page shows "Telemetry streaming" while Mobius is off, and a renewed `revoked.crl` is not deployed by Start (the current one ends on 22 March 2027). All findings: `docs/CODE_REVIEW.md`.
+- The revocation list ends on 22 March 2027. `scripts/manage_crl.py` without `--revoke` makes a new one, the next Start deploys it. The real deployment of a renewed list is not tested, only the functions with test lists.
+- `rate-anomaly` never accepts a higher message rate by itself: it alerts once an hour. After an intended faster interval, restart Node-RED.
+- Two full Defense Check runs within 45 s give a `brute-force` alert for the source `unknown`, because Mosquitto writes no address for a failed TLS handshake.
 - `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level.
 - ESP32 mode of the Control Panel reads real readings from MQTT. It is not tested without a board.
-- Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, a real touch screen, screen readers.
+- Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, 60 Hz screens, a real touch screen, screen readers, Grafana and Node-RED after login, a click on the Update button of the launcher (its action was run from the script).
 
 ## Remaining Deferred / Upcoming Items
 - **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-S3 + DHT22 + DHT11** node is on hand and wired, but not integrated (two Python simulators active now; Control Panel `ESP32` switch ready). Earlier documents planned an ESP32-2432S028R with two DHT22 sensors. Before testing the disagreement check, review its `2 °C` limit: the DHT11 alone is specified at about `±2 °C`, so normal readings could trigger it.

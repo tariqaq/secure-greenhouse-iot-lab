@@ -37,12 +37,12 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 
 | Area | Findings | State |
 |---|---|---|
-| Sensors, bridge, log shipper | 1, 5, 12, 26 | code and tests done, live test open |
-| Node-RED, Grafana, nginx | 2, 7, 19, 27 | code and tests done, live test open |
-| Control Panel server, report, archive | 3, 7, 9, 10, 11, 20, 28 | code and tests done, live test open |
-| Control Panel page | 3, 4, 8, 11, 14 to 18, 20, 31 to 33 | code and tests done, live test open |
-| 3D view | 3, 20, 29, 30 | code done, live test open |
-| Launcher and setup scripts | 6, 13, 21 to 25 | code and tests done, live test open |
+| Sensors, bridge, log shipper | 1, 5, 12, 26 | done, tested live |
+| Node-RED, Grafana, nginx | 2, 7, 19, 27 | done, live test of the message flood (A3) open |
+| Control Panel server, report, archive | 3, 7, 9, 10, 11, 20, 28 | done, tested live |
+| Control Panel page | 3, 4, 8, 11, 14 to 18, 20, 31 to 33 | done, tested live |
+| 3D view | 3, 20, 29, 30 | done, tested live |
+| Launcher and setup scripts | 6, 13, 21 to 25 | done, tested live except 13 and 24, and the deployment of a renewed revocation list (6) |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
@@ -50,7 +50,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. The 8 "maybe" points stay open.
+- [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. Of the 8 "maybe" points, four small ones were done on the way (see section 10 there), the others stay open.
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
