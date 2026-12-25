@@ -38,7 +38,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [ ] Decide which findings of `docs/CODE_REVIEW.md` are fixed (28 worth doing, 7 maybe).
+- [ ] Decide which findings of `docs/CODE_REVIEW.md` are fixed (33 worth doing, 8 maybe).
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.

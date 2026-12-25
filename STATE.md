@@ -32,7 +32,7 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 
 ## Running State (checked 25 Dec 2026, 03:53 +08:00)
 
-- **Code review (25 Dec, 13:05 to 13:20):** 28 findings worth fixing, 7 maybe: `docs/CODE_REVIEW.md`. Nothing is fixed yet. For the review the lab was started at 13:07 (72 s until readings reached Mobius), all 10 Defense Checks passed, then Mobius was stopped for 40 s and Mosquitto for 77 s on purpose. The denied events and alerts between 13:13 and 13:18 come from these tests.
+- **Code review (25 Dec, 13:05 to 13:25):** 33 findings worth fixing, 8 maybe: `docs/CODE_REVIEW.md`. Nothing is fixed yet. For the review the lab was started at 13:07 (72 s until readings reached Mobius), all 10 Defense Checks passed, then Mobius was stopped for 40 s and Mosquitto for 77 s on purpose. The denied events and alerts between 13:13 and 13:18 come from these tests.
 
 - Files on the VM, the Mosquitto configuration and the ACL are the same as in the repository (compared by checksum), and the Control Panel, bridge, sensors and log shipper run the current code since 03:51. No failed units on the VM, 785 MB memory available, disk 48 % used.
 - The lab was stopped and started again with the launcher script at 02:30 (stop 16 s, start 129 s with VM boot until readings reached Mobius). Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge run.

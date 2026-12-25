@@ -37,7 +37,7 @@ Effort: S = up to about 20 lines, M = more than that or several files.
 | 14 | Minimal view: the Export window has white text on white. | Live | Set the dark colours on the window | S |
 | 15 | Docs: wide tables are cut off. In the RTM the evidence and status columns cannot be seen (1,446 of 762 pixels). | Live | Scroll inside the table | S |
 | 16 | Docs: `<!-- live-checkpoint -->` is shown as text, numbered lists start again at 1, links to other documents do nothing, no buttons for Labs 1, 3, 4 and 5. | Live, Run | Small changes in the renderer | S |
-| 17 | three.js and the fonts come from the internet. Without a connection the 3D view is empty, with no message. | Read | Keep local copies (needs a download of about 1.5 MB) | M |
+| 17 | three.js and the fonts come from the internet. With both servers blocked, the 3D area is black, with no message. | Live | Keep local copies (needs a download of about 1.5 MB) | M |
 | 18 | Log and endpoint buttons are built again every second: a click can get lost, the keyboard focus always does. | Run | Write only when the content changed | S |
 | 19 | Grafana: a device "unknown" from an internal timer, normal readings counted as security events, addresses shown as `192_168_56_1`. | Live | Three small changes in `flows.json` and the dashboard | S |
 | 20 | Small ones: Pause then Clear keeps old lines; a failed Start shows no message; a click on a 3D label leaves "Overview" selected; "Grafana Menu" becomes "Menu"; raw Unix times in the Mosquitto log; switches without a name for screen readers; first CSV cell broken in Excel. | Live, Run, Read | One small change each | S |
@@ -55,7 +55,17 @@ Effort: S = up to about 20 lines, M = more than that or several files.
 | 27 | The rules `implausible-value` and `acp-changed` have no automated test. | Read | Two test cases | S |
 | 28 | The log archive holds only events from MQTT. Refusals by nginx and Node-RED alerts are not in it, but `STATE.md` says "every security event". | Read | Correct the sentence, or archive them too | S |
 
-## 4. Maybe
+## 4. Worth doing: motion
+
+| # | Fault | Proof | Fix | Effort |
+|---|---|---|---|---|
+| 29 | A click from the "Broker & Bridge" label to the "Mobius" label moves the camera in a straight line through the cardboard wall. The flight starts at full speed. | Run | Fly around the greenhouse, about 900 ms, slow start and end | M |
+| 30 | 3D labels jump 76 to 138 pixels in one frame at a camera change and at World/Minimal, or appear at once. | Run | Move and fade the labels | M |
+| 31 | With reduced motion, World to Minimal shows a light scene under dark-mode text for about half a second. | Run | No delay for the colours | S |
+| 32 | Defense Checks: "Run all" is red and still for the 35 s of the run, like an error. The green border of a passed check never shows. | Run | Neutral colour with the existing spinner; one selector | S |
+| 33 | Export: CSV to PDF makes the window jump by 48 pixels. Docs: the page collapses to "Loading…" before the new text. | Run | Same height for both; keep the old text until the new one is there | S |
+
+## 5. Maybe
 
 - **Alert evasion:** Node-RED counts ACL denials for each client ID, and the client chooses it. A new ID after 4 attempts avoids the `brute-force` alert. Real, but the fix touches the log shipper, the rule and one Defense Check (M).
 - PowerShell and git run every 10 s in the panel for two values that only the export uses.
@@ -64,17 +74,19 @@ Effort: S = up to about 20 lines, M = more than that or several files.
 - A script to issue a new device certificate, only if a replacement is shown live.
 - `/events` in Node-RED has no login. It can only be reached from the VM and through the tunnel.
 - Interrupted Ubuntu download is used again by `setup-all.ps1`.
+- Fade for switching the 3D view off, for the event labels in 3D and for "Jump to latest".
 
-## 5. Not worth it now
+## 6. Not worth it now
 
 - Splitting the long functions of `scene3d.js`, merging the two setup scripts, removing the few unused CSS rules and variables. Works today, risk before the demo.
 - Rotation of `mosquitto.log` (50 MB) and `onem2m.json` (12 MB in 10 days). The disk has 12 GB free.
 - A queue with retries in the bridge. Too large a change for a demo system.
 - Marking the events of Defense Checks as tests.
+- Animated numbers: they would show values that were never measured. Animations in the launcher: it behaves like a normal Windows program.
 
-## 6. Motion, measured
+## 7. Motion, measured
 
-Chrome, RTX 4060 laptop, 165 Hz screen, live data. Every action below has an animation, for opening and closing.
+Chrome, RTX 4060 laptop, 165 Hz screen, live data. All these actions are animated, Export and Customize also when they close. A second measurement in headless Edge at 1920×1080 gave the same picture: 6.1 to 7.1 ms per frame.
 
 | Action | Average | Worst frame |
 |---|---|---|
@@ -86,9 +98,17 @@ Chrome, RTX 4060 laptop, 165 Hz screen, live data. Every action below has an ani
 | Tabs | 135 to 163 fps | 47 ms |
 | Metrics, Export, Customize | 164 fps | 11 ms |
 
-## 7. Looks wrong, but is right
+The 266 ms pause was seen once and not in the second measurement.
+
+## 8. Looks wrong, but is right
 
 - The bridge has no temperature limit: Node-RED reads MQTT itself and raises the alert.
 - `log_type all` in Mosquitto: ACL denials are logged only at debug level.
 - The launcher reads the port table and does not connect to 8883: a bare connection would be logged as a failed TLS handshake.
 - The baseline files are insecure on purpose.
+
+## 9. Not checked
+
+- Grafana and Node-RED after login. Launcher actions Update and Setup.
+- A new VM build, slower graphics cards, 60 Hz screens, screen readers.
+- The effect of an expired revocation list (known TLS behaviour, not tested).
