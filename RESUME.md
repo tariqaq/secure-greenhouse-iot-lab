@@ -87,7 +87,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 1. **Physical ESP32 Hardware (`SR-13`, hardware on hand):** The Control Panel now also reads readings from MQTT in ESP32 mode; this is untested without a board. First decide how the board reaches the broker, because Mosquitto listens only on the host-only address `192.168.56.1`. Flash the `sensor01` credentials and the DHT22/DHT11 sketch onto the ESP32-S3, turn on the `ESP32` switch in Control Panel (`:8788`), and record live hardware telemetry + disagreement test evidence.
 2. **Demo Enclosure:** Measure the wired board, then build the cardboard greenhouse with https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/ (cut list: `docs/enclosure/README.md`).
-3. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides are ready; the showcase videos show the Control Panel before the redesign), and submit individual confidential Week 14 peer evaluation forms.
+3. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
 Checked against the running system on 25 December 2026. Running state, VM settings and known boot problems: `STATE.md`.

@@ -74,7 +74,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 ## 5. Honest Remaining Items (Deferred Hardware & Upcoming Milestones)
 
 1. **Physical Hardware (`SR-13` / Brief §3 Minimum Architecture — `DEFERRED-HW`):** The current testbed uses two authorized Python sensor simulators (`sensor01`, `sensor02b`). Integrating the physical ESP32-S3 + DHT22 + DHT11 node (and turning on the Control Panel `ESP32` switch) remains required to close `SR-13` once hardware is connected.
-2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), rehearse the Week 13 demo (slides ready; showcase videos show the Control Panel before the redesign), and submit individual confidential Week 14 peer evaluation forms.
+2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), rehearse the Week 13 demo (slides and showcase videos ready), and submit individual confidential Week 14 peer evaluation forms.
 3. **Open points (25 December 2026):** restore over live data not tested; VM disk not encrypted; the setup package still holds unencrypted key copies.
 
 <!-- live-checkpoint -->

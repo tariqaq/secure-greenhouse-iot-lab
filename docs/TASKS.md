@@ -16,7 +16,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; kernel crash on 24 December solved by a restart; 2048 MB and 3 cores since then; watching for slowdowns | `monitoring` |
 | **K — Audit and Fixes** | `root` | 25 findings across panel, bridge, Node-RED and setup scripts; see `STATE.md` for the two known limits | `done` |
 | **L — 3D Speed** | `root` | Fewer draw calls, native refresh rate, 2.1 s transition, no trees in the camera path | `done` |
-| **M — Short Videos** | `root` | 1:28 English and 1:29 Malay, ElevenLabs voices, technical narration | `done` |
+| **M — Short Videos** | `root` | 1:43 English and 1:51 Malay, 1080p at 30 fps, recordings of the current Control Panel, ElevenLabs voices (third version, 25 Dec) | `done` |
 | **N — Second-Laptop Package** | `root` | `share/` guide and scripts, two ZIP files, tested from an empty folder on this laptop | `done` |
 | **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README | `done` |
 | **P — Speaker Slides and Scripts** | `root` | Slides reordered to two for each member, new traceability slide, `docs/presentation/SCRIPT.md` | `done` |
@@ -53,7 +53,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. Of the 8 "maybe" points, three were done on the way and one in part (marked in section 5 there), four stay open.
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
-- [ ] Showcase videos (23 December, outside git): they show the Control Panel before the redesign of 24 December, with the glass greenhouse. Record these scenes again or say in the demo that the video shows an older version.
+- [x] Showcase videos made again on 25 December with the current Control Panel (outside git, `D:\iot_secure_gh\showcase`).
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
 - [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
 - [x] `G04`, `G11` and `G14` accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December 2026).

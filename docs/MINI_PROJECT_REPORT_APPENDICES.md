@@ -68,7 +68,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 | Priority | Horizon | Action Item | Threat / Control Addressed |
 |---|---|---|---|
 | **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-S3 + DHT22 + DHT11** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
-| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (slides ready; showcase videos show the Control Panel before the redesign) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
+| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (slides and showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
 | **P1** | Near-Term Hardening | Measure the host-vs-VM time offset again (VM uses NTP) and keep the Windows clock synchronized | `G05`, `M10` forensic accuracy |
 | **P1** | Near-Term Hardening | Remove the unencrypted keys from the setup package | `G01` |
 | **P1** | Near-Term Hardening | Encrypt the VM disk | `G08` |
