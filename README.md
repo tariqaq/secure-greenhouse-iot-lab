@@ -99,6 +99,7 @@ This prints the plan without changing anything. See the [setup guide](docs/REPRO
 ```powershell
 .local\Scripts\python.exe -m unittest discover -s tests
 node tests/monitoring.test.cjs
+node tests/panel.test.cjs
 ```
 
 `scripts/verify-mqtt.py` and `scripts/verify-platform.py` test the running system, including connections that must be refused.

@@ -19,7 +19,7 @@ The software and simulated Smart Greenhouse Temperature & Humidity Monitoring Sy
 | Docker Monitoring Stack | `monitoring-nodered-1` (`Up`, `healthy`, `:1880` embeddable), `monitoring-grafana-1` (`Up`, `:3000` `GF_SECURITY_ALLOW_EMBEDDING=true` without `X-Frame-Options`, `/api/health` `database: ok`, `/api/org` `401` RBAC intact), `monitoring-influxdb-1` (`Up`) | **PASS** |
 | UFW Segmentation | `22/tcp` & `8443/tcp` ALLOW from `192.168.56.1` only; `7579/tcp` DENY Anywhere; unused nginx `:80` default site removed | **PASS** |
 | Listening Isolation | MySQL `127.0.0.1:3306`, Grafana `127.0.0.1:3000`, Node-RED `127.0.0.1:1880`, nginx `192.168.56.10:8443`, Mosquitto `192.168.56.1:8883` (`1883` closed) | **PASS** |
-| Offline Test Suites | Python `unittest` (`tests/`) **30/30 PASS** (incl. 15 CSV/ZIP & headless Chrome PDF export tests); Node `tests/monitoring.test.cjs` `PASS`; Control Panel `app.js`, `scene3d.js` & `minimal.js` syntax + pipeline/3D harnesses `PASS` (at the audit; 150 Python tests on 25 December 2026) | **PASS** |
+| Offline Test Suites | Python `unittest` (`tests/`) **30/30 PASS** (incl. 15 CSV/ZIP & headless Chrome PDF export tests); Node `tests/monitoring.test.cjs` `PASS`; Control Panel `app.js`, `scene3d.js` & `minimal.js` syntax + pipeline/3D harnesses `PASS` (at the audit; 196 Python tests and two Node test files on 25 December 2026) | **PASS** |
 
 ---
 

@@ -82,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
    - Runs `launcher\greenhouse.ps1 -Action services`, which starts the SSH port-forward (`127.0.0.1:3000` Grafana + `127.0.0.1:1880` Node-RED), Windows `src/logshipper.py`, the sensors and the bridge with normal user rights, and launches the **`netbug`-styled Control Panel + Three.js 3D Greenhouse Twin** at `http://127.0.0.1:8788` (which polls VM telemetry via verified `.local/known_hosts` SSH, embeds live Grafana & Node-RED tabs with native RBAC login, syncs Live/3D Twin visuals to exact sensor/bridge/platform health, auto-scrolls Logs, and exports customizable CSV/ZIP datasets and single-theme A4/Letter PDF/HTML reports using headless Chrome/Edge under git-ignored `.local/chrome-profile` & `.local/export-tmp`).
 
 5. **`verify` (Non-Destructive Checks)**:
-   - Confirms `1883` closed, `8883` open, `8443` open, `7579` blocked externally, Grafana tunnel `3000`, Node-RED tunnel `1880`, and Control Panel `8788` reachable, and runs the offline Python unit test suite (`tests/`).
+   - Confirms `1883` closed, `8883` open, `8443` open, `7579` blocked externally, Grafana tunnel `3000`, Node-RED tunnel `1880`, and Control Panel `8788` reachable, and runs the offline Python unit test suite (`tests/`). The phase ends with an error when a check or a test fails.
 
 The script starts the panel and tunnel for this computer only.
 

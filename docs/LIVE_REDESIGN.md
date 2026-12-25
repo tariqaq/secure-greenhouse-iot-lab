@@ -22,7 +22,7 @@ Status: **in `main`** (approved by the user and merged on 24 December 2026). Req
 | Scene | `#three-canvas-wrap` is the first child of `#view-live`, `position: fixed`, the size of the window, behind all content. No rounded corners, no border |
 | Header | Fixed at the top on Live. Wordmark at the left edge, tabs in the centre, Export and Customize at the right edge. A blur band behind it fades out downwards. The band appears after scrolling starts. Since round 1 the header has the same place on every tab |
 | Hero | Heading, status and buttons top left, readings top right, close to the window edges, so that the greenhouse stays free in the middle. Scrolls away with the page |
-| Events | 320 px panel at the left edge of the first screen, from below the hero to the lower content: counters, then one row for each reading (published, forwarded, stored). The newest 150 readings and 100 denials or alerts stay in the list; it starts empty when the page loads. The button at its top right collapses it to a handle at the left edge; below 1100 px it collapses to its head |
+| Events | 320 px panel at the left edge of the first screen, from below the hero to the lower content: counters, then one row for each reading (published, forwarded, stored). A not-delivered counter shows when it is above 0. The newest 150 readings, 50 undelivered readings and 100 denials or alerts stay in the list; it starts empty when the page loads. The button at its top right collapses it to a handle at the left edge; below 1100 px it collapses to its head |
 | Right column | Overview, Zone A and Zone B in one row, World / Minimal below, 240 px wide, 20 px under the readings. The free area for the camera is the same with Events open or collapsed |
 | Tab changes | View Transitions API: cross-fade of about 340 ms, the pill glides to the active tab. A newer click replaces a running change. Browsers without the API get a short fade |
 | Loading | The scene is built and compiled in small steps and fades in; the page is usable before that. Interface colours change when the scene starts its change |
@@ -37,7 +37,7 @@ Status: **in `main`** (approved by the user and merged on 24 December 2026). Req
 | Buttons on scroll | Both groups of the right column fade out together when the lower content reaches the lower one |
 | Camera | The greenhouse fits the free area by camera zoom and a shifted projection centre. The camera distance does not change for this. The default camera looks down by 21 degrees |
 | Small windows | Below 1100 px the buttons become rows under the hero and scroll with the page; Events stands at the bottom of the first screen |
-| Fonts | Google Sans for text, Google Sans Code for numbers in logs and counters, both from Google Fonts like Inter today. Inter and the system monospace font stay as fallback |
+| Fonts | Google Sans for text, Google Sans Code for numbers in logs and counters, served from local files like Inter and three.js, so the page needs no internet. Inter and the system monospace font stay as fallback |
 | Accessibility | `prefers-reduced-transparency` and browsers without `backdrop-filter` get nearly solid panels. Text contrast at least 4.5:1 for small text in World and Minimal. Reduced motion stops the orbit and the pulsing rings; camera flights still move |
 | Speed | Target: display refresh rate on the RTX 4060 with the page at the top and scrolled down. The scene renders at most 3.7 million pixels. It measures its frame time and sets the level `high`, `medium` or `low` (see round 4) |
 

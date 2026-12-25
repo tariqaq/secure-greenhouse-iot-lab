@@ -38,11 +38,13 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.2 Window
 
-- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact.
+- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact. It also shows the days left on the revocation lists of Mosquitto and nginx; fewer than 14 days fails the check.
+- Start and Update deploy a revocation list that is newer than the one on Mosquitto or nginx.
 - Start encrypts the private key files. Start and Stop copy new VM backups to the laptop, kept 30 days.
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
+- The VM services row counts the services. If a service is not active or a container is not up, it names the first one and how many more, for example `mobius +2 down`.
 - The status is read every 2 s, whoever changed the lab. A row without a reading for 15 s shows `unknown`.
-- Log at the bottom, always visible, with the time of each line, at most 500 lines: every status change, the lines of Start, Stop, Update and Check, and denied packets and alerts from the Control Panel (`/api/events`). Repeated events get a count. Warnings are amber, errors and denials red.
+- Log at the bottom, always visible, with the time of each line, at most 500 lines: every status change, the lines of Start, Stop, Update and Check, and denied packets, undelivered readings (`Not delivered: ...`) and alerts from the Control Panel (`/api/events`). Repeated events get a count. Warnings and undelivered readings are amber, errors and denials red.
 - The window can be resized in width and height.
 - `Greenhouse.exe --background` opens the window behind all others without taking the focus.
 - Tray menu: Open window, Start, Stop, Control Panel, Exit. Exit asks whether to stop the lab when it is running.
@@ -69,7 +71,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 1. `git fetch` at launch and every 30 minutes. The button shows the number of new commits.
 2. On click: stop if there are local changes or the branch cannot fast-forward, and show why. Nothing is overwritten.
 3. The running exe renames itself first, because Windows locks a running program and the pull would fail. Then `git pull --ff-only`, then restart the exe.
-4. Apply only files that changed: Python packages, Mosquitto configuration and ACL (administrator prompt only in this case), and on the VM the Node-RED flow, settings, Compose file, Grafana files, nginx configuration, log shipper, backup and restore scripts, backup timer units, backup certificate and GRUB settings. Each old file is kept as a backup, and nginx is tested with `nginx -t` before it reloads.
+4. Apply only files that changed: Python packages, Mosquitto configuration and ACL (administrator prompt only in this case), and on the VM the Node-RED flow, settings, Compose file, Grafana files, nginx configuration, log shipper, backup and restore scripts, backup timer units, backup certificate, GRUB settings and a newer revocation list. Each old file is kept as a backup, and nginx is tested with `nginx -t` before it reloads.
 5. Never touch `.env`, lab certificates, databases or VM settings. Keys are never replaced: Update only encrypts key files that are still plain and creates the backup key if it is missing.
 
 ## 4. Live events
@@ -83,8 +85,8 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 | Stage | Source | Accepted | Rejected |
 |---|---|---|---|
 | `broker` | New lines of `mosquitto.log`, read every 100 ms | `Received PUBLISH` on `greenhouse/+/telemetry` | ACL denial, TLS failure |
-| `bridge` | Bridge output, already read by the panel | `forwarded` | `rejected or failed`, with its reason |
-| `platform` | New lines of nginx `onem2m.json`, over the open SSH session | `201` with RSC `2001` | `400` without certificate, `403` origin mismatch, RSC `4103` |
+| `bridge` | Bridge output, already read by the panel | `forwarded` | `rejected or failed`, with its reason. `denied` if nginx or Mobius answered `400`, `403` or `429`, otherwise `failed` |
+| `platform` | New lines of nginx `onem2m.json`, over the open SSH session | `201` with RSC `2001` | `400` without certificate or with a refused one, `403` origin mismatch, `429` rate limit, RSC `4103` |
 | `host` | MQTT topic `secmon/greenhouse/events` | none | SSH failure, UFW block, fail2ban ban |
 | `alert` | `docker logs -f` of Node-RED, over the same SSH session | none | `brute-force`, `acp-changed`, `implausible-value`, `rate-anomaly`, `disk-full` |
 
@@ -105,10 +107,10 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 ```
 
 - `stage`: `broker`, `bridge`, `platform`, `host`, `alert`
-- `verdict`: `accepted`, `denied`, `alert`
+- `verdict`: `accepted`, `denied`, `failed` (reading not delivered), `alert`
 - `lane`: `sensor01`, `sensor02b`, `uplink` or `external`
 - `reason`: `ACL denied`, `No certificate`, `Unknown CA`, `Certificate revoked`, `Certificate rejected`, `TLS failed`, `Invalid reading`, `Rate limit`, `Not delivered`, `Origin mismatch`, `Access denied`, `SSH login failed`, `Firewall blocked`, `Address banned`, or the alert rule
-- `/api/state` gains `event_totals`: accepted and denied for each stage, and the rate over the last 10 s.
+- `/api/state` gains `event_totals`: accepted, denied and failed for each stage, and the rate over the last 10 s.
 - `detail` never holds a payload, key or password.
 - Under load the server joins equal events within 100 ms into one with `count` above 1. Totals stay exact.
 - Scene entry point: `window.Greenhouse3D.event(ev)`.
@@ -119,11 +121,12 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 - An accepted packet keeps the current colours and runs to the next stage.
 - A denied packet is red. It travels to the stage that blocked it, breaks into fragments there, and leaves a short label with the reason.
 - A denied packet uses the lane of its verified sender. A sender without a valid certificate has no lane, so its packet originates from the 3D External Client node positioned outside the greenhouse (World and Minimal views). The node is hidden in normal state. It shows only while a denial or a check needs it. Putting it on the `sensor01` lane would blame the wrong device.
+- A certificate that nginx refused is not verified: the source is the address, the lane is `external`, and the name in the certificate is only in `detail`.
 - An alert lights up the VM and shows the rule name for 6 s.
 - Limit: 60 packets in flight. Above that, packets join and show a multiplier. The counters show exact numbers.
 - Packets, fragments and labels come from fixed pools. During 100 events per second the view must hold the refresh rate of the display. (The first plan said below 1.5 ms per frame. The render call already took 3 to 5 ms before this work by the method used here, and it did not get slower.)
 - Works in World and Minimal, in all camera presets, during the transition, and with reduced motion.
-- Full-page 3D view: live accepted and denied totals and rates and the newest-first Events feed are in a collapsible Events panel over the view. The host-only Defense Checks panel is at the end of the page, below the metrics and summary cards.
+- Full-page 3D view: live accepted and denied totals and rates, a not-delivered total when it is above 0, and the newest-first Events feed are in a collapsible Events panel over the view. The host-only Defense Checks panel is at the end of the page, below the metrics and summary cards.
 - Defense Checks (fix of 24 December 2026): Each check passes only with proof: a matching denied event or alert from the live event engine (MQTT, bridge and Node-RED checks), the exact HTTP status and oneM2M code (platform checks), or for `ufw-probe` a timeout on `7579` together with a successful control connection to `8443`. No proof means fail. The result has `passed`/`total` and each button shows pass or fail. `acp-denied` sends `GET` as `Cbridge` (CREATE only there, `403` / RSC `4103`), not `DELETE`.
 
 ## 5. Work packages
