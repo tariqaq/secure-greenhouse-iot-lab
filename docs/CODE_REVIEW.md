@@ -115,16 +115,25 @@ The 266 ms pause was seen once and not in the second measurement.
 
 ## 10. Result of the fixes
 
+Not tested on the lab: 13 (a new VM), 24 (a real failed update), and the deployment of a renewed revocation list (6). These have tests with stand-ins only.
+
 Tested on the running lab on 25 December, from 15:22.
 
 | Finding | Test | Before | After |
 |---|---|---|---|
 | 1 | Forced rotation of `fail2ban.log`, then one ban of the documentation address `203.0.113.9` | 1,233 events for 2 bans | 1 ban event, 1 unban event |
+| 2 | 230 messages of `sensor02b` in 42 s (attack A3) after 10 learned minutes | 62 false alerts in 7 days | `rate-anomaly` 48 s after the start (234/min, mean 11.8), no false alert since 15:22, `sensor01` not affected |
 | 3, 9, 22 | Mobius off for 42 s | "Telemetry streaming.", undelivered readings counted as denied | "Readings not delivered.", 18 not delivered, denied unchanged; launcher: "mobius down" |
 | 5 | Mosquitto off for 30 s | 50 to 60 s until readings came back, 4 refused (outage of 77 s) | 12.6 s, no burst, none refused |
 | 6 | Check | no information | "Revocation list on Mosquitto: 87 days left", the same for nginx |
 | 7, 28 | Defense Checks | no event in Node-RED for the revoked certificate, nothing in the archive | `tls_cert_rejected` with the address, refusals and alerts in the archive, chain intact |
+| 4 | Panel stopped while a page was open | old readings, "live", green tiles | "offline" everywhere, no green light |
+| 12 | One SSH attempt with an unknown key | source "unknown" | source `192.168.56.1`, user `labadmin` |
 | 17 | Page in a browser without access to the internet | 3D area black | page complete, no request to another host |
+| 21 | Stop while SSH on the VM was off | 4 minutes, then an error; Mosquitto kept running | 12 s, power button, all off |
+| 23 | Start while the lab ran | old total | "2 new" |
+| 26 | `scripts/verify-mqtt.py` on the lab | exit code always 0 | T1 to T7 pass, exit code 0; exit code 1 for a failed check only tested with fake clients |
+| 29, 30 | Frames of the flight from "Broker & Bridge" to "Mobius" | through the cardboard wall | around the front, 6.1 ms per frame, longest 6.5 ms |
 | all | Defense Checks | 10 of 10 | 10 of 10 (35.8 s) |
 
 Also fixed, not in the list above:

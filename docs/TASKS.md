@@ -31,14 +31,14 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | **R8 — Defense Checks: Proof of Blocking, No DELETE** | `root`, Sonnet agents | A check passes only with a matching event, alert or exact response; `acp-denied` uses `GET`; pass or fail on each button | `done: 105 Python tests, live 10/10 with proof, forced failures detected; running in the panel since 03:07` |
 | **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs and a real touch screen not tested` |
 | **S — Code Review** | `root`, 15 agents | Whole project: logic, design, speed, dead code, visual faults, motion; main findings tested on the running lab. Results and verdicts: [CODE_REVIEW.md](CODE_REVIEW.md) | `done` |
-| **T — Fixes from the Code Review** | `root`, Opus and Sonnet agents | All 33 findings of [CODE_REVIEW.md](CODE_REVIEW.md), approved by the user on 25 December, 15:00. Order of the work: files, not numbers. The table below shows the state | `in progress` |
+| **T — Fixes from the Code Review** | `root`, Opus and Sonnet agents | All 33 findings of [CODE_REVIEW.md](CODE_REVIEW.md), approved by the user on 25 December, 15:00. Order of the work: files, not numbers. Two waves of agents: 6 for the fixes, 8 to check them. The table below shows the state | `done` |
 
 ## Fixes from the Code Review (25 December 2026)
 
 | Area | Findings | State |
 |---|---|---|
 | Sensors, bridge, log shipper | 1, 5, 12, 26 | done, tested live |
-| Node-RED, Grafana, nginx | 2, 7, 19, 27 | done, live test of the message flood (A3) open |
+| Node-RED, Grafana, nginx | 2, 7, 19, 27 | done, tested live |
 | Control Panel server, report, archive | 3, 7, 9, 10, 11, 20, 28 | done, tested live |
 | Control Panel page | 3, 4, 8, 11, 14 to 18, 20, 31 to 33 | done, tested live |
 | 3D view | 3, 20, 29, 30 | done, tested live |
