@@ -124,7 +124,7 @@ Tested on the running lab on 25 December, from 15:22.
 | Finding | Test | Before | After |
 |---|---|---|---|
 | 1 | Forced rotation of `fail2ban.log`, then one ban of the documentation address `203.0.113.9` | 1,233 events for 2 bans | 1 ban event, 1 unban event |
-| 2 | 230 messages of `sensor02b` in 42 s (attack A3) after 10 learned minutes | 62 false alerts in 7 days | `rate-anomaly` 48 s after the start (234/min, mean 11.8), no false alert from 15:22 to 16:41, `sensor01` not affected |
+| 2 | 230 messages of `sensor02b` in 42 s (attack A3) after 10 learned minutes | 62 false alerts in 7 days | `rate-anomaly` 48 s after the start (234/min, mean 11.8), no false alert from 15:22 to 19:13, `sensor01` not affected |
 | 3, 9, 22 | Mobius off for 42 s | "Telemetry streaming.", undelivered readings counted as denied | "Readings not delivered.", 18 not delivered, denied unchanged; launcher: "mobius down" |
 | 5 | Mosquitto off for 30 s | 50 to 60 s until readings came back, 4 refused (outage of 77 s) | 12.6 s, no burst, none refused |
 | 6 | Check | no information | "Revocation list on Mosquitto: 87 days left", the same for nginx |

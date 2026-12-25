@@ -53,6 +53,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. Of the 8 "maybe" points, three were done on the way and one in part (marked in section 5 there), four stay open.
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
+- [ ] Showcase videos (23 December, outside git): they show the Control Panel before the redesign of 24 December, with the glass greenhouse. Record these scenes again or say in the demo that the video shows an older version.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
 - [x] Risk assessment `G01` to `G14` redone against the running system, same values in Lab 6, appendix and threat model file (25 December 2026).
 - [x] `G04`, `G11` and `G14` accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December 2026).
@@ -65,7 +66,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
 - [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
 - [ ] Decide how the ESP32 reaches the broker: Mosquitto listens only on the host-only address `192.168.56.1`, which a board on Wi-Fi cannot reach. A second listener needs a firewall rule, a certificate name and a review of `G03`, `G07` and `G09`.
-- [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides and showcase videos ready), and individual Week 14 peer evaluation forms.
+- [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
 Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
