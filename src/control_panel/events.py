@@ -285,7 +285,9 @@ def parse_platform(line: str):
         reason = "Origin mismatch"
     else:
         return None
-    return event("platform", "denied", cn or src, "external" if unverified else lane_of(cn), reason, request)
+    if unverified:  # the name in a refused certificate is whatever the client wrote
+        return event("platform", "denied", src, "external", reason, f"CN={cn or '-'} {request}")
+    return event("platform", "denied", cn or src, lane_of(cn), reason, request)
 
 
 def parse_alerts(line: str) -> list:

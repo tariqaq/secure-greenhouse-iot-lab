@@ -14,13 +14,13 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
 ## Multi-Layer Ingestion & Detection Flows (`flows.json`)
 
 - **Gateway MQTT (`secmon/+/events`)**: Windows Mosquitto (`src/logshipper.py`) and Ubuntu host (`greenhouse-logshipper.service` for `sshd`/`ufw`/`fail2ban`, `sudo` commands as `admin_command`, disk usage as `disk_usage`) ship classified JSON events over mTLS `:8883` (`logshipper.crt`). Node-RED subscribes with `dashboard.crt` (`DASHBOARD_PKI_DIR` mounted `:ro` at `/pki`).
-- **Platform Nginx (`/logs/nginx/onem2m.json`)**: Polled every 2 s (`:ro` mount of `/var/log/nginx`) to classify `tls_no_client_cert`, `cse_denied` (`4103`), `cse_origin_mismatch` (`403`), `cse_acp_change`, and `cse_delete`. After a restart, reading begins at the end of the file.
+- **Platform Nginx (`/logs/nginx/onem2m.json`)**: Polled every 2 s (`:ro` mount of `/var/log/nginx`) to classify `tls_no_client_cert`, `tls_cert_rejected` (revoked, expired or another CA, from `ssl_client_verify`), `rate_limited` (`429`), `cse_denied` (`4103`), `cse_origin_mismatch` (`403`), `cse_acp_change`, and `cse_delete`. After a restart, reading begins at the end of the file.
 - **Platform Mobius Notifications (`POST /onem2m/notify`)**: Replies `HTTP 200` + `X-M2M-Rsc: 2000`, ignores `vrq: true` verification handshakes, and raises critical `acp-changed` alerts on Mobius ACP subscription updates.
-- **Telemetry Stream (`greenhouse/+/telemetry`)**: Tracks per-device message rates on 60-second ticks (including zero-count intervals for known devices), evaluates Welford z-score `rate-anomaly` after `n >= 10` warmup intervals (`count > mean + 3*sd`), and raises `implausible-value` alerts outside `[-10, 60] °C`. After a Node-RED restart, `rate-anomaly` needs 10 minutes of data again.
+- **Telemetry Stream (`greenhouse/+/telemetry`)**: Counts messages per device on 60-second ticks and raises `implausible-value` alerts outside `[-10, 60] °C`. `rate-anomaly` is a Welford z-score rule: after `n >= 10` learned minutes it alerts on `count - 0.5 > mean + 3*sd`, with `sd` at least 1. Minutes without messages and minutes above the limit are not learned. While the rate stays high, the alert repeats once an hour. The new rate is never accepted by itself, because a long flood would then become normal: after an intended faster interval, restart Node-RED. After a restart, `rate-anomaly` needs 10 minutes of data again; a flood in these minutes is learned.
 - **Disk Full**: The VM log shipper checks the disk every 60 s. From 80 % used, Node-RED raises `disk-full` (warning, critical from 90 %).
-- **Brute-Force Correlation**: Emits `brute-force` alert on the 5th auth/TLS/ACL/SSH/origin/ACP failure per `source` within a rolling 60-second window. For nginx events the source is the verified certificate name, not the origin that the client claims.
-- **InfluxDB Measurements**: Writes normalized `secevents` (`type`, `source`, `identity`, `layer`, `count`, `detail`), `alerts` (`rule`, `severity`, `source`, `count`, `detail`), and `rates` (`device`, `count`) to bucket `security` (`720h0m0s` / 30-day retention).
-- **Offline Verification**: `node tests/monitoring.test.cjs` and `.local/Scripts/python.exe -m unittest tests/test_logshipper.py` validate all classification, brute-force, `vrq`, nginx `4103`-before-`403`, and Welford z-score logic.
+- **Brute-Force Correlation**: Emits `brute-force` alert on the 5th auth/TLS/ACL/SSH/origin/ACP failure per `source` within a rolling 60-second window. For nginx events the source is the verified certificate name, not the origin that the client claims. For a refused certificate the source is the address, and the unverified name is only in `detail`. `rate_limited` does not count: it is a matter of volume, not a failed login.
+- **InfluxDB Measurements**: Writes normalized `secevents` (`type`, `source`, `identity`, `layer`, `count`, `detail`), `alerts` (`rule`, `severity`, `source`, `count`, `detail`), and `rates` (`device`, `count`) to bucket `security` (`720h0m0s` / 30-day retention), with nanosecond precision. The 60-second tick writes only `rates`, `telemetry_rate` and alerts. Tag values keep letters, digits, `_`, `-` and `.`; other characters become `_`.
+- **Offline Verification**: `node tests/monitoring.test.cjs` and `.local/Scripts/python.exe -m unittest tests/test_logshipper.py` validate all classification, brute-force, `vrq`, nginx certificate, `429` and `4103`-before-`403`, Welford z-score, `implausible-value`, `acp-changed` and dashboard query logic.
 
 ## Retention & Backups (`backup.sh`)
 
@@ -51,7 +51,13 @@ This isolated lab stack runs **Node-RED 5.0.10**, **InfluxDB 2.7** (`720h0m0s` /
   ```
   It restores into a scratch database and a scratch bucket, prints one result line for each and removes both. Delete the decrypted files afterwards.
 - **Real restore** (not tested): decrypt, copy the files to the VM.
-  1. MySQL: stop Mobius, then `gunzip -c mobiusdb.sql.gz | sudo mysql mobiusdb`. Start Mobius.
+  1. MySQL: stop Mobius, run the command below in the folder of the files, start Mobius. MySQL `root` has a password; the command reads it from `/etc/greenhouse/mobius-secret.json` and does not print it.
+     ```bash
+     sudo bash -c 'set -euo pipefail
+     MYSQL_PWD="$(python3 -c "import json; print(json.load(open(\"/etc/greenhouse/mobius-secret.json\"))[\"dbpass\"])")"
+     export MYSQL_PWD
+     gunzip -c mobiusdb.sql.gz | mysql -h 127.0.0.1 -u root mobiusdb'
+     ```
   2. InfluxDB: unpack `influxdb-security.tar.gz`, `docker cp` the folder into `monitoring-influxdb-1`. Stop Node-RED, delete the bucket `security`, run `influx restore <folder> --bucket security` with the admin token, start Node-RED. A new bucket has a new ID, so check token permissions.
   3. Delete the decrypted files.
 

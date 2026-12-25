@@ -120,7 +120,8 @@ class OtherParserTests(unittest.TestCase):
         self.assertIsNone(events.parse_platform(nginx("dashboard", "Cdashboard", "GET", "/Mobius/sensor01", 200, "2000")))
         self.assertIsNone(events.parse_platform("half a li"))
         revoked = events.parse_platform(nginx("sensor02", "Csensor02", "GET", "/Mobius/sensor01/telemetry", 400, ""))
-        self.assertEqual((revoked["reason"], revoked["source"], revoked["lane"]), ("Certificate rejected", "sensor02", "external"))
+        self.assertEqual((revoked["reason"], revoked["source"], revoked["lane"]), ("Certificate rejected", "192.168.56.1", "external"))
+        self.assertTrue(revoked["detail"].startswith("CN=sensor02 GET /Mobius/"))
 
     def test_alerts(self):
         for rule in ("brute-force", "acp-changed", "implausible-value", "rate-anomaly"):

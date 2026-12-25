@@ -38,7 +38,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | Area | Findings | State |
 |---|---|---|
 | Sensors, bridge, log shipper | 1, 5, 12, 26 | code and tests done, live test open |
-| Node-RED, Grafana, nginx | 2, 7, 19, 27 | in progress |
+| Node-RED, Grafana, nginx | 2, 7, 19, 27 | code and tests done, live test open |
 | Control Panel server, report, archive | 3, 7, 9, 10, 11, 20, 28 | code and tests done, live test open |
 | Control Panel page | 3, 4, 8, 11, 14 to 18, 20, 31 to 33 | in progress |
 | 3D view | 3, 20, 29, 30 | in progress |

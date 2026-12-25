@@ -22,7 +22,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\" or r.type == \"tls_no_client_cert\" or r.type == \"cse_origin_mismatch\" or r.type == \"ssh_auth_failure\" or r.type == \"fail2ban_ban\") |> group(columns: [\"type\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"auth_failure\" or r.type == \"tls_failure\" or r.type == \"tls_no_client_cert\" or r.type == \"tls_cert_rejected\" or r.type == \"acl_denied\" or r.type == \"cse_denied\" or r.type == \"cse_origin_mismatch\" or r.type == \"ssh_auth_failure\" or r.type == \"fail2ban_ban\") |> group(columns: [\"type\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
         }
       ]
     },
@@ -43,7 +43,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"acl_denied\" or r.type == \"cse_denied\" or r.type == \"cse_origin_mismatch\") |> group(columns: [\"source\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> filter(fn: (r) => r.type == \"acl_denied\" or r.type == \"cse_denied\" or r.type == \"cse_origin_mismatch\" or r.type == \"rate_limited\") |> group(columns: [\"identity\"]) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)"
         }
       ]
     },
@@ -106,7 +106,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> group(columns: [\"source\", \"layer\"]) |> last() |> group() |> keep(columns: [\"source\", \"layer\", \"_time\"]) |> sort(columns: [\"_time\"], desc: true)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\" and r.source != \"unknown\") |> last() |> group(columns: [\"source\", \"layer\"]) |> sort(columns: [\"_time\"]) |> last() |> group() |> keep(columns: [\"source\", \"layer\", \"_time\"]) |> sort(columns: [\"_time\"], desc: true)"
         }
       ]
     },
@@ -142,7 +142,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\") |> group(columns: [\"layer\"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"secevents\" and r._field == \"count\" and r.type != \"telemetry\" and r.type != \"rate_tick\") |> group(columns: [\"layer\"]) |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)"
         }
       ]
     }
