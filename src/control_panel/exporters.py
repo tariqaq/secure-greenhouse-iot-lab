@@ -146,7 +146,7 @@ LAB_COMPLIANCE_ROWS = (
         "Monitoring, Wave 3 Alerting & IR Drill",
         "Node-RED -> InfluxDB 2.7 (30d) -> Grafana 11.4.0 (RBAC); 4 alert rules <60s on 18 Dec (A5 0.24s, A2 0.55s, A6 <1s, A4 2.04s, A3 58.0s); disk-full alert 46s on 25 Dec; layered CRL drill.",
         "PASS",
-        "18 Dec 2026",
+        "18 and 25 Dec 2026",
     ),
     (
         "SR-13",
@@ -632,6 +632,17 @@ def _get_dataset_table(
     raise ValueError(f"Unknown dataset: {dataset}")
 
 
+def _plain_cell(value: Any) -> Any:
+    """Log text can come from an attacker. A spreadsheet runs a cell that starts like a formula, so mark it as text."""
+    if not isinstance(value, str) or value[:1] not in ("=", "+", "-", "@", "\t", "\r"):
+        return value
+    try:
+        float(value)
+        return value
+    except ValueError:
+        return "'" + value
+
+
 def _write_csv_bytes(
     headers: list[str],
     rows: list[list[str]],
@@ -643,7 +654,7 @@ def _write_csv_bytes(
             buf.write(f"# {meta}\r\n")
     writer = csv.writer(buf, dialect="excel", lineterminator="\r\n")
     writer.writerow(headers)
-    writer.writerows(rows)
+    writer.writerows([_plain_cell(cell) for cell in row] for row in rows)
     return buf.getvalue().encode("utf-8")
 
 
@@ -1040,7 +1051,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
                 ("Zone A, sensor01", reading("sensor01")),
                 ("Zone B, sensor02b", reading("sensor02b")),
                 ("Forwarded", f"{fwd:,}"),
-                ("Rejected", _state(f"{rej:,}", not rej)),
+                ("Denied", _state(f"{rej:,}", not rej)),
                 ("Not delivered", _state(f"{failed:,}", not failed)),
                 ("VM services", _state(f"{services_up} of {len(services)} active", services_up == len(services) and bool(services))),
                 ("Containers", _state(f"{boxes_up} of {len(boxes)} up", boxes_up == len(boxes) and bool(boxes))),

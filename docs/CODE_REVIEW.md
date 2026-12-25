@@ -1,6 +1,6 @@
 # Code Review, 25 December 2026
 
-Status: **review only, nothing is fixed yet.** The project owner decides what is done. Progress: `docs/TASKS.md`.
+Status: **all 33 findings are fixed in the code** (25 December, 15:04 to 15:30, commits after `a65d676`). The tables below describe the state before the fixes. Results of the live tests: section 10. The points under "Maybe" stay open unless section 10 names them. Progress: `docs/TASKS.md`.
 
 ## How it was done
 
@@ -112,3 +112,22 @@ The 266 ms pause was seen once and not in the second measurement.
 - Grafana and Node-RED after login. Launcher actions Update and Setup.
 - A new VM build, slower graphics cards, 60 Hz screens, screen readers.
 - The effect of an expired revocation list (known TLS behaviour, not tested).
+
+## 10. Result of the fixes
+
+Tested on the running lab on 25 December, from 15:22.
+
+| Finding | Test | Before | After |
+|---|---|---|---|
+| 1 | Forced rotation of `fail2ban.log`, then one ban of the documentation address `203.0.113.9` | 1,233 events for 2 bans | 1 ban event, 1 unban event |
+| 3, 9, 22 | Mobius off for 42 s | "Telemetry streaming.", undelivered readings counted as denied | "Readings not delivered.", 18 not delivered, denied unchanged; launcher: "mobius down" |
+| 5 | Mosquitto off for 30 s | 50 to 60 s until readings came back, 4 refused (outage of 77 s) | 12.6 s, no burst, none refused |
+| 6 | Check | no information | "Revocation list on Mosquitto: 87 days left", the same for nginx |
+| 7, 28 | Defense Checks | no event in Node-RED for the revoked certificate, nothing in the archive | `tls_cert_rejected` with the address, refusals and alerts in the archive, chain intact |
+| 17 | Page in a browser without access to the internet | 3D area black | page complete, no request to another host |
+| all | Defense Checks | 10 of 10 | 10 of 10 (35.8 s) |
+
+Also fixed, not in the list above:
+
+- CSV export: log text that starts with `=`, `+`, `-` or `@` is marked as text. An attacker chooses parts of this text, for example the client name in Mosquitto, and a spreadsheet would run it as a formula.
+- From "Maybe": an interrupted Ubuntu download is not used again, 30 frames per second without focus, fades for the 3D event labels, for "Jump to latest" and for switching the 3D view off.

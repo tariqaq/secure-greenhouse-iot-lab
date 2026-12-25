@@ -281,7 +281,7 @@ class ServerTests(unittest.TestCase):
     def test_vm_lines(self):
         hub = events.EventHub()
         with mock.patch.object(server, "HUB", hub):
-            cache = server.TelemetryCache(start_thread=False)
+            cache = server.TelemetryCache()
             cache._vm_line(json.dumps({"event": "nginx", "line": nginx("", "", "GET", "/Mobius", 400, "")}))
             cache._vm_line(json.dumps({"follow": {"nginx": True, "nodered": False}, "uptime_s": 1}))
         self.assertEqual(hub.after(0)[0]["stage"], "platform")
@@ -317,13 +317,13 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(space["cmd"](["sudo", "docker", "ps"]), "")
 
     def test_port_table_probe_has_no_latency(self):
-        cache = server.TelemetryCache(start_thread=False)
+        cache = server.TelemetryCache()
         with mock.patch.object(server, "_is_local_tcp_listening", return_value=True):
             probe = cache._probe_tcp(server.PROBES[0])
         self.assertEqual((probe["up"], probe["latency_ms"]), (True, None))
 
     def test_collector_goes_on_after_an_error(self):
-        cache = server.TelemetryCache(start_thread=False)
+        cache = server.TelemetryCache()
         calls = []
 
         def collect(tick):

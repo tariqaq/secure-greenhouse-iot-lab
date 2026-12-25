@@ -21,6 +21,7 @@ LAB_COMMANDS = {
     "/usr/bin/docker logs -f --since 0s monitoring-nodered-1",
     "/usr/bin/docker logs --tail 500 monitoring-nodered-1",
     "/usr/bin/docker ps --format {{.Names}}",
+    "/usr/bin/cat /etc/greenhouse/pki/revoked.crl",
     "/usr/bin/true",
 }
 # Anchored at the start of the sshd message: the user name in it is chosen by the client.

@@ -414,7 +414,7 @@ class LiveStateTests(unittest.TestCase):
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Telemetry Streaming")
 
     def test_clear_hides_collected_lines_only(self):
-        cache = server.TelemetryCache(start_thread=False)
+        cache = server.TelemetryCache()
         cache.data["ext_logs"]["mosquitto"] = ["a", "b"]
         cache.clear_logs("mosquitto")
         self.assertEqual(cache.get()["ext_logs"]["mosquitto"], [])
@@ -456,6 +456,11 @@ class RecordedResultTests(unittest.TestCase):
         self.assertEqual(entry[:5], time.strftime("%H:%M"))
         row = exporters._parse_generic_log_entry(entry, "bridge", "unix")
         self.assertLess(abs(float(row["timestamp"]) - time.time()), 5)
+
+    def test_csv_cells_are_never_formulas(self):
+        rows = [["=cmd|' /C calc'!A0", "@SUM(1+1)", "+1+cmd", "-2+3+cmd", "-4.5", "+3", "a=b", 7]]
+        line = exporters._write_csv_bytes(["h"], rows).decode().split("\r\n")[1]
+        self.assertEqual(line, "'=cmd|' /C calc'!A0,'@SUM(1+1),'+1+cmd,'-2+3+cmd,-4.5,+3,a=b,7")
 
     def test_export_reads_git_when_it_is_asked_for(self):
         with mock.patch.object(server.CACHE, "_probe_git", return_value={"head": "abc1234", "branch": "b"}):

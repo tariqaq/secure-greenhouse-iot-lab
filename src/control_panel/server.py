@@ -589,7 +589,7 @@ VM_OFFLINE = {"online": False, "cpu_pct": 0.0, "ram_used_mb": 0, "ram_total_mb":
 class TelemetryCache:
     """Non-blocking background collector so GET /api/state stays <20ms."""
 
-    def __init__(self, start_thread: bool = True):
+    def __init__(self):
         self.lock = threading.Lock()
         self._prev_cpu_times = None
         self._cached_logshipper = False
@@ -611,8 +611,6 @@ class TelemetryCache:
         self._vm_proc = None
         self._vm_follow = {}
         self._stop = threading.Event()
-        if start_thread:
-            self.start()
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
@@ -885,7 +883,7 @@ class TelemetryCache:
 
 HUB = events.EventHub()
 MANAGER = ProcessManager()
-CACHE = TelemetryCache(start_thread=False)  # main() starts the collectors
+CACHE = TelemetryCache()  # main() starts the collectors
 CHECKS = security_checks.SecurityCheckRunner(pki_dir=PKI_DIR, hub=HUB)
 BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES)
 MQTT_EVENTS = None
