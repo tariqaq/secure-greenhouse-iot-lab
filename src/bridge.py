@@ -72,6 +72,32 @@ def validate_payload(topic, raw, allowed_devices):
     return {key: data[key] for key in ("device", "temperature", "hum", "unit", "ts")}
 
 
+def watch_connection(client):
+    """Subscribes on each connection; prints one line when the broker is lost and one when it is back."""
+    down = False
+
+    def report(line, failed):
+        nonlocal down
+        if failed != down:
+            down = failed
+            print(line, flush=True)
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        if reason_code == 0:
+            client.subscribe("greenhouse/+/telemetry", qos=1)
+        else:
+            report(f"MQTT connection refused: {reason_code}", True)
+
+    def on_subscribe(client, userdata, mid, reason_codes, properties):
+        failed = [code for code in reason_codes if code.is_failure]
+        report(f"MQTT subscribe failed: {failed[0]}" if failed else "MQTT connected", bool(failed))
+
+    client.on_connect = on_connect
+    client.on_subscribe = on_subscribe
+    client.on_disconnect = lambda client, userdata, flags, reason_code, properties: report("MQTT connection lost", True)
+    client.reconnect_delay_set(1, 15)
+
+
 def main():
     allowed = set(os.environ["ALLOWED_DEVICES"].split(","))
     session = keystore.https_session(os.environ["CSE_CA"], os.environ["CSE_CERT"], os.environ["CSE_KEY"])
@@ -94,10 +120,7 @@ def main():
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="bridge")
     client.tls_set(os.environ["MQTT_CA"], os.environ["MQTT_CERT"], os.environ["MQTT_KEY"], tls_version=ssl.PROTOCOL_TLS_CLIENT, keyfile_password=keystore.password_for(os.environ["MQTT_KEY"]) or "")
     client.on_message = on_message
-    def on_connect(client, userdata, flags, reason_code, properties):
-        if reason_code == 0:
-            client.subscribe("greenhouse/+/telemetry", qos=1)
-    client.on_connect = on_connect
+    watch_connection(client)
     client.connect(os.getenv("MQTT_HOST", "192.168.56.1"), int(os.getenv("MQTT_PORT", "8883")))
     client.loop_forever()
 

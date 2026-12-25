@@ -1,6 +1,9 @@
 """Tail Mosquitto or Ubuntu journal/fail2ban logs and publish classified events. Requires paho-mqtt 2.x."""
 import argparse
+import itertools
 import json
+import os
+import queue
 import re
 import shutil
 import ssl
@@ -17,8 +20,17 @@ LAB_COMMANDS = {
     "/usr/bin/docker ps --format {{.Names}}|{{.Status}}|{{.Image}}",
     "/usr/bin/docker logs -f --since 0s monitoring-nodered-1",
     "/usr/bin/docker logs --tail 500 monitoring-nodered-1",
+    "/usr/bin/docker ps -q",
     "/usr/bin/true",
 }
+# Anchored at the start of the sshd message: the user name in it is chosen by the client.
+SSH_FAILURE = re.compile(
+    r"^(?:\w{3} +\d+ [\d:]+ \S+ |\S+ \S+ )?(?:sshd(?:-session)?(?:\[\d+\])?: )?(?:error: )?"
+    r"(?:Failed (?:password for (?:invalid user )?|\S+ for invalid user )|Invalid user |"
+    r"maximum authentication attempts exceeded for invalid user |Disconnect(?:ed from|ing) invalid user |"
+    r"Connection closed by (?:authenticating|invalid) user )", re.I)
+# The greedy user group leaves the last "<address> port N", which sshd wrote itself.
+SSH_PEER = re.compile(r"(.*) (\S+) port \d+")
 
 
 def classify(line):
@@ -28,6 +40,8 @@ def classify(line):
         if (user, run_as) == ("labadmin", "root") and command.rstrip() in LAB_COMMANDS:
             return None
         return "admin_command"
+    if SSH_FAILURE.match(line):
+        return "ssh_auth_failure"
     text = line.lower()
     if re.search(r"denied (?:publish|subscribe)|not authorised|not authorized|acl.*denied", text):
         return "acl_denied"
@@ -69,6 +83,11 @@ def parse_event(line, layer=None):
     source = next((m.group(1) for p in source_patterns if (m := re.search(p, line, re.I))), "unknown")
     identity = next((m.group(1) for p in id_patterns if (m := re.search(p, line, re.I))), source)
     raw = line.rstrip()
+    ssh = SSH_FAILURE.match(line) if kind == "ssh_auth_failure" else None
+    peer = SSH_PEER.match(line, ssh.end()) if ssh else None
+    if peer:
+        source = peer.group(2)
+        identity = peer.group(1).removesuffix(" from") or source
     if kind == "admin_command":
         sudo = SUDO.match(line)
         source = identity = sudo.group(1)
@@ -122,26 +141,52 @@ def disk_percent(path="/"):
     return round(100 * usage.used / (usage.used + usage.free))  # as df shows it
 
 
+def _read_file(log_path, ino, pos):
+    """New bytes of the file with this inode, also after it was renamed inside its folder."""
+    for path in itertools.chain([log_path], log_path.parent.glob(log_path.stem + "*")):
+        try:
+            with path.open("rb") as stream:  # not kept open: Windows could not rename the file
+                if os.fstat(stream.fileno()).st_ino == ino:
+                    stream.seek(pos)
+                    return stream.read(1 << 20)
+        except OSError:
+            pass
+    return b""
+
+
 def _iter_lines(log_path, from_start=False):
     if str(log_path) == "-":
         for line in sys.stdin:
             yield line
         return
-    with log_path.open("r", encoding="utf-8", errors="replace") as stream:
-        if not from_start:
-            stream.seek(0, 2)
-        while True:
-            pos = stream.tell()
-            line = stream.readline()
-            if not line:
-                try:
-                    if log_path.stat().st_size < pos:
-                        stream.seek(0)
-                except OSError:
-                    pass
-                time.sleep(0.5)
-                continue
-            yield line
+    ino, pos, partial = None, 0, b""
+    try:
+        info = log_path.stat()
+        ino, pos = info.st_ino, 0 if from_start else info.st_size
+    except OSError:
+        pass
+    while True:
+        try:
+            info = log_path.stat()
+        except OSError:
+            info = None
+        replaced = info is not None and info.st_ino != ino
+        if info is not None and not replaced and info.st_size < pos:  # truncated
+            pos, partial = 0, b""
+        data = b"" if ino is None else _read_file(log_path, ino, pos)
+        pos += len(data)
+        *lines, partial = (partial + data).split(b"\n")
+        for line in lines:
+            yield line.rstrip(b"\r").decode("utf-8", "replace")
+        if data:
+            continue
+        # The writer may use the old file until the new one gets its first bytes.
+        if replaced and info.st_size:
+            if partial:
+                yield partial.decode("utf-8", "replace")
+            ino, pos, partial = info.st_ino, 0, b""
+            continue
+        time.sleep(0.5)
 
 
 def _iter_journal():
@@ -156,6 +201,24 @@ def _iter_journal():
     assert proc.stdout is not None
     for line in proc.stdout:
         yield line
+
+
+def run_readers(readers, ship):
+    """Runs ship(lines) for each (name, lines). Only stdin may end; any other reader that ends is an error."""
+    ended = queue.Queue()
+
+    def run(name, lines):
+        try:
+            ship(lines)
+        finally:
+            ended.put(name)
+
+    for reader in readers:
+        threading.Thread(target=run, args=reader, daemon=True).start()
+    for _ in readers:
+        name = ended.get()
+        if name != "-":
+            raise RuntimeError(f"reader ended: {name}")
 
 
 def main():
@@ -212,21 +275,13 @@ def main():
                 publish(disk_event(percent, args.topic_host))
             time.sleep(60)
 
-    threads = []
-    for item in log_list:
-        target = "-" if item == "-" else Path(item)
-        t = threading.Thread(target=ship_stream, args=(_iter_lines(target, from_start=args.from_start),), daemon=True)
-        t.start()
-        threads.append(t)
+    readers = [(item, _iter_lines("-" if item == "-" else Path(item), from_start=args.from_start)) for item in log_list]
     if args.journal:
-        t = threading.Thread(target=ship_stream, args=(_iter_journal(),), daemon=True)
-        t.start()
-        threads.append(t)
+        readers.append(("journalctl", _iter_journal()))
     if args.disk:
         threading.Thread(target=watch_disk, daemon=True).start()
     try:
-        for t in threads:
-            t.join()
+        run_readers(readers, ship_stream)
     finally:
         client.loop_stop()
         client.disconnect()

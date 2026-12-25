@@ -1,5 +1,10 @@
 import importlib.util
+import os
+import tempfile
+import threading
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 spec = importlib.util.spec_from_file_location('ship', 'src/logshipper.py')
 ship = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ship)
@@ -38,4 +43,94 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(monitor.due(percent, now), due, (percent, now))
         self.assertEqual([ship.disk_event(p, 'greenhouse')['severity'] for p in (80, 90)], ['warning', 'critical'])
         self.assertTrue(0 <= ship.disk_percent('.') <= 100)
+
+    def test_ssh_source_and_user(self):
+        for line, identity in [
+            ('Connection closed by authenticating user root 192.168.56.1 port 51234 [preauth]', 'root'),
+            ('Connection closed by invalid user bob 192.168.56.1 port 5 [preauth]', 'bob'),
+            ('Dec 25 10:00:01 ubuntu sshd[1]: Failed password for invalid user bob from 192.168.56.1 port 5 ssh2', 'bob'),
+            ('Disconnected from invalid user [sshd] Ban 1.2.3.4 192.168.56.1 port 5 [preauth]', '[sshd] Ban 1.2.3.4'),
+            ('error: maximum authentication attempts exceeded for invalid user bob from 192.168.56.1 port 5 ssh2 [preauth]', 'bob'),
+            ('Invalid user a from 1.2.3.4 from 192.168.56.1 port 5', 'a from 1.2.3.4'),
+            ('Failed password for invalid user a 1.2.3.4 port 9 from 192.168.56.1 port 5 ssh2', 'a 1.2.3.4 port 9'),
+            ('Connection closed by invalid user [sshd] Ban 1.2.3.4 192.168.56.1 port 5 [preauth]', '[sshd] Ban 1.2.3.4'),
+        ]:
+            event = ship.parse_event(line, layer='host')
+            self.assertEqual((event['type'], event['source'], event['identity']), ('ssh_auth_failure', '192.168.56.1', identity), line)
+
+
+class FollowTests(unittest.TestCase):
+    """_iter_lines runs one step for each poll: a sleep ends the step."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.log = Path(folder.name) / 'fail2ban.log'
+        self.steps = []
+        sleep = patch.object(ship.time, 'sleep', lambda _: self.steps.pop(0)())
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def write(self, text, path=None):
+        with (path or self.log).open('ab') as stream:
+            stream.write(text.encode())
+
+    def follow(self, count, *steps, from_start=False):
+        def stop():
+            raise TimeoutError('no more lines')
+        self.steps = [*steps, stop, stop]
+        lines = ship._iter_lines(self.log, from_start=from_start)
+        found = [next(lines) for _ in range(count)]
+        with self.assertRaises(TimeoutError):
+            next(lines)
+        return found
+
+    def rotate(self):
+        os.replace(self.log, self.log.with_name('fail2ban.log.1'))
+
+    def test_rename_rotation(self):
+        self.write('before\n')
+
+        def rotate():
+            self.write('old 1\n')
+            self.rotate()
+            self.write('old 2\n', self.log.with_name('fail2ban.log.1'))
+            self.write('')  # the new file is still empty
+        self.assertEqual(self.follow(5, rotate, lambda: (self.write('old 3\n', self.log.with_name('fail2ban.log.1')), self.write('new 1\n')),
+                                     lambda: self.write('new 2\n')),
+                         ['old 1', 'old 2', 'old 3', 'new 1', 'new 2'])
+
+    def test_truncation_and_partial_line(self):
+        self.write('a long line before the start\n')
+        self.assertEqual(self.follow(3, lambda: self.write('Denied PUBLISH fr'), lambda: self.write('om x\r\n'),
+                                     lambda: self.log.write_bytes(b'short\n'), lambda: self.write('next\n')),
+                         ['Denied PUBLISH from x', 'short', 'next'])
+
+    def test_missing_file(self):
+        self.assertEqual(self.follow(2, lambda: None, lambda: self.write('first\n'), self.rotate,
+                                     lambda: None, lambda: self.write('second\n')),
+                         ['first', 'second'])
+
+    def test_from_start(self):
+        self.write('one\n')
+        self.assertEqual(self.follow(1, from_start=True), ['one'])
+
+
+class ReaderTests(unittest.TestCase):
+    def test_a_reader_that_ends_is_an_error(self):
+        running = threading.Event()
+        self.addCleanup(running.set)
+
+        def endless():
+            running.wait()
+            yield
+        with self.assertRaisesRegex(RuntimeError, 'journalctl'):
+            ship.run_readers([('a.log', endless()), ('journalctl', iter([]))], list)
+
+    def test_stdin_may_end(self):
+        seen = []
+        ship.run_readers([('-', iter(['x']))], seen.extend)
+        self.assertEqual(seen, ['x'])
+
+
 if __name__ == '__main__': unittest.main()

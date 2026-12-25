@@ -86,7 +86,6 @@ def main():
             return False
 
     result['checks']['plaintext_1883_closed'] = not reachable(1883)
-    result['checks']['tls_8883_reachable'] = reachable(a.port)
 
     def rejected(c):
         status = []
@@ -148,6 +147,8 @@ def main():
         time.sleep(0.05)
     if not subscribed or not subscribed[0]:
         raise RuntimeError('Dashboard subscription not confirmed')
+    # A bare TCP connection to the TLS port would be logged by the broker as a failed handshake.
+    result['checks']['tls_8883_reachable'] = connected[0] == 'Success'
 
     s = client('verify-sensor01', a.ca, a.sensor_cert, a.sensor_key)
     s.connect(a.host, a.port, 5)
@@ -186,6 +187,8 @@ def main():
     result['all_passed'] = all(result['checks'].values())
     Path(a.output).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(result, indent=2))
+    if not result['all_passed']:
+        raise SystemExit(1)
 
 
 if __name__ == '__main__':

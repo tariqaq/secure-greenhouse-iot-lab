@@ -17,15 +17,25 @@ def main():
     host = os.getenv("MQTT_HOST", "192.168.56.1")
     if baseline and host != "192.168.56.1":
         raise ValueError("Baseline mode is restricted to the isolated host-only broker")
+    client.reconnect_delay_set(1, 15)
+    client.max_queued_messages_set(1)  # no burst of old readings after an outage
     client.connect(host, int(os.getenv("MQTT_PORT", "1883" if baseline else "8883")))
     client.loop_start()
+    deadline = time.monotonic() + 5
+    while not client.is_connected() and time.monotonic() < deadline:
+        time.sleep(0.05)
     samples = 0
     while True:
         payload = {"device": device, "temperature": round(random.uniform(22, 34), 1), "hum": round(random.uniform(45, 85), 1), "unit": "C", "ts": time.time()}
         if os.getenv("INVALID_SCHEMA") == "1":
             payload.pop("hum")
         try:
-            client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1).wait_for_publish(timeout=5)
+            if not client.is_connected():
+                raise RuntimeError("not connected")
+            info = client.publish(f"greenhouse/{topic_device}/telemetry", json.dumps(payload), qos=1)
+            info.wait_for_publish(timeout=5)
+            if not info.is_published():
+                raise RuntimeError("no answer from the broker")
             print(json.dumps(payload), flush=True)
         except (RuntimeError, ValueError) as exc:  # disconnected; paho reconnects by itself
             print("publish failed:", exc, flush=True)
