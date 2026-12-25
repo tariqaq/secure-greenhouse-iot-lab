@@ -18,7 +18,7 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 1. Two simulated sensors publish readings to **Mosquitto** over mutual TLS. An ACL limits each sensor to its own topic.
 2. The **bridge** validates every JSON payload and forwards it over HTTPS with its own certificate.
 3. **nginx** checks that the certificate matches the oneM2M origin, then passes the request to **Mobius**, which stores it in MySQL.
-4. **Node-RED** reads the security events and raises alerts. **Grafana** shows them.
+4. **Node-RED** reads the security events and raises alerts. **Grafana** and the **Control Panel** show them.
 
 ## Security controls
 
