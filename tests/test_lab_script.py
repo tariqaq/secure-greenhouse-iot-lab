@@ -9,10 +9,18 @@ import tempfile
 import time
 import unittest
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "launcher" / "greenhouse.ps1"
+SETUP_ALL = ROOT / "scripts" / "setup-all.ps1"
+BASH = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
 SID = "S-1-5-21-1111111111-2222222222-3333333333-1001"
 ACE = f"(A;;CCLCSWRPWPLORC;;;{SID})"
 DACL = ("D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)"
@@ -27,14 +35,24 @@ def powershell(*args, env=None):
     return result.returncode, result.stdout + result.stderr
 
 
-def functions(code):
+def functions(code, script=SCRIPT):
     """Runs code after defining the script's functions, without running any action."""
     load = ("$ErrorActionPreference='Stop';$t=$null;$e=$null;"
-            f"$ast=[Management.Automation.Language.Parser]::ParseFile('{SCRIPT}',[ref]$t,[ref]$e);"
+            f"$ast=[Management.Automation.Language.Parser]::ParseFile('{script}',[ref]$t,[ref]$e);"
             "if($e){throw $e[0]};"
             "foreach($f in $ast.FindAll({$args[0] -is [Management.Automation.Language.FunctionDefinitionAst]},$false))"
             "{Invoke-Expression $f.Extent.Text};")
     return powershell("-Command", load + code)
+
+
+def crl(days_left, age=1):
+    """A revocation list that was issued age days ago and ends in days_left days."""
+    now = datetime.now(timezone.utc)
+    builder = (x509.CertificateRevocationListBuilder()
+               .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test CA")]))
+               .last_update(now - timedelta(days=age)).next_update(now + timedelta(days=days_left, hours=1)))
+    signed = builder.sign(ec.generate_private_key(ec.SECP256R1()), hashes.SHA256())
+    return signed.public_bytes(serialization.Encoding.PEM).decode()
 
 
 def remove(folder):
@@ -200,6 +218,8 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("Key files encrypted: 1 not encrypted, expected yes", out)
         self.assertIn("Newest backup copy: none, expected 2 days or less", out)
         self.assertIn("Log archive: broken, expected intact", out)
+        self.assertIn("Revocation list on Mosquitto: unknown, expected 14 days or more", out)
+        self.assertIn("Revocation list on nginx: unknown, expected 14 days or more", out)
 
     def test_start_applies_broker_files_left_by_a_declined_prompt(self):
         mocks = ("function Get-Service{@{Status='Running'}};function Listening{$true};function LogReadable{$true};function Good{};"
@@ -231,6 +251,7 @@ class ScriptTests(unittest.TestCase):
             f"@{{Local='{local}';Remote='{remote}';Text=\"a$([char]10)\";Hash='0'}}" for local, remote in (
                 ("deploy/monitoring/compose.yaml", "/home/labadmin/monitoring/compose.yaml"),
                 ("deploy/monitoring/flows.json", "/home/labadmin/monitoring/flows.json"),
+                (".local/pki/revoked.crl", "/etc/greenhouse/pki/revoked.crl"),
                 ("deploy/platform/nginx.conf", "/etc/nginx/conf.d/greenhouse.conf"),
                 ("deploy/platform/grub-greenhouse.cfg", "/etc/default/grub.d/99-greenhouse.cfg"),
                 ("deploy/platform/greenhouse-logshipper.service", "/etc/systemd/system/greenhouse-logshipper.service"),
@@ -241,10 +262,210 @@ class ScriptTests(unittest.TestCase):
                      "/var/backups/greenhouse-sync/etc_nginx_conf.d_greenhouse.conf.bak-stamp"):
             self.assertIn(part, out)
         self.assertNotIn("restart grafana", out)
-        bash = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
-        if bash.exists():
-            check = subprocess.run([str(bash), "-n"], input=out.replace("\r", "").encode(), capture_output=True)
+        if BASH.exists():
+            check = subprocess.run([str(BASH), "-n"], input=out.replace("\r", "").encode(), capture_output=True)
             self.assertEqual(check.returncode, 0, check.stderr)
+
+
+    STOP = ("$VBoxManage=$PSHOME;$Vm='vm';$LabPrograms=@();function Step{};function Good($T){$T|Write-Host};function Info($T){$T|Write-Host};"
+            "function Warn($T){\"warn $T\"|Write-Host};function StopPanel{};function EndProcesses{};function Shipper{};function Tunnel{};"
+            "function StillRunning{};function Start-Sleep{};function CopyBackups{'copy'|Write-Host};function VmRegistered{$true};"
+            "$script:clock=[DateTime]'2026-01-01';function Get-Date{$script:clock=$script:clock.AddSeconds(20);$script:clock};"
+            "function Get-Service{@{Status='Running'}};function Stop-Service{'broker stopped'|Write-Host};"
+            "function VmInfo{$script:state};function VBox{\"vbox $args\"|Write-Host;if($args[2] -eq 'acpipowerbutton'){%s}};"
+            "function InVm($C){%s};$script:state='%s';try{StopLab}catch{'STOP '+$_.Exception.Message}")
+
+    def stop(self, state, on_button="", in_vm=""):
+        code, out = functions(self.STOP % (on_button, in_vm, state))
+        self.assertEqual(code, 0, out)
+        return out.split("\n")[:-1]
+
+    def test_stop_uses_ssh_when_the_vm_answers(self):
+        out = self.stop("running", in_vm="if($C -eq 'echo ready'){'ready'}else{$script:state='poweroff'}")
+        self.assertEqual(out, ["copy", "VM is off", "broker stopped", "Mosquitto stopped"])
+
+    def test_stop_presses_the_power_button_when_ssh_is_dead(self):
+        out = self.stop("running", "$script:state='poweroff'")
+        self.assertIn("vbox controlvm vm acpipowerbutton", out)
+        self.assertEqual(out[-3:], ["VM is off", "broker stopped", "Mosquitto stopped"])
+
+    def test_stop_goes_on_to_mosquitto_when_the_vm_stays_on(self):
+        for state in ("running", "starting"):
+            out = self.stop(state)
+            self.assertNotIn("VM is off", out)
+            self.assertIn("Mosquitto stopped", out)
+            self.assertIn(f"STOP The VM is not off, its state is '{state}'", out[-1])
+            self.assertEqual({line for line in out if line.startswith("vbox")},
+                             {"vbox controlvm vm acpipowerbutton"} if state == "running" else set())
+
+    def test_a_saved_or_aborted_vm_is_off(self):
+        for state in ("saved", "aborted", "aborted-saved"):
+            self.assertEqual(self.stop(state)[0], "VM is off")
+
+    def test_ssh_notices_a_dead_connection(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        options = next(line for line in text.splitlines() if line.startswith("$SshOptions"))
+        self.assertIn("ServerAliveInterval=15", options)
+        self.assertIn("ServerAliveCountMax=3", options)
+        for line in SETUP_ALL.read_text(encoding="utf-8").splitlines():
+            if "BatchMode=yes" in line:
+                self.assertIn("ServerAliveInterval=", line)
+                self.assertIn("ServerAliveCountMax=", line)
+
+    def test_waiting_names_what_is_down(self):
+        mocks = ("$Services='nginx','mobius';$Containers='influxdb','nodered','grafana';function Good($T){$T|Write-Host};"
+                 "function Info($T){$T|Write-Host};function Start-Sleep{$script:n++};$script:n=0;"
+                 "function InVm($C){if($C -like 'systemctl*'){%s}else{'monitoring-influxdb-1','monitoring-nodered-1';if($n){'monitoring-grafana-1'}}};"
+                 "try{WaitVm (Get-Date).AddSeconds(%d)}catch{'STOP '+$_.Exception.Message}")
+        out = functions(mocks % ("'active';if($n){'active'}else{'failed'}", 60))[1]
+        self.assertEqual(out.split("\n")[:-1], ["Waiting for mobius, grafana", "2 VM services and 3 containers"])
+        self.assertEqual(functions(mocks % ("'active','inactive'", -1))[1].strip(), "STOP Not running on the VM: mobius, grafana")
+        self.assertEqual(functions(mocks % ("", -1))[1].strip(), "STOP Not running on the VM: SSH")
+
+    def readings(self, *totals):
+        mocks = (f"$script:t=[Collections.Queue]@({','.join(map(str, totals))});function Start-Sleep{{}};function Good($T){{$T|Write-Host}};"
+                 "function Delivered{if($t.Count -gt 1){$t.Dequeue()}else{$t.Peek()}};"
+                 "try{WaitReadings 500}catch{'STOP '+$_.Exception.Message}")
+        return functions(mocks)[1].strip()
+
+    def test_only_new_readings_count(self):
+        self.assertEqual(self.readings(500, 501, 502), "Readings reach Mobius (2 new)")
+        self.assertEqual(self.readings(500, 501), "STOP The panel runs, but 1 new readings reached Mobius. Run Check.")
+
+    def test_operator_uses_the_group_that_ubuntu_already_has(self):
+        text = (ROOT / "deploy" / "platform" / "bootstrap.sh").read_text(encoding="utf-8")
+        self.assertIn("useradd -m -s /bin/bash -g operator operator\n", text)
+
+
+class RevocationListTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.repo, self.data = self.tmp / "repo", self.tmp / "data"
+        self.mine, self.deployed = self.repo / ".local" / "pki" / "revoked.crl", self.data / "pki" / "revoked.crl"
+        for path in (self.mine, self.deployed):
+            path.parent.mkdir(parents=True)
+        self.vars = f"$Repo='{self.repo}';$BrokerData='{self.data}';$BrokerDir='Z:/none';$LabUser=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
+
+    def run_code(self, code):
+        code, out = functions(self.vars + code)
+        self.assertEqual(code, 0, out)
+        return out.strip()
+
+    def test_times_are_those_of_the_list(self):
+        self.mine.write_text(crl(40))
+        parsed = x509.load_pem_x509_crl(self.mine.read_bytes())
+        out = self.run_code("$t=CrlTimes (LfText \"$Repo\\.local\\pki\\revoked.crl\");$t.From.ToString('s');$t.Until.ToString('s')")
+        self.assertEqual(out.split(), [t.strftime("%Y-%m-%dT%H:%M:%S") for t in (parsed.last_update_utc, parsed.next_update_utc)])
+
+    def test_only_a_newer_list_is_deployed_to_the_broker(self):
+        old, new = crl(50, age=40), crl(89)
+        for mine, deployed, current in ((new, old, "False"), (old, new, "True"), (new, new.replace("\n", "\r\n"), "True"),
+                                        (new, None, "False"), ("damaged", old, "True"), (None, old, "True")):
+            for path, text in ((self.mine, mine), (self.deployed, deployed)):
+                path.unlink(missing_ok=True)
+                if text:
+                    path.write_bytes(text.encode())
+            self.assertEqual(self.run_code("BrokerFilesCurrent"), current)
+
+    def test_no_access_to_the_deployed_list_is_no_reason_for_a_prompt(self):
+        self.mine.write_text(crl(89))
+        self.deployed.write_text(crl(50, age=40))
+        subprocess.run(["icacls", str(self.deployed), "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+        try:
+            self.assertEqual(self.run_code("CrlText \"$BrokerData\\pki\\revoked.crl\";BrokerFilesCurrent").split("\n"), ["no access", "True"])
+        finally:
+            subprocess.run(["icacls", str(self.deployed), "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+
+    def test_deploying_the_broker_keeps_a_newer_list(self):
+        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "configure-secure-broker.ps1").write_text(
+            "Copy-Item \"$Repo\\.local\\pki\\*\" \"$BrokerData\\pki\" -Force;'configured'|Write-Host")
+        old, new = crl(50, age=40), crl(89)
+        # Started from PowerShell 7, Get-FileHash would not load
+        deploy = "$env:PSModulePath=[Environment]::GetEnvironmentVariable('PSModulePath','Machine');function Restart-Service{'restart'|Write-Host};DeployBroker"
+        for ca, mine, deployed, after, out in (("same", old, new, new, "configured\nrestart"), ("same", new, old, new, "configured"),
+                                               ("other", old, new, old, "configured")):
+            (self.mine.parent / "ca.crt").write_text("same")
+            (self.deployed.parent / "ca.crt").write_text(ca)
+            self.mine.write_text(mine)
+            self.deployed.write_text(deployed)
+            self.assertEqual(self.run_code(deploy), out)
+            self.assertEqual(self.deployed.read_text(), after)
+
+    @unittest.skipUnless(BASH.exists(), "needs Git Bash")
+    def test_only_a_newer_list_is_sent_to_the_vm(self):
+        remote = self.deployed.as_posix()
+        code = (f"$VmIp='v';function VmFiles{{@{{Remote='{remote}';Local='list';Text=(LfText '{self.mine}');Hash='0'}}}};"
+                f"function VmScript($L){{[IO.File]::WriteAllText('{self.tmp / 'run.sh'}',($L -join [char]10));"
+                f"@{{Code=0;Out=@(& '{BASH}' '{(self.tmp / 'run.sh').as_posix()}');Err=''}}}};@(VmDiff).Count")
+        old, new = crl(50, age=40), crl(89)
+        for mine, deployed, count in ((new, old, "1"), (old, new, "0"), (new, new, "0"), (new, None, "1")):
+            self.mine.write_text(mine)
+            self.deployed.unlink(missing_ok=True)
+            if deployed:
+                self.deployed.write_text(deployed)
+            self.assertEqual(self.run_code(code), count)
+
+    @unittest.skipUnless(BASH.exists(), "needs Git Bash")
+    def test_nginx_keeps_the_old_list_when_it_rejects_the_new_one(self):
+        self.mine.write_text(crl(89))
+        old = crl(50, age=40)
+        script = self.run_code("$f=@{Local='.local/pki/revoked.crl';Remote='/etc/greenhouse/pki/revoked.crl';Text=(LfText \"$Repo\\.local\\pki\\revoked.crl\")};"
+                               "(VmApplyScript @($f) 's') -join [char]10")
+        self.assertIn("-o root -g www-data -m 644", script)
+        script = script.replace("/etc/greenhouse/pki/revoked.crl", self.deployed.as_posix()).replace("/var/backups/greenhouse-sync", "backup")
+        for setup, code, after, line in (("nginx(){ return 1; }", 1, old, "FAIL nginx rejected"),
+                                         ("nginx(){ return 1; }; cp(){ return 1; }", 1, old, "was not written"),
+                                         ("nginx(){ return 0; }", 0, self.mine.read_text(), "reload nginx")):
+            self.deployed.write_text(old, newline="\n")
+            result = subprocess.run([str(BASH)], cwd=self.tmp, input=f"{setup}; systemctl(){{ echo \"$@\"; }}\n{script}\n".encode(), capture_output=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertEqual(self.deployed.read_text(), after)
+            self.assertIn(line, result.stdout.decode())
+
+    def test_check_shows_the_days_left(self):
+        for days, wanted in ((20, "20 days left|20 days left"), (14, "14 days left|14 days left"),
+                             (13, "14 days or more|13 days left"), (-2, "14 days or more|expired")):
+            self.mine.write_text(crl(days, age=30))
+            self.assertEqual(self.run_code("(CrlRow 'nginx' (LfText \"$Repo\\.local\\pki\\revoked.crl\"))[1,2] -join '|'"), wanted)
+        self.assertEqual(self.run_code("(CrlRow 'nginx' '') -join '|'"), "Revocation list on nginx|14 days or more|unknown")
+
+    def test_manage_crl_accepts_every_device_but_not_the_servers(self):
+        shutil.rmtree(self.repo / ".local")
+        run = lambda script, *args: subprocess.run([sys.executable, str(ROOT / "scripts" / script), *args], cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(run("generate_pki.py").returncode, 0)
+        pki = self.mine.parent
+        shutil.copy(pki / "sensor01.crt", pki / "sensor03.crt")
+        for name in ("ca", "broker", "platform", "nobody", "../pki/sensor01"):
+            self.assertNotEqual(run("manage_crl.py", "--revoke", name).returncode, 0, name)
+        self.assertFalse(self.mine.exists())
+        for args in (("--revoke", "sensor03"), ()):
+            result = run("manage_crl.py", *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(x509.load_pem_x509_crl(self.mine.read_bytes())), 1)
+
+
+class SetupAllTests(Base):
+    def verify(self, port_1883, dry="$false"):
+        mocks = (f"$DryRun={dry};$HostIp='h';$VmIp='v';$VenvPy='Z:/none';function Test-Broker{{$true}};"
+                 f"function Test-NetConnection($ComputerName,$Port){{if($Port -eq 1883){{{port_1883}}}else{{$Port -ne 7579}}}};"
+                 "try{Invoke-VerifyPhase;'passed'}catch{'STOP '+$_.Exception.Message}")
+        return functions(mocks, SETUP_ALL)[1].split("\n")[-2]
+
+    def test_verify_fails_when_a_check_fails(self):
+        self.assertEqual(self.verify("$false"), "passed")
+        self.assertEqual(self.verify("$true"), "STOP Failed checks: Mosquitto 1883 closed")
+        self.assertEqual(self.verify("$true", "$true"), "passed")
+
+    def test_an_interrupted_download_is_not_used(self):
+        iso = self.tmp / "downloads" / "ubuntu-24.04.5-live-server-amd64.iso"
+        mocks = (f"$DryRun=$false;$LocalDir='{self.tmp}';$VBoxManage='Z:/none';$UbuntuIsoUrl='u';function Get-HostOnlyName{{throw 'create vm'}};"
+                 "function Invoke-WebRequest($Uri,$OutFile,[switch]$UseBasicParsing){Set-Content -LiteralPath $OutFile 'part';%s};"
+                 "try{Invoke-VmPhase}catch{'STOP '+$_.Exception.Message}")
+        self.assertIn("STOP connection lost", functions(mocks % "throw 'connection lost'", SETUP_ALL)[1])
+        self.assertFalse(iso.exists())
+        self.assertIn("STOP create vm", functions(mocks % "", SETUP_ALL)[1])
+        self.assertTrue(iso.exists())
 
 
 class UpdateTests(Base):

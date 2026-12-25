@@ -10,10 +10,12 @@ from cryptography.hazmat.primitives import hashes,serialization
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
 import keystore
 
-parser=argparse.ArgumentParser()
-parser.add_argument('--revoke',choices=['sensor01','sensor02','sensor02b','bridge','dashboard','logshipper','admin'])
-args=parser.parse_args()
 folder=Path('.local/pki')
+# Revoking the CA or one of the two servers would stop the whole lab
+names=sorted({path.stem for path in folder.glob('*.crt')}-{'ca','broker','platform'})
+parser=argparse.ArgumentParser()
+parser.add_argument('--revoke',choices=names)
+args=parser.parse_args()
 ca=x509.load_pem_x509_certificate((folder/'ca.crt').read_bytes())
 password=keystore.password_for(folder/'ca.key')
 key=serialization.load_pem_private_key((folder/'ca.key').read_bytes(),password=password.encode() if password else None)

@@ -165,16 +165,17 @@ namespace Greenhouse
 
         void LogEvent(Dictionary<string, object> item)
         {
-            bool alert = "alert".Equals(Snapshot.Get(item, "verdict"));
+            bool alert = "alert".Equals(Snapshot.Get(item, "verdict")), failed = "failed".Equals(Snapshot.Get(item, "verdict"));
             var parts = new List<string>();
-            foreach (string name in alert ? new[] { "reason", "source", "detail" } : new[] { "source", "reason", "detail" })
+            // The reason of a failed one is the label itself
+            foreach (string name in alert ? new[] { "reason", "source", "detail" } : failed ? new[] { "source", "detail" } : new[] { "source", "reason", "detail" })
             {
                 string value = Convert.ToString(Snapshot.Get(item, name));
                 if (value.Length > 0) parts.Add(value);
             }
-            string text = (alert ? "Alert: " : "Denied: ") + string.Join(", ", parts);
+            string text = (alert ? "Alert: " : failed ? "Not delivered: " : "Denied: ") + string.Join(", ", parts);
             object count = Snapshot.Get(item, "count");
-            Log(text, Theme.Red, text, count is int ? (int)count : 1);
+            Log(text, failed ? Theme.Amber : Theme.Red, text, count is int ? (int)count : 1);
         }
 
         void ReadScriptLog()
@@ -199,7 +200,7 @@ namespace Greenhouse
             // A reading that does not come back leaves nothing that can be trusted
             if (last != null && DateTime.UtcNow - applied > TimeSpan.FromSeconds(15))
                 for (int row = 0; row < status.Rows; row++) status.Set(row, Light.Off, "unknown");
-            if (!newVersion && busy == null && !renamed && File.Exists(exe) && File.GetLastWriteTimeUtc(exe) != exeWritten)
+            if (!newVersion && busy == null && File.Exists(exe) && File.GetLastWriteTimeUtc(exe) != exeWritten)
             {
                 newVersion = true;
                 Log("New version installed", Theme.Amber);
@@ -408,14 +409,8 @@ namespace Greenhouse
             var docker = Snapshot.Get(s.State, "vm_stats", "docker") as IEnumerable;
             if (s.Vm == "running" && true.Equals(Snapshot.Get(s.State, "vm_stats", "online")) && services != null)
             {
-                int active = 0, containers = 0;
-                foreach (object value in services.Values) if ("active".Equals(value)) active++;
-                if (docker != null)
-                    foreach (object item in docker)
-                        if (Convert.ToString(Snapshot.Get(item, "status")).StartsWith("Up")) containers++;
-                bool all = active == services.Count && containers >= 3;
-                Set(2, all, !all, active + " of " + services.Count,
-                    active + " of " + services.Count + (containers < 3 ? ", " + containers + " of 3 containers" : ""));
+                string down = Snapshot.VmDown(services, docker);
+                Set(2, down == null, down != null, services.Count + " of " + services.Count, down);
             }
             else if (s.Vm == "running") status.Set(2, (busy ?? outside) == null ? Light.Off : Light.Amber, "unknown");
             else Set(2, false, false, "", "off");

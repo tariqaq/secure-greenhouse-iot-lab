@@ -33,6 +33,22 @@ namespace Greenhouse
             get { return MosquittoUp && Vm == "running" && TunnelUp && PanelPort && Shipper == true; }
         }
 
+        // VM services that are not active and containers that are not up, for example "mobius +2 down", or null
+        public static string VmDown(Dictionary<string, object> services, IEnumerable docker)
+        {
+            var down = new List<string>();
+            foreach (var item in services) if (!"active".Equals(item.Value)) down.Add(item.Key);
+            foreach (string name in new[] { "influxdb", "nodered", "grafana" })
+            {
+                bool up = false;
+                if (docker != null)
+                    foreach (object item in docker)
+                        if (Convert.ToString(Get(item, "name")).Contains(name) && Convert.ToString(Get(item, "status")).StartsWith("Up")) up = true;
+                if (!up) down.Add(name);
+            }
+            return down.Count == 0 ? null : down[0] + (down.Count > 1 ? " +" + (down.Count - 1) : "") + " down";
+        }
+
         public static object Get(object node, params string[] path)
         {
             foreach (string key in path)

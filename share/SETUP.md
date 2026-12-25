@@ -54,6 +54,13 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 | Key files encrypted | `yes` |
 | Newest backup copy | `2 days or less` |
 | Log archive | `intact` |
+| Revocation list on Mosquitto and nginx | `14 days or more` |
+
+| Page | Address | Login |
+|---|---|---|
+| Control Panel | http://127.0.0.1:8788 | none |
+| Grafana | http://127.0.0.1:3000 | `iotproject\.local\grafana-credentials.txt` |
+| Node-RED | http://127.0.0.1:1880 | same file |
 
 ### Recovery file
 
@@ -66,12 +73,6 @@ Make it once, after the first **Start**, on a USB stick. In the `iotproject` fol
 ```
 
 The file holds the password as text. Keep the stick away from the laptop. To use it, run the same command with `recover` in place of `recovery`.
-
-| Page | Address | Login |
-|---|---|---|
-| Control Panel | http://127.0.0.1:8788 | none |
-| Grafana | http://127.0.0.1:3000 | `iotproject\.local\grafana-credentials.txt` |
-| Node-RED | http://127.0.0.1:1880 | same file |
 
 ## Every setting
 
@@ -184,6 +185,7 @@ Click **Check** first.
 | Virtualization is off | Turn on Intel VT-x or AMD-V (SVM) in the BIOS/UEFI |
 | The VM does not start or is very slow | Another hypervisor may be active. Close Docker Desktop and WSL, then restart the laptop |
 | The VM hangs at `Loading essential drivers` | Start restarts it by itself, at most twice. After one good start the fix is installed in the VM |
+| Stop says that the VM is not off | Look at the VM window. Shut Ubuntu down there, then click Stop again |
 | `No SSH login` | Wait until the VM window shows `login:`, then click Start again |
 | Kernel `soft lockup` messages in the VM window | Shut down, then `VBoxManage modifyvm iot_ubuntu_server --paravirtprovider hyperv` |
 | Mosquitto is not listening after a restart | Click Start. The service can start before the adapter has its address |
@@ -192,7 +194,7 @@ Click **Check** first.
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
 | Stop says that a program is still running | Close the program that the message names, then click Stop again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
-| Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027 |
+| Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027. For a newer CRL, put the new `revoked.crl` in `iotproject\.local\pki` and click Start |
 
 ## Good to know
 

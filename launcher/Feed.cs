@@ -43,7 +43,7 @@ namespace Greenhouse
         }
     }
 
-    // Denied messages and alerts from the Control Panel (Server-Sent Events)
+    // Denied and undelivered messages and alerts from the Control Panel (Server-Sent Events)
     class EventFeed
     {
         public readonly ConcurrentQueue<Dictionary<string, object>> Queue = new ConcurrentQueue<Dictionary<string, object>>();
@@ -75,7 +75,7 @@ namespace Greenhouse
                             if (!line.StartsWith("data: ")) continue;
                             var item = Probe.Parse(line.Substring(6));
                             object verdict = Snapshot.Get(item, "verdict");
-                            if ("denied".Equals(verdict) || "alert".Equals(verdict)) Queue.Enqueue(item);
+                            if ("denied".Equals(verdict) || "failed".Equals(verdict) || "alert".Equals(verdict)) Queue.Enqueue(item);
                         }
                     }
                 }

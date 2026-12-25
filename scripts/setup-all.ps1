@@ -96,7 +96,7 @@ function Wait-VmSsh {
     $deadline = (Get-Date).AddMinutes($minutes)
     while ($true) {
         if (-not $known) { Remove-Item -LiteralPath $newFile -Force -ErrorAction SilentlyContinue }
-        & ssh -i $SshKey -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=greenhouse-installed -o "UserKnownHostsFile=$hosts" -o StrictHostKeyChecking=accept-new "labadmin@$VmIp" 'sudo -n true' 2>&1 | Out-Null
+        & ssh -i $SshKey -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 -o HostKeyAlias=greenhouse-installed -o "UserKnownHostsFile=$hosts" -o StrictHostKeyChecking=accept-new "labadmin@$VmIp" 'sudo -n true' 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) { break }
         if ((Get-Date) -gt $deadline) { throw "No SSH login to labadmin@$VmIp after $minutes minutes. Check that VM '$VmName' is running." }
         Start-Sleep -Seconds 10
@@ -107,7 +107,6 @@ function Wait-VmSsh {
     }
 }
 
-# Arguments must not contain spaces: Start-Process does not quote them. Use paths relative to $Root.
 function Test-IsAdmin {
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -278,13 +277,15 @@ function Invoke-VmPhase {
     if (-not (Test-Path -LiteralPath $isoPath)) {
         Invoke-Action "Download Ubuntu 24.04.5 LTS Server ISO to $isoPath" {
             New-Item -ItemType Directory -Path $dlDir -Force | Out-Null
-            Invoke-WebRequest -Uri $UbuntuIsoUrl -OutFile $isoPath -UseBasicParsing
+            Invoke-WebRequest -Uri $UbuntuIsoUrl -OutFile "$isoPath.part" -UseBasicParsing
             if ($UbuntuIsoSha256) {
-                $actual = (Get-FileHash -Path $isoPath -Algorithm SHA256).Hash
+                $actual = (Get-FileHash -LiteralPath "$isoPath.part" -Algorithm SHA256).Hash
                 if ($actual -ne $UbuntuIsoSha256.ToUpperInvariant()) {
                     throw "ISO SHA256 mismatch! Expected $UbuntuIsoSha256, got $actual"
                 }
             }
+            # Only a complete download gets the name that the next run looks for
+            Move-Item -LiteralPath "$isoPath.part" -Destination $isoPath
         }
     }
 
@@ -311,7 +312,7 @@ function Invoke-VmPhase {
 
 function Invoke-PlatformPhase {
     Write-Step "Phase: platform (Mobius 3.0.1, MySQL, nginx mTLS 8443, UFW/fail2ban/RBAC, ACPs, logshipper)"
-    $sshBase = @('-i', $SshKey, '-o', 'BatchMode=yes', '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
+    $sshBase = @('-i', $SshKey, '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=8', '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
     Invoke-Action "Transfer deploy/platform/*, src/logshipper.py, and non-CA PKI certs (NEVER ca.key) to ${VmIp}" {
         Wait-VmSsh
@@ -354,7 +355,7 @@ function Invoke-PlatformPhase {
 
 function Invoke-MonitoringPhase {
     Write-Step "Phase: monitoring (Docker Compose InfluxDB 2.7/Node-RED 5/Grafana 11.4.0, port-forwards, Control Panel)"
-    $sshBase = @('-i', $SshKey, '-o', 'BatchMode=yes', '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
+    $sshBase = @('-i', $SshKey, '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=8', '-o', 'HostKeyAlias=greenhouse-installed', '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'StrictHostKeyChecking=accept-new')
 
     Invoke-Action "Sync deploy/monitoring/* + dashboard mTLS cert, auto-generate .env if missing, bring up Docker Compose, enable the daily backup timer, and configure Grafana Viewer RBAC" {
         Wait-VmSsh
@@ -455,13 +456,16 @@ function Invoke-VerifyPhase {
     $p1880 = Test-NetConnection -ComputerName '127.0.0.1' -Port 1880 -InformationLevel Quiet -WarningAction SilentlyContinue
     $p8788 = Test-NetConnection -ComputerName '127.0.0.1' -Port 8788 -InformationLevel Quiet -WarningAction SilentlyContinue
 
-    Write-Host ("  Mosquitto 1883 closed: {0}" -f (-not $p1883))
-    Write-Host ("  Mosquitto 8883 open:   {0}" -f $p8883)
-    Write-Host ("  Platform 8443 open:    {0}" -f $p8443)
-    Write-Host ("  Mobius 7579 blocked:   {0}" -f (-not $p7579))
-    Write-Host ("  Grafana 3000 tunnel:   {0}" -f $p3000)
-    Write-Host ("  Node-RED 1880 tunnel:  {0}" -f $p1880)
-    Write-Host ("  Control Panel 8788:    {0}" -f $p8788)
+    $checks = [ordered]@{
+        'Mosquitto 1883 closed' = (-not $p1883)
+        'Mosquitto 8883 open' = $p8883
+        'Platform 8443 open' = $p8443
+        'Mobius 7579 blocked' = (-not $p7579)
+        'Grafana 3000 tunnel' = $p3000
+        'Node-RED 1880 tunnel' = $p1880
+        'Control Panel 8788' = $p8788
+    }
+    foreach ($name in $checks.Keys) { Write-Host ("  {0,-22} {1}" -f "${name}:", $checks[$name]) }
 
     if (Test-Path -LiteralPath $VenvPy) {
         Invoke-Action "Run offline Python unit tests (tests/)" {
@@ -472,6 +476,8 @@ function Invoke-VerifyPhase {
             } finally { Pop-Location }
         }
     }
+    $failed = @($checks.Keys | Where-Object { -not $checks[$_] })
+    if ($failed -and -not $DryRun) { throw "Failed checks: $($failed -join ', ')" }
 }
 
 Invoke-Preflight

@@ -19,6 +19,7 @@ $RuleName = 'GreenhouseLab-MQTT-HostOnly'
 $HostsName = 'gw.greenhouse.lab'
 $MosquittoVersion = '2.1.2'
 $Services = @('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')
+$Containers = @('influxdb', 'nodered', 'grafana')
 $PanelUrl = 'http://127.0.0.1:8788'
 
 $Repo = Split-Path $PSScriptRoot -Parent
@@ -32,7 +33,7 @@ $BrokerDir = 'C:\Program Files\mosquitto'
 $VBoxDir = if ($env:VBOX_MSI_INSTALL_PATH) { $env:VBOX_MSI_INSTALL_PATH } else { 'C:\Program Files\Oracle\VirtualBox\' }
 $VBoxManage = Join-Path $VBoxDir 'VBoxManage.exe'
 # Relative to $Repo, because ssh splits option values at spaces
-$SshOptions = @('-i', '.local/lab-admin', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'HostKeyAlias=greenhouse-installed', '-o', 'UserKnownHostsFile=.local/known_hosts', '-o', 'StrictHostKeyChecking=yes')
+$SshOptions = @('-i', '.local/lab-admin', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-o', 'HostKeyAlias=greenhouse-installed', '-o', 'UserKnownHostsFile=.local/known_hosts', '-o', 'StrictHostKeyChecking=yes')
 
 # The launcher follows this file, so it also shows what is run outside its window
 function Record([string]$Text) {
@@ -316,8 +317,33 @@ function SameFile([string]$A, [string]$B) {
     try { (Get-FileHash -LiteralPath $A).Hash -eq (Get-FileHash -LiteralPath $B).Hash } catch { $false }
 }
 
-# True when the broker configuration and ACL in the repository are the deployed ones. Line endings do not count.
+# Issue and end time of a revocation list in PEM. Windows PowerShell has no class for it, but in the data
+# these two times follow each other directly.
+function CrlTimes([string]$Pem) {
+    if ($Pem -notmatch '(?s)-----BEGIN X509 CRL-----(.+?)-----END') { return }
+    try { $der = [Text.Encoding]::GetEncoding(28591).GetString([Convert]::FromBase64String($Matches[1])) } catch { return }
+    # UTCTime has a year of two digits, GeneralizedTime one of four
+    $time = '(?:\x17\x0D(\d{12})|\x18\x0F20(\d{12}))Z'
+    if ($der -notmatch "$time$time") { return }
+    $utc = [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal'
+    $from, $until = @("20$($Matches[1])$($Matches[2])", "20$($Matches[3])$($Matches[4])") | ForEach-Object { [DateTime]::ParseExact($_, 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, $utc) }
+    @{ From = $from; Until = $until }
+}
+# A list that cannot be read is never newer, and always older than one that can
+function CrlNewer([string]$Pem, [string]$Than) {
+    $mine = CrlTimes $Pem
+    $other = CrlTimes $Than
+    [bool]($mine -and (-not $other -or $mine.From -gt $other.From))
+}
+# Both folders with a list are protected
+function CrlText([string]$Path) { try { LfText $Path } catch [UnauthorizedAccessException] { 'no access' } catch { '' } }
+
+# True when the broker configuration and ACL in the repository are the deployed ones, and the revocation list is
+# not older. Line endings do not count.
 function BrokerFilesCurrent {
+    $crl = CrlText "$BrokerData\pki\revoked.crl"
+    # Without access nothing is known, and that is no reason for an administrator prompt
+    if ($crl -ne 'no access' -and (CrlNewer (CrlText "$Repo\.local\pki\revoked.crl") $crl)) { return $false }
     foreach ($pair in @(@("$Repo\deploy\broker\secure.conf", "$BrokerDir\mosquitto.conf"), @("$Repo\deploy\broker\acl", "$BrokerData\acl"))) {
         if (-not (Test-Path -LiteralPath $pair[0])) { continue }
         try { if ((LfText $pair[0]) -cne (LfText $pair[1])) { return $false } } catch { return $false }
@@ -395,7 +421,7 @@ function AdminNeeds {
     if (-not ($hosts -match ('^\s*' + [regex]::Escape($HostIp) + '\s+(\S+\s+)*' + [regex]::Escape($HostsName) + '(\s|$)'))) { $needs += "hosts entry $HostsName" }
     if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { $needs += 'Mosquitto' }
     $same = BrokerFilesCurrent
-    foreach ($file in @('ca.crt', 'broker.crt', 'broker.key', 'revoked.crl')) { $same = $same -and (SameFile "$Repo\.local\pki\$file" "$BrokerData\pki\$file") }
+    foreach ($file in @('ca.crt', 'broker.crt', 'broker.key')) { $same = $same -and (SameFile "$Repo\.local\pki\$file" "$BrokerData\pki\$file") }
     if (-not $same) { $needs += 'Mosquitto configuration' }
     if (-not (Listening $HostIp 8883)) { $needs += 'Mosquitto listening on 8883' }
     if (-not (LogReadable)) { $needs += 'Mosquitto log access' }
@@ -411,6 +437,22 @@ function RunAdmin {
     $left = @(AdminNeeds)
     if ($left) { throw "Still not right after the administrator step: $($left -join ', '). Details: $(Join-Path $Base 'admin.log')" }
     Good 'Mosquitto, firewall rule and hosts entry set'
+}
+
+# Copies the broker files and restarts Mosquitto
+function DeployBroker {
+    $crl = "$BrokerData\pki\revoked.crl"
+    # The script below copies the list of the repository, also when a newer one of the same CA is deployed
+    $newer = $null
+    if ((SameFile "$Repo\.local\pki\ca.crt" "$BrokerData\pki\ca.crt") -and (CrlNewer (CrlText $crl) (CrlText "$Repo\.local\pki\revoked.crl"))) { $newer = LfText $crl }
+    & (Join-Path $Repo 'scripts\configure-secure-broker.ps1')
+    if ($newer) {
+        [IO.File]::WriteAllText($crl, $newer)
+        Restart-Service mosquitto
+    }
+    # Start and Check compare this list without administrator rights
+    & icacls $crl /grant "*${LabUser}:R" | Out-Null
+    if ($LASTEXITCODE) { throw "Could not give your account read access to $crl" }
 }
 
 function DoAdmin {
@@ -446,7 +488,7 @@ function DoAdmin {
     # At boot the service can start before the Host-Only adapter has its address: let Windows try again
     & sc.exe failure mosquitto reset= 86400 actions= restart/10000/restart/10000/restart/30000 | Out-Null
     & sc.exe failureflag mosquitto 1 | Out-Null
-    & (Join-Path $Repo 'scripts\configure-secure-broker.ps1')
+    DeployBroker
     for ($i = 0; $i -lt 10 -and -not (Listening $HostIp 8883); $i++) { Start-Sleep 1 }
     if (-not (Listening $HostIp 8883)) { throw "Mosquitto runs but does not listen on ${HostIp}:8883. See $BrokerLog" }
     & icacls $BrokerLog /grant "*${LabUser}:R" | Out-Null
@@ -749,6 +791,7 @@ function VmFiles {
             $map += , @("deploy\monitoring\grafana\$part", "$mon/grafana/$($part.Replace('\', '/'))")
         }
     }
+    $map += , @('.local\pki\revoked.crl', '/etc/greenhouse/pki/revoked.crl')
     $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
     $map += , @('deploy\platform\grub-greenhouse.cfg', '/etc/default/grub.d/99-greenhouse.cfg')
     foreach ($name in @('greenhouse-backup.service', 'greenhouse-backup.timer')) { $map += , @("deploy\monitoring\$name", "/etc/systemd/system/$name") }
@@ -769,10 +812,17 @@ function VmFiles {
 function VmDiff {
     $files = @(VmFiles)
     if (-not $files) { return }
-    $lines = foreach ($item in $files) { "if [ -f '$($item.Remote)' ]; then tr -d '\r' < '$($item.Remote)' | sha256sum | cut -c1-64; else echo missing; fi" }
+    $lines = foreach ($item in $files) {
+        # The dates decide about a revocation list, so the VM sends all of it, in one line
+        $read = if ($item.Remote.EndsWith('.crl')) { "echo ""crl `$(tr -d '\r\n' < '$($item.Remote)')""" } else { "tr -d '\r' < '$($item.Remote)' | sha256sum | cut -c1-64" }
+        "if [ -f '$($item.Remote)' ]; then $read; else echo missing; fi"
+    }
     $result = VmScript $lines
     if ($result.Code -or $result.Out.Count -ne $files.Count) { throw "Could not compare the files on the VM. $($result.Err)" }
-    for ($i = 0; $i -lt $files.Count; $i++) { if ($result.Out[$i].Trim() -ne $files[$i].Hash) { $files[$i] } }
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        $changed = if ($files[$i].Remote.EndsWith('.crl')) { CrlNewer $files[$i].Text $result.Out[$i] } else { $result.Out[$i].Trim() -ne $files[$i].Hash }
+        if ($changed) { $files[$i] }
+    }
 }
 
 # Builds the script that replaces the differing files and restarts only what uses them
@@ -785,17 +835,19 @@ function VmApplyScript($Files, [string]$Stamp) {
         $old = "$backup/$($remote.TrimStart('/').Replace('/', '_')).bak-$Stamp"
         $data = [Convert]::ToBase64String([Text.Encoding]::GetEncoding(28591).GetBytes($item.Text))
         $owner = if ($remote.StartsWith('/home/labadmin/')) { 'labadmin' } else { 'root' }
+        $group = if ($remote.EndsWith('.crl')) { 'www-data' } else { $owner }
         $mode = if ($remote.EndsWith('.sh')) { '750' } else { '644' }
         # Writing into the existing file keeps owner, mode and the inode that a container has mounted
         'ok=1'
-        "if [ -f '$remote' ]; then cp -p '$remote' '$old' || ok=0; else install -D -o $owner -g $owner -m $mode /dev/null '$remote' || ok=0; fi"
+        "if [ -f '$remote' ]; then cp -p '$remote' '$old' || ok=0; else install -D -o $owner -g $group -m $mode /dev/null '$remote' || ok=0; fi"
         "if [ `$ok = 1 ] && base64 -d > '$remote' <<'GREENHOUSE'"
         $data
         'GREENHOUSE'
         "then echo 'WRITTEN $($item.Local)'; else echo 'FAIL $($item.Local) was not written'; fail=1; fi"
-        if ($remote -eq '/etc/nginx/conf.d/greenhouse.conf') {
-            "if nginx -t >/dev/null 2>&1; then systemctl reload nginx || { echo 'FAIL nginx did not reload'; fail=1; }"
-            "else if [ -f '$old' ]; then cat '$old' > '$remote'; else rm -f '$remote'; fi; echo 'FAIL nginx rejected the new configuration, the old one is kept'; fail=1; fi"
+        if ($remote -in '/etc/nginx/conf.d/greenhouse.conf', '/etc/greenhouse/pki/revoked.crl') {
+            # An unchanged file must not be removed when nginx had an error before
+            "if [ `$ok = 0 ]; then :; elif nginx -t >/dev/null 2>&1; then systemctl reload nginx || { echo 'FAIL nginx did not reload'; fail=1; }"
+            "else if [ -f '$old' ]; then cat '$old' > '$remote'; else rm -f '$remote'; fi; echo 'FAIL nginx rejected $($item.Local), the old one is kept'; fail=1; fi"
         }
         if ($remote.EndsWith('/compose.yaml')) {
             "if ! (cd /home/labadmin/monitoring && docker compose config -q) >/dev/null 2>&1; then [ -f '$old' ] && cat '$old' > '$remote'; echo 'FAIL compose.yaml is not valid, the old one is kept'; fail=1; fi"
@@ -841,15 +893,22 @@ function StartBroker {
     Good "Mosquitto on ${HostIp}:8883"
 }
 
+# Services and containers of the VM that do not run
+function VmMissing {
+    $states = @(InVm "systemctl is-active $($Services -join ' ')")
+    if ($states.Count -ne $Services.Count) { return 'SSH' }
+    for ($i = 0; $i -lt $states.Count; $i++) { if ($states[$i] -ne 'active') { $Services[$i] } }
+    $running = @(InVm "sudo docker ps --format '{{.Names}}'")
+    foreach ($name in $Containers) { if (-not ($running -match $name)) { $name } }
+}
 function WaitVm([datetime]$Limit) {
-    while ($true) {
-        $active = @(InVm "systemctl is-active $($Services -join ' ')" | Where-Object { $_ -eq 'active' }).Count
-        $containers = [int]"$(InVm 'sudo docker ps -q | wc -l')"
-        if ($active -eq $Services.Count -and $containers -ge 3) { break }
-        if ((Get-Date) -gt $Limit) { throw "Only $active of $($Services.Count) VM services and $containers of 3 containers run" }
+    $shown = ''
+    while ($missing = @(VmMissing) -join ', ') {
+        if ((Get-Date) -gt $Limit) { throw "Not running on the VM: $missing" }
+        if ($missing -ne $shown) { Info "Waiting for $missing"; $shown = $missing }
         Start-Sleep 5
     }
-    Good "$active VM services and $containers containers"
+    Good "$($Services.Count) VM services and $($Containers.Count) containers"
 }
 
 # Bytes the VM has read from and written to its disk since it was switched on
@@ -888,6 +947,16 @@ function WaitSsh([bool]$Fresh = $true) {
         Start-Sleep 5
     }
 }
+function Delivered { [long](Invoke-RestMethod "$PanelUrl/api/state" -TimeoutSec 10).bridge.forwarded }
+# The total of the panel also has the readings from before this start
+function WaitReadings([long]$Before) {
+    for ($i = 0; $i -lt 30; $i++) {
+        $new = (Delivered) - $Before
+        if ($new -ge 2) { Good "Readings reach Mobius ($new new)"; return }
+        Start-Sleep 1
+    }
+    throw "The panel runs, but $new new readings reached Mobius. Run Check."
+}
 function StartLab {
     Step 'Starting'
     if (-not (Get-NetIPAddress -IPAddress $HostIp -ErrorAction SilentlyContinue)) { throw "No network adapter has $HostIp. Run launcher\greenhouse.ps1 -Action setup as administrator." }
@@ -907,14 +976,9 @@ function StartLab {
 
     CopyBackups
     StartServices | Out-Null
+    $before = Delivered
     PanelControl 'start'
-    for ($i = 0; $i -lt 30; $i++) {
-        $forwarded = (Invoke-RestMethod "$PanelUrl/api/state").bridge.forwarded
-        if ($forwarded -ge 2) { break }
-        Start-Sleep 1
-    }
-    if ($forwarded -lt 2) { throw 'The panel runs, but no reading reached Mobius. Run Check.' }
-    Good "Readings reach Mobius ($forwarded so far)"
+    WaitReadings $before
     if (-not $NoBrowser) { Start-Process explorer.exe $PanelUrl } # opens the browser without administrator rights
     Good "Running at $PanelUrl"
 }
@@ -940,6 +1004,28 @@ function StillRunning {
     if (Shipper $all) { 'Log shipper' }
     if ((Tunnel $all) -or (HiddenOwner $all 3000, 1880)) { 'SSH tunnel' }
 }
+# Never switches the power off, which can damage the databases
+function StopVm {
+    if ((VmInfo 'VMState') -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
+    $button = Get-Date
+    if ((VmInfo 'VMState') -eq 'running' -and "$(InVm 'echo ready')" -eq 'ready') {
+        CopyBackups
+        InVm 'sudo systemctl poweroff' | Out-Null
+        $button = (Get-Date).AddMinutes(1)
+    }
+    $limit = (Get-Date).AddMinutes(4)
+    while (($state = VmInfo 'VMState') -notin 'poweroff', 'saved', 'aborted', 'aborted-saved') {
+        if ((Get-Date) -gt $limit) { throw "The VM is not off, its state is '$state'. Watch its window." }
+        if ($state -eq 'running' -and (Get-Date) -ge $button) {
+            Info 'The VM does not shut down over SSH. Pressing its power button.'
+            try { VBox controlvm $Vm acpipowerbutton | Out-Null } catch { Warn $_.Exception.Message }
+            # Early in boot nothing listens to the button
+            $button = (Get-Date).AddMinutes(1)
+        }
+        Start-Sleep 3
+    }
+    Good 'VM is off'
+}
 function StopLab {
     Step 'Stopping'
     StopPanel
@@ -948,17 +1034,8 @@ function StopLab {
     for ($i = 0; $i -lt 10 -and (StillRunning); $i++) { Start-Sleep 1 }
     $left = @(StillRunning)
     foreach ($name in $LabPrograms) { if ($left -contains $name) { Warn "$name still running" } else { Good "$name stopped" } }
-    if ((Test-Path -LiteralPath $VBoxManage) -and (VmRegistered) -and @('running', 'paused') -contains (VmInfo 'VMState')) {
-        if ((VmInfo 'VMState') -eq 'paused') { VBox controlvm $Vm resume | Out-Null }
-        CopyBackups
-        InVm 'sudo systemctl poweroff' | Out-Null
-        $limit = (Get-Date).AddMinutes(4)
-        while ((VmInfo 'VMState') -ne 'poweroff') {
-            if ((Get-Date) -gt $limit) { throw 'The VM is still shutting down. Watch its window.' }
-            Start-Sleep 3
-        }
-    }
-    Good 'VM is off'
+    $failed = @()
+    try { if ((Test-Path -LiteralPath $VBoxManage) -and (VmRegistered)) { StopVm } } catch { $failed += $_.Exception.Message; Warn $_.Exception.Message }
     $service = Get-Service mosquitto -ErrorAction SilentlyContinue
     if ($service -and $service.Status -ne 'Stopped') {
         try {
@@ -967,12 +1044,19 @@ function StopLab {
                 Grant
                 Stop-Service mosquitto
             }
-        } catch { throw "Mosquitto still runs: $($_.Exception.Message)" }
-    }
-    Good 'Mosquitto stopped'
-    if ($left) { throw "Still running: $($left -join ', ').$(if (-not (IsAdmin)) { ' Started as administrator, so only an administrator can stop it. Use Greenhouse.exe.' })" }
+            Good 'Mosquitto stopped'
+        } catch { $failed += "Mosquitto still runs: $($_.Exception.Message)"; Warn $failed[-1] }
+    } else { Good 'Mosquitto stopped' }
+    if ($left) { $failed += "Still running: $($left -join ', ').$(if (-not (IsAdmin)) { ' Started as administrator, so only an administrator can stop it. Use Greenhouse.exe.' })" }
+    if ($failed) { throw $failed -join ' ' }
 }
 
+function CrlRow([string]$Place, [string]$Pem) {
+    $times = CrlTimes $Pem
+    $days = if ($times) { [math]::Floor(($times.Until - [DateTime]::UtcNow).TotalDays) }
+    $shown = if ($null -eq $days) { 'unknown' } elseif ($days -lt 0) { 'expired' } else { "$days days left" }
+    @("Revocation list on $Place", $(if ($days -ge 14) { $shown } else { '14 days or more' }), $shown)
+}
 function CheckLab {
     Step 'Settings that must match'
     $rows = @(
@@ -997,6 +1081,8 @@ function CheckLab {
     $timer = "$(InVm 'systemctl is-active greenhouse-backup.timer')"
     $rows += , @('VM backup timer', 'active', $(if ($timer) { $timer } else { 'unknown' }))
     foreach ($item in @(@('Grafana 3000', 3000), @('Node-RED 1880', 1880), @('Control Panel 8788', 8788))) { $rows += , @($item[0], 'open', "$(if (Exposed $item[1]) { 'open to the network' } elseif (Listening '127.0.0.1' $item[1]) { 'open' } else { 'closed' })") }
+    $rows += , @(CrlRow 'Mosquitto' (CrlText "$BrokerData\pki\revoked.crl"))
+    $rows += , @(CrlRow 'nginx' ((InVm 'sudo cat /etc/greenhouse/pki/revoked.crl') -join ''))
     $rows += , @('Key files encrypted', 'yes', "$(KeysEncrypted)")
     $rows += , @('Newest backup copy', '2 days or less', "$(BackupAge)")
     $rows += , @('Log archive', 'intact', "$(ArchiveState)")

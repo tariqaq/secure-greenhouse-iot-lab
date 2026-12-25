@@ -86,7 +86,8 @@ secure)
   test -f /etc/greenhouse/pki/platform.key
   # Lab 4 Part B: SSH hardening (verify sudo group membership before enforcing AllowGroups)
   id -u secadmin >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo secadmin
-  id -u operator >/dev/null 2>&1 || useradd -m -s /bin/bash operator
+  # Ubuntu already has a group named operator, so useradd cannot create one
+  id -u operator >/dev/null 2>&1 || useradd -m -s /bin/bash -g operator operator
   id -u auditor >/dev/null 2>&1 || useradd -m -s /bin/bash auditor
   usermod -aG sudo secadmin
   usermod -aG adm,systemd-journal auditor

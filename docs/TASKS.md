@@ -42,7 +42,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 | Control Panel server, report, archive | 3, 7, 9, 10, 11, 20, 28 | code and tests done, live test open |
 | Control Panel page | 3, 4, 8, 11, 14 to 18, 20, 31 to 33 | in progress |
 | 3D view | 3, 20, 29, 30 | in progress |
-| Launcher and setup scripts | 6, 13, 21 to 25 | in progress |
+| Launcher and setup scripts | 6, 13, 21 to 25 | code and tests done, live test open |
 
 ## Completed Milestones
 - [x] Labs 1–7 live rebuild & Wave 3 verification (Mosquitto mTLS `8883` + ACL + 90-day CRL, `updater.py` `5/5`, VM hardened + `fail2ban` `30m`, nginx `8443` + Mobius ACPs + `grpLatest`, monitoring stack + Grafana RBAC, **all 4 alert rules `<60 s`**: A5 `0.243 s`, A2 `0.552 s`, A6 `<1 s`, A4 `2.035 s` + `4103 0.999 s`, A3 Welford `58.001 s` `n=11`, plus A1 `0.383 s` & A7 `0.277 s`, 10 high-res screenshots, layered `sensor02`→`sensor02b` revocation/recovery).
