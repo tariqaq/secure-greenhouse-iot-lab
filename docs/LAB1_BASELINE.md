@@ -67,7 +67,7 @@ Every finding maps to **MCMC MTSFB TC GXXX:2026** Clause 5 Threat Categories (`T
 
 ## 3. Part D.6 — Credential Hunting Assessment (F6)
 
-1. **Source code audit (`src/simulator.py`, `src/baseline_bridge.py`, `scripts/`):** No passwords, Wi-Fi PSKs, API tokens, or private keys are hardcoded in any tracked Python, PowerShell, or configuration file. `src/simulator.py` reads `MQTT_CA`, `MQTT_CERT`, and `MQTT_KEY` from environment variables in secure mode and uses unauthenticated localhost/host-only `1883` strictly when `LAB1_BASELINE=1` and `MQTT_HOST == 192.168.56.1`.
+1. **Source code audit (`src/simulator.py`, `src/baseline_bridge.py`, `scripts/`):** No passwords, Wi-Fi PSKs, API tokens, or private keys are hardcoded in any tracked Python, PowerShell, or configuration file. `src/simulator.py` reads `MQTT_CA`, `MQTT_CERT`, and `MQTT_KEY` from environment variables in secure mode and uses unauthenticated host-only `1883` strictly when `LAB1_BASELINE=1` and `MQTT_HOST == 192.168.56.1`.
 2. **Comparison to physical ESP32 track (`SR-13`):** The Lab 1 Arduino baseline template hardcodes `WIFI_SSID` and `WIFI_PASS` in plaintext flash/source (`esp32_baseline.ino`). When the physical ESP32-S3 is integrated later, credentials and unique EC P-256 client certificates must remain in git-ignored local headers/NVS (never committed to Git or shared in team chat).
 3. **Repository & secret storage boundary:** All generated secrets, PKI private keys (`.local/pki/`), SSH keys (`.local/lab-admin`), and VM credentials (`/etc/greenhouse/mobius-secret.json`, Docker `.env`) are excluded via `.gitignore` and protected with restricted OS permissions (Windows ACL inheritance disabled on `.local/`; `0600`/`0640` on Ubuntu VM).
 

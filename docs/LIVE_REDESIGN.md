@@ -39,7 +39,7 @@ Status: **in `main`** (approved by the user and merged on 24 December 2026). Req
 | Small windows | Below 1100 px the buttons become rows under the hero and scroll with the page; Events stands at the bottom of the first screen |
 | Fonts | Google Sans for text, Google Sans Code for numbers in logs and counters, served from local files like Inter and three.js, so the page needs no internet. Inter and the system monospace font stay as fallback |
 | Accessibility | `prefers-reduced-transparency` and browsers without `backdrop-filter` get nearly solid panels. Text contrast at least 4.5:1 for small text in World and Minimal. Reduced motion stops the orbit and the pulsing rings; camera flights still move |
-| Speed | Target: display refresh rate on the RTX 4060 with the page at the top and scrolled down. The scene renders at most 3.7 million pixels. It measures its frame time and sets the level `high`, `medium` or `low` (see round 4) |
+| Speed | Target: display refresh rate on the RTX 4060 while the first screen is in view. The scene renders at most 3.7 million pixels. It draws 30 frames a second when the page is scrolled past the first screen or the window has no focus, and 10 with software rendering. It measures its frame time and sets the level `high`, `medium` or `low` (see round 4) |
 
 ### Feedback round 1 (user, second recording, 24 December 2026)
 

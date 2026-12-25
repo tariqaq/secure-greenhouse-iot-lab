@@ -1,6 +1,6 @@
 # Code Review, 25 December 2026
 
-Status: **all 33 findings are fixed in the code** (25 December, 15:04 to 15:30, commits after `a65d676`). The tables below describe the state before the fixes. Results of the live tests: section 10. The points under "Maybe" stay open unless section 10 names them. Progress: `docs/TASKS.md`.
+Status: **all 33 findings are fixed in the code** (25 December, 15:04 to 15:47, commits after `a65d676`). Sections 1 to 9 describe the state before the fixes. Results of the live tests: section 10. Progress: `docs/TASKS.md`.
 
 ## How it was done
 
@@ -67,14 +67,16 @@ Effort: S = up to about 20 lines, M = more than that or several files.
 
 ## 5. Maybe
 
+Open, except the points marked "done".
+
 - **Alert evasion:** Node-RED counts ACL denials for each client ID, and the client chooses it. A new ID after 4 attempts avoids the `brute-force` alert. Real, but the fix touches the log shipper, the rule and one Defense Check (M).
-- PowerShell and git run every 10 s in the panel for two values that only the export uses.
-- The 3D view draws at full rate also when its window is visible but not in use.
+- PowerShell and git run every 10 s in the panel for two values that only the export uses. **Half done:** git runs only at the start and for an export. PowerShell stays, because the launcher reads its value.
+- The 3D view draws at full rate also when its window is visible but not in use. **Done:** about 30 frames per second.
 - Alert when a sensor sends nothing for 2 minutes. Useful for the stolen sensor case (`G14`).
 - A script to issue a new device certificate, only if a replacement is shown live.
 - `/events` in Node-RED has no login. It can only be reached from the VM and through the tunnel.
-- Interrupted Ubuntu download is used again by `setup-all.ps1`.
-- Fade for switching the 3D view off, for the event labels in 3D and for "Jump to latest".
+- Interrupted Ubuntu download is used again by `setup-all.ps1`. **Done.**
+- Fade for switching the 3D view off, for the event labels in 3D and for "Jump to latest". **Done.**
 
 ## 6. Not worth it now
 
@@ -115,14 +117,14 @@ The 266 ms pause was seen once and not in the second measurement.
 
 ## 10. Result of the fixes
 
-Not tested on the lab: 13 (a new VM), 24 (a real failed update), and the deployment of a renewed revocation list (6). These have tests with stand-ins only.
+Not tested on the lab: 13 (a new VM), 24 (a real failed update), and the deployment of a renewed revocation list (6). These have tests with stand-ins only. The buttons of the new launcher were not clicked; their actions were run from the script.
 
 Tested on the running lab on 25 December, from 15:22.
 
 | Finding | Test | Before | After |
 |---|---|---|---|
 | 1 | Forced rotation of `fail2ban.log`, then one ban of the documentation address `203.0.113.9` | 1,233 events for 2 bans | 1 ban event, 1 unban event |
-| 2 | 230 messages of `sensor02b` in 42 s (attack A3) after 10 learned minutes | 62 false alerts in 7 days | `rate-anomaly` 48 s after the start (234/min, mean 11.8), no false alert since 15:22, `sensor01` not affected |
+| 2 | 230 messages of `sensor02b` in 42 s (attack A3) after 10 learned minutes | 62 false alerts in 7 days | `rate-anomaly` 48 s after the start (234/min, mean 11.8), no false alert from 15:22 to 16:41, `sensor01` not affected |
 | 3, 9, 22 | Mobius off for 42 s | "Telemetry streaming.", undelivered readings counted as denied | "Readings not delivered.", 18 not delivered, denied unchanged; launcher: "mobius down" |
 | 5 | Mosquitto off for 30 s | 50 to 60 s until readings came back, 4 refused (outage of 77 s) | 12.6 s, no burst, none refused |
 | 6 | Check | no information | "Revocation list on Mosquitto: 87 days left", the same for nginx |
@@ -134,12 +136,12 @@ Tested on the running lab on 25 December, from 15:22.
 | 23 | Start while the lab ran | old total | "2 new" |
 | 26 | `scripts/verify-mqtt.py` on the lab | exit code always 0 | T1 to T7 pass, exit code 0; exit code 1 for a failed check only tested with fake clients |
 | 29, 30 | Frames of the flight from "Broker & Bridge" to "Mobius" | through the cardboard wall | around the front, 6.1 ms per frame, longest 6.5 ms |
-| all | Defense Checks | 10 of 10 | 10 of 10 (35.8 s) |
+| all | Defense Checks | 10 of 10 | 10 of 10 at 15:24 and 15:58 |
 
 Also fixed, not in the list above:
 
 - CSV export: log text that starts with `=`, `+`, `-` or `@` is marked as text. An attacker chooses parts of this text, for example the client name in Mosquitto, and a spreadsheet would run it as a formula.
-- From "Maybe": an interrupted Ubuntu download is not used again, 30 frames per second without focus, fades for the 3D event labels, for "Jump to latest" and for switching the 3D view off.
+- From "Maybe": see the marks in section 5.
 
 ### Second check of the fixes
 
@@ -150,3 +152,4 @@ Four agents (Opus 5.6) tried to break the fixes, four (Sonnet 5.6) checked expor
 - Log shipper: a log without read access ended in silence, now it ends the program. A client could write a false address into one SSH message.
 - Archive: requests without a certificate could fill the daily limit. Events of the panel now stop at half of it, with a marker.
 - Launcher: a failed administrator step could replace a newer revocation list with the older one; one slow answer of the panel made Start fail.
+- Page: a long error message was cut off, or pushed the status line together on narrow windows. The status of the running checks repeated the button text "Run all".

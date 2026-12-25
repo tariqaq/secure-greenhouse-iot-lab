@@ -50,7 +50,7 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] New-laptop live verification & full Mini Project Brief / Rubric compliance audit + remediation (22 Dec 2026).
 
 ## Remaining Items
-- [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. Of the 8 "maybe" points, four small ones were done on the way (see section 10 there), the others stay open.
+- [x] Findings of `docs/CODE_REVIEW.md`: the user chose all 33. Of the 8 "maybe" points, three were done on the way and one in part (marked in section 5 there), four stay open.
 - [x] Try the second-laptop package on the other members' laptops.
 - [ ] Let Malay speakers review the Malay video.
 - [x] Residual risk of `G13`: 2 × 4 = 8, as signed off, now also in `docs/MINI_PROJECT_REPORT_APPENDICES.md`.

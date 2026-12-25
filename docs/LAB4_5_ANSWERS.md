@@ -148,7 +148,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
 
 - **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). Telemetry data-rate anomaly monitoring (Welford `A3`) is performed directly in Node-RED on the live MQTT stream (`58.001 s`, `n=11`).
 - **Rate Limits (25 December 2026):** nginx allows 10 requests per second (burst 40) and 10 connections for each client certificate, then answers `429`.
-- **Structured Audit Logging:** `/var/log/nginx/onem2m.json` records JSON lines (`ts`, `src`, `cn`, `origin`, `method`, `uri`, `status`, `rsc`) for every request; sample captured in `.local/evidence/lab5-platform/onem2m-nginx.json`.
+- **Structured Audit Logging:** `/var/log/nginx/onem2m.json` records JSON lines (`ts`, `src`, `cn`, `origin`, `method`, `uri`, `status`, `rsc`, `ssl_client_verify`) for every request; sample captured in `.local/evidence/lab5-platform/onem2m-nginx.json`.
 
 ### 2.4 Lab 5 Reflection Questions (Section 11)
 

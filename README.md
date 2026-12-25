@@ -58,7 +58,7 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 | Logs | Mosquitto, nginx, SSH, Docker, bridge and sensor logs |
 | System | VM and laptop load, services, containers, ports |
 | Grafana, Node-RED | The real tools, embedded, with their own logins |
-| Docs | The Lab 7 report |
+| Docs | Proposal, design, lab answers, threat model, playbook and the Lab 7 report |
 
 **Export** creates a CSV or ZIP of the data, or a PDF report. The **Minimal** view shows the farm as a line drawing, without the cardboard greenhouse model, with the devices, sensors, wires and direct message paths:
 

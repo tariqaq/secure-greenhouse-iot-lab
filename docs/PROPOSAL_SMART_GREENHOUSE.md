@@ -97,7 +97,7 @@ flowchart LR
 
 ### 3.2 Sensor Deployment Strategy (Simulators Now → Physical Hardware Next)
 - **Current Verified Setup:** Two Python random-data sensor simulators (`sensor01` and `sensor02b`, replacing revoked `sensor02`) publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates.
-- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32 Hardware` mode that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects.
+- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32` switch that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects.
 
 ---
 
@@ -193,7 +193,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **SR-10** (`M10`) | Monitoring SHALL ingest ≥2 layers and fire ≥3 alert rules (incl. Welford statistical rule) within `60 s` (`TTD < 60 s`). | SSP C15, C17 | T-Sec-1, T-Sec-3 | Monitoring | `monitoring.test.cjs`, live A1–A7 TTDs (`attacks-a1-a7.json`), Grafana screenshots | Lab 7 | **Verified** |
 | **SR-11** (`M9`) | Threat model SHALL document a DFD, ≥12 rated STRIDE threats, an attack tree, and ≥4 measured baseline-vs-current comparisons. | SSP Cl. 8.1–8.3 | All (`G01`–`G14`) | All | Audit `docs/LAB6_THREAT_MODEL.md` (14 threats, `G01` tree, 6 comparisons) | Lab 6 | **Verified** |
 | **SR-12** (`M11`) | A 1-page NIST SP 800-61 playbook SHALL guide layered `sensor02` revocation and `sensor02b` recovery within 10 min without interrupting `sensor01`. | SSP C2, C19, C20 | T-Sec-3, G01, G14 | All | `docs/INCIDENT_PLAYBOOK.md` + live CRL drill (`6.35 s` broker + nginx/Mobius) | Lab 7 | **Verified** |
-| **SR-13** | Physical ESP32-S3 + DHT22 + DHT11 SHALL flag paired disagreement `> 2 °C` or `> 10 % RH` and stale readings. | SSP C5, C10 | G13 | Device | Bench test via Control Panel `ESP32 Hardware` mode | Post-Lab 7 | **DEFERRED-HW** |
+| **SR-13** | Physical ESP32-S3 + DHT22 + DHT11 SHALL flag paired disagreement `> 2 °C` or `> 10 % RH` and stale readings. | SSP C5, C10 | G13 | Device | Bench test via the Control Panel `ESP32` switch | Post-Lab 7 | **DEFERRED-HW** |
 
 *(Detailed evidence links for every row are maintained in [LAB2_RTM.md](LAB2_RTM.md).)*
 

@@ -51,7 +51,7 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.3 Behaviour
 
-- `share/greenhouse.ps1` moves to `launcher/greenhouse.ps1` and stays the only place with start, stop, setup and check logic. It already works on the other members' laptops. The exe runs it hidden and reads its `[OK]`, `[..]`, `[WARN]` and `[STOP]` lines. It gets a `-Base` parameter, because the script no longer sits in the folder that holds `iotproject` and `iot_ubuntu_server`.
+- `share/greenhouse.ps1` moved to `launcher/greenhouse.ps1` and stays the only place with start, stop, setup and check logic. It already works on the other members' laptops. The exe runs it hidden and reads its `[OK]`, `[..]`, `[WARN]` and `[STOP]` lines. It gets a `-Base` parameter, because the script no longer sits in the folder that holds `iotproject` and `iot_ubuntu_server`.
 - While the lab is meant to be running, the exe restarts the tunnel, log shipper or panel if one ends, at most three times in ten minutes for each. It stops only processes that belong to this lab.
 - `greenhouse.ps1` can also run outside the window. It holds a named mutex while it works and writes its lines to `.local/launcher.log` (new file above 256 KB). The exe shows both and restarts nothing until the script has ended.
 - After `Greenhouse.exe` was replaced on disk, the running window shows a Restart button.
@@ -131,7 +131,7 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 
 ## 5. Work packages
 
-The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live tests, and is the only one that uses git, the VM, services, administrator rights and the Markdown files in the repository. The executors are Sonnet 5.6 agents at medium effort.
+This was the plan for the build; the present rules are in `AGENTS.md`. The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live tests, and is the only one that uses git, the VM, services, administrator rights and the Markdown files in the repository. The executors are Sonnet 5.6 agents at medium effort.
 
 | ID | Package | Files it may change | Needs |
 |---|---|---|---|
@@ -160,4 +160,4 @@ The main session (Opus 5.6, high effort) plans, reviews, integrates, runs live t
 
 ## 7. Documents to update
 
-`README.md`, `STATE.md` (its Running State said the system was up when this was planned), `RESUME.md`, `docs/TASKS.md`, `docs/REPRODUCIBLE_SETUP.md`, `AGENTS.md` (agent model and roles), `share/SETUP.md` rewritten for the launcher, and `HANDOFF.md` outside git. The four `.bat` files leave the repository once the exe passes its tests. After that, `iotproject.zip` and `SHA256SUMS.txt` are rebuilt for new members.
+`README.md`, `STATE.md` (its Running State said the system was up when this was planned), `RESUME.md`, `docs/TASKS.md`, `docs/REPRODUCIBLE_SETUP.md`, `AGENTS.md` (agent model and roles), `share/SETUP.md` rewritten for the launcher, and `HANDOFF.md` outside git. The four `.bat` files are no longer in the repository. After that, `iotproject.zip` and `SHA256SUMS.txt` are rebuilt for new members.

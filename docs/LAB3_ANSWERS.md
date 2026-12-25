@@ -57,7 +57,7 @@ Since 25 December 2026 the private keys in `.local/pki/` are encrypted (PKCS#8, 
 
 ## 3. Part C: TLS Clients Summary
 
-- **Simulated Track (`src/simulator.py`, `src/bridge.py`):** Both clients use `paho.mqtt.client` (`CallbackAPIVersion.VERSION2`) with `tls_set()` on port `8883` loading certificate/key paths exclusively from environment variables (zero secrets in source code). Unit tests (`tests/test_bridge.py`, 5/5 PASS on 22 December 2026; the file now has 8 tests) and live E2E evidence (`.local/evidence/lab5-platform/secure-e2e.json`) confirm telemetry flows over mTLS `8883` -> bridge -> HTTPS mTLS `8443` -> Mobius (`HTTP 200 / RSC 2000`, `cr: Cbridge`). `git ls-files` confirms zero private keys, certificates, or `secrets.h` files are tracked.
+- **Simulated Track (`src/simulator.py`, `src/bridge.py`):** Both clients use `paho.mqtt.client` (`CallbackAPIVersion.VERSION2`) with `tls_set()` on port `8883` loading certificate/key paths exclusively from environment variables (zero secrets in source code). Unit tests (`tests/test_bridge.py`, 5/5 PASS on 22 December 2026; the file now has 10 tests) and live E2E evidence (`.local/evidence/lab5-platform/secure-e2e.json`) confirm telemetry flows over mTLS `8883` -> bridge -> HTTPS mTLS `8443` -> Mobius (`HTTP 200 / RSC 2000`, `cr: Cbridge`). `git ls-files` confirms zero private keys, certificates, or `secrets.h` files are tracked.
 - **Physical Track (ESP32 `esp32_tls.ino` + `secrets.h`):** **DEFERRED-HW** until physical ESP32-S3 + DHT22 + DHT11 hardware is connected. `.gitignore` already excludes `secrets.h`, `*.key`, and `*.pem`.
 
 ---
