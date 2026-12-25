@@ -41,7 +41,7 @@ Third, no identity check. Sensor 01 could publish on sensor 02's topic. On the p
 
 From these findings I built the threat model. I drew a data flow diagram with four trust boundaries and applied STRIDE to it. That gave us 14 threats, each scored by likelihood times impact. Spoofing a sensor scored 16 out of 25, which is in the high band. In the attack tree, the cheapest path was simply an anonymous connection to port 1883.
 
-After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys are still files on the laptop.
+After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys on the laptop are encrypted now, but the setup package for our team still has them without a password.
 
 Amjad will now show you how the system is built.
 
@@ -78,7 +78,7 @@ For monitoring we run three Docker containers. Node-RED runs the detection rules
 
 To run all of this from one place, I built the Control Panel. It is a web app with a Python server.
 
-The picture at the top is the live page. It shows the current temperature and humidity for zone A and zone B, and whether the sensors and the bridge are running. The Start all and Stop all buttons control the two sensors and the bridge.
+The picture at the top is the live page. It shows the current temperature and humidity for zone A and zone B, and whether the sensors and the bridge are running. The Start all and Stop all buttons control the two sensors and the bridge. The Events list counts accepted and denied messages.
 
 The other tabs show the logs, the state of the VM and its services, and the Grafana and Node-RED pages. We can also export the data as CSV, or as a PDF report.
 
@@ -181,6 +181,6 @@ That is the end of our presentation. Thank you for listening. We are ready for y
 - **Why does the flood take 58 seconds?**
   The rule checks once every 60 seconds, after each full window. It alerts when the count is above the average plus three standard deviations. A fixed limit over a shorter window would be faster.
 - **Which attack could you miss?**
-  A stolen sensor that sends false but realistic values at the normal rate. The second sensor helps here, because we can compare two readings.
+  A stolen sensor that sends false but realistic values at the normal rate. The ESP32 will help here, because its two sensors let us compare two readings.
 - **Is 6.35 seconds the full recovery time?**
   No. It covers the broker only. The CRL on nginx and the new Mobius resources were completed about four and a half minutes after the revocation. We did not time one full end-to-end recovery.
