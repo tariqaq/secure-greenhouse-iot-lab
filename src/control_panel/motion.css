@@ -106,15 +106,17 @@ body:not([data-tab="live"]) .view.active:not(.view-enter) {
 .embed-stage.is-loading:has(.embed-frame.hidden)::after { display: none; }
 @keyframes page-show { to { opacity: 1; } }
 
-/* Export dialog and Customize: a short fade and a slight scale, both ways */
+/* Export dialog, Customize and "Jump to latest": a short fade and a slight scale, both ways */
 .modal-backdrop,
-.popover {
+.popover,
+.jump {
   transition: opacity 180ms ease, scale 180ms cubic-bezier(0.22, 1, 0.36, 1), display 180ms allow-discrete;
 }
 .modal-card { transition: scale 180ms cubic-bezier(0.22, 1, 0.36, 1); }
 .popover { transform-origin: top right; }
 .modal-backdrop.hidden,
-.popover.hidden {
+.popover.hidden,
+.jump.hidden {
   opacity: 0;
   pointer-events: none !important;
 }
@@ -124,7 +126,8 @@ body:not([data-tab="live"]) .view.active:not(.view-enter) {
 }
 @starting-style {
   .modal-backdrop,
-  .popover {
+  .popover,
+  .jump {
     opacity: 0;
   }
   .popover,
@@ -148,10 +151,17 @@ body.first-load :is(.ev-panel, .rail, .probes, .tile) { animation-delay: 220ms; 
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The scene changes in half a second here: the colours go with it */
+  body[data-tab="live"].scene-fade,
+  body[data-tab="live"].scene-fade .app {
+    transition-duration: 200ms;
+    transition-delay: 150ms;
+  }
   .tabs.pill-live .tab-pill,
   .modal-card { transition: none; }
   .modal-backdrop,
-  .popover { transition: opacity 120ms ease, display 120ms allow-discrete; }
+  .popover,
+  .jump { transition: opacity 120ms ease, display 120ms allow-discrete; }
   .popover.hidden,
   .modal-backdrop.hidden .modal-card { scale: 1; }
   @starting-style {

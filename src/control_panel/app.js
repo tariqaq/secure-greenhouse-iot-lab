@@ -66,9 +66,14 @@
   let LAST_STATE = null;
   let LAST_STREAMS = {};
 
+  /* State poll */
+  let POLL = null; // the running one, so polls never overlap
+  let POLL_FAILS = 0;
+  let PANEL_OFFLINE = false;
+
   /* Live event stream and feed */
   // Readings and refusals have their own limits, so about 24 readings a minute never push a denial out
-  const FEED_ROWS = { accepted: 150, other: 100 };
+  const FEED_ROWS = { accepted: 150, failed: 50, other: 100 };
   const FEED = [];
   const ACCEPTED_STAGES = ["broker", "bridge", "platform"];
   const ACCEPTED_TEXT = { broker: "published", bridge: "forwarded", platform: "stored" };
@@ -97,10 +102,15 @@
   let SCENE_INIT = false;
   let CURRENT_TAB = "live";
   let DOC_LOADED = false;
+  let DOC_WANTED = "";
   let GRAFANA_KIOSK = true;
   const EMBED_LOADED = { grafana: false, nodered: false };
 
+  const DOCS = new Set([...document.querySelectorAll("#doc-seg [data-doc]")].map(btn => btn.dataset.doc));
+  const REPO_FILES = "https://github.com/tariqaq/secure-greenhouse-iot-lab/blob/main/";
+
   /* Export modal state */
+  let EXPORT_OPENER = null;
   const EXPORT_CFG = {
     tab: "csv",
     csv: {
@@ -135,6 +145,43 @@
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function setTxt(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function setDot(id, tone) {
+    const el = document.getElementById(id);
+    if (el) el.className = `dot ${tone}`;
+  }
+
+  // Brings a list to new HTML but keeps its elements: focus, hover and a press survive the poll
+  function setList(el, html) {
+    if (!el || el.listHtml === html) return;
+    el.listHtml = html;
+    const next = document.createElement("template");
+    next.innerHTML = html;
+    syncNodes(el, next.content);
+  }
+
+  function syncNodes(from, to) {
+    const old = [...from.childNodes];
+    const next = [...to.childNodes];
+    next.forEach((node, i) => {
+      const cur = old[i];
+      if (!cur) from.append(node);
+      else if (cur.nodeName !== node.nodeName) cur.replaceWith(node);
+      else if (node.nodeType !== Node.ELEMENT_NODE) {
+        if (cur.data !== node.data) cur.data = node.data;
+      } else {
+        for (const a of [...cur.attributes]) if (!node.hasAttribute(a.name)) cur.removeAttribute(a.name);
+        for (const a of node.attributes) if (cur.getAttribute(a.name) !== a.value) cur.setAttribute(a.name, a.value);
+        syncNodes(cur, node);
+      }
+    });
+    old.slice(next.length).forEach(node => node.remove());
   }
 
   function parseTimestampMs(val) {
@@ -182,7 +229,13 @@
     const iframe = document.getElementById(cfg.iframeId);
     const offline = document.getElementById(cfg.offlineId);
 
-    if (!probe) return;
+    if (!probe) {
+      if (PANEL_OFFLINE && !EMBED_LOADED[key]) {
+        offline?.classList.remove("hidden");
+        iframe?.classList.add("hidden");
+      }
+      return;
+    }
 
     const isUp = Boolean(probe.up);
     const isActiveTab = CURRENT_TAB === key;
@@ -236,7 +289,7 @@
   function toggleGrafanaKiosk() {
     GRAFANA_KIOSK = !GRAFANA_KIOSK;
     const btn = document.getElementById("btn-grafana-kiosk");
-    if (btn) btn.textContent = GRAFANA_KIOSK ? "Menu" : "Hide menu";
+    btn?.setAttribute("aria-pressed", String(!GRAFANA_KIOSK));
     const iframe = document.getElementById("iframe-grafana");
     if (iframe) {
       const targetUrl = getEmbedTargetUrl("grafana");
@@ -500,7 +553,7 @@
         <div class="pop-row">
           <span>${esc(w.label)}</span>
           <label class="sw">
-            <input type="checkbox" data-pref-group="widgets" data-pref-key="${w.id}" ${PREFS.widgets[w.id] ? "checked" : ""} />
+            <input type="checkbox" aria-label="${esc(w.label)}" data-pref-group="widgets" data-pref-key="${w.id}" ${PREFS.widgets[w.id] ? "checked" : ""} />
             <span class="sw-track"></span>
           </label>
         </div>
@@ -511,12 +564,20 @@
         <div class="pop-row">
           <span style="font-family:var(--mono,monospace)">${esc(s.label)}</span>
           <label class="sw">
-            <input type="checkbox" data-pref-group="streams" data-pref-key="${s.id}" ${PREFS.streams[s.id] ? "checked" : ""} />
+            <input type="checkbox" aria-label="${esc(s.label)}" data-pref-group="streams" data-pref-key="${s.id}" ${PREFS.streams[s.id] ? "checked" : ""} />
             <span class="sw-track"></span>
           </label>
         </div>
       `).join("");
     }
+  }
+
+  function changePrefs(change) {
+    const scene = PREFS.widgets.scene3d;
+    change();
+    savePrefs();
+    if (scene === PREFS.widgets.scene3d || !document.startViewTransition) applyPrefs();
+    else document.startViewTransition(applyPrefs).ready.catch(() => {});
   }
 
   function applyPrefs() {
@@ -537,11 +598,16 @@
   /* ========================================================================
      Logs Auto-Scroll & Jump-to-Latest State Machine
      ======================================================================== */
+  // Mosquitto starts its lines with Unix seconds
+  function readableLine(line) {
+    return line.replace(/^\d{10}(?=:)/, s => new Date(s * 1000).toLocaleString("sv-SE"));
+  }
+
   function formatLogLine(line) {
-    let s = esc(line);
+    let s = esc(readableLine(line));
     s = s.replace(/^(\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^\s]*)/, '<span class="log-ts">$1</span>');
     let cls = "log-line";
-    if (/error|fail|denied|reject|refused|critical|alert/i.test(line)) cls += " log-err";
+    if (/error|fail(?!2ban)|denied|reject|refused|critical|alert/i.test(line)) cls += " log-err";
     else if (/warn|timeout|disconnect|retry/i.test(line)) cls += " log-warn";
     else if (/forwarded|connected|active|started|2001|200 OK/i.test(line)) cls += " log-ok";
     return `<div class="${cls}">${s}</div>`;
@@ -575,11 +641,11 @@
     }
     const seg = document.getElementById("log-seg");
     if (!seg) return;
-    seg.innerHTML = enabled.map(s => {
+    setList(seg, enabled.map(s => {
       const cnt = (LAST_STREAMS[s.id] || []).length;
       const active = PREFS.activeStream === s.id ? " active" : "";
       return `<button class="seg-btn${active}" type="button" role="tab" data-stream="${s.id}">${esc(s.label)}<span class="seg-cnt">${cnt}</span></button>`;
-    }).join("");
+    }).join(""));
   }
 
   function renderLogs({ forceScrollBottom = false, forceRender = false } = {}) {
@@ -594,7 +660,7 @@
 
     const raw = LAST_STREAMS[PREFS.activeStream] || [];
     const q = LOG_QUERY.trim().toLowerCase();
-    const lines = q ? raw.filter(l => l.toLowerCase().includes(q)) : raw;
+    const lines = q ? raw.filter(l => `${l}\n${readableLine(l)}`.toLowerCase().includes(q)) : raw;
 
     const renderKey = `${PREFS.activeStream}\0${q}\0${lines.length}\0${lines[0] || ""}\0${lines[lines.length - 1] || ""}`;
 
@@ -659,6 +725,17 @@
     return Date.now() - FIRST_SEEN[key].at < 30000 || isFreshTelemetry(d.telemetry?.[key], d.last_seen_ts, key, 30000);
   }
 
+  // Since when a reading could reach Mobius: the 20 s without one count from there, also after an outage.
+  // 0 when the page opened on a running pipeline
+  let PATH_SINCE = null;
+  function isUndelivered(d, pathReady) {
+    if (!pathReady) PATH_SINCE = Date.now();
+    else PATH_SINCE ??= 0;
+    const { last_ts: last, started_ts: started } = d.bridge || {};
+    if (!pathReady || (last == null && started == null)) return false;
+    return Date.now() > Math.max((last || 0) * 1000 + 20000, (started || 0) * 1000 + 30000, PATH_SINCE + 20000);
+  }
+
   function computePipelineState(d) {
     const isEsp32 = d.mode === "esp32";
     const procs = d.processes || {};
@@ -680,6 +757,8 @@
     const bridgeRunning = Boolean(procs.bridge?.running);
     const activeSensors = (sensor01Running ? 1 : 0) + (sensor02bRunning ? 1 : 0);
 
+    const undelivered = isUndelivered(d, brokerUp && vmOnline && nginxUp && bridgeRunning && activeSensors > 0);
+
     let pipelineStatus = "streaming";
     let tone = "ok";
     let headline = "Telemetry streaming.";
@@ -700,6 +779,11 @@
       tone = "down";
       headline = "Sensors offline.";
       sub = `0/2 sensors · bridge ${bridgeRunning ? "idle" : "stopped"}`;
+    } else if (undelivered) {
+      pipelineStatus = "undelivered";
+      tone = "down";
+      headline = "Readings not delivered.";
+      sub = "Mobius unreachable";
     } else if (activeSensors === 2 && !bridgeRunning) {
       pipelineStatus = "bridge_paused";
       tone = "lag";
@@ -729,6 +813,7 @@
       brokerUp,
       vmOnline,
       nginxUp,
+      undelivered,
       pMap,
       pipelineStatus,
       tone,
@@ -753,304 +838,358 @@
   /* ========================================================================
      Main 1-Second Poll
      ======================================================================== */
-  async function poll() {
+  function poll() {
+    POLL ??= readState().finally(() => { POLL = null; });
+    return POLL;
+  }
+
+  // After a command: a poll that started before it may still bring the old state
+  async function refresh() {
+    await POLL;
+    await poll();
+  }
+
+  async function readState() {
     try {
-      const res = await fetch("/api/state", { cache: "no-store" });
+      const res = await fetch("/api/state", { cache: "no-store", signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const d = await res.json();
-      LAST_STATE = d;
-
-      const procs = d.processes || {};
-      const vm = d.vm_stats || {};
-      const host = d.host_stats || {};
-      const br = d.bridge || { forwarded: 0, rejected: 0 };
-      const st = computePipelineState(d);
-
-      // Minimal Carbon hero headline & subtle dot + monospace sub
-      const hl = document.getElementById("headline");
-      const subDot = document.getElementById("sub-dot");
-      const subText = document.getElementById("sub-text");
-      if (hl) hl.textContent = st.headline;
-      if (subDot) subDot.className = `dot ${st.tone}`;
-      if (subText) subText.textContent = st.sub;
-
-      // Hero per-sensor metrics (plain understated monospace live/offline text)
-      const heroSpecs = [
-        { short: "s01", key: "sensor01", active: st.sensor01Running, isHw: st.isEsp32 },
-        { short: "s02b", key: "sensor02b", active: st.sensor02bRunning, isHw: false },
-      ];
-      for (const spec of heroSpecs) {
-        const t = d.telemetry?.[spec.key];
-        const card = document.getElementById(`hero-${spec.short}`);
-        const tempEl = document.getElementById(`hero-${spec.short}-temp`);
-        const humEl = document.getElementById(`hero-${spec.short}-hum`);
-        const subEl = document.getElementById(`hero-${spec.short}-sub`);
-
-        if (card) card.classList.toggle("is-offline", !spec.active);
-
-        if (tempEl) {
-          tempEl.textContent = t && t.temperature != null ? `${Number(t.temperature).toFixed(1)}°C` : "--.-°C";
-        }
-        if (humEl) {
-          humEl.innerHTML = t && t.hum != null
-            ? `${Number(t.hum).toFixed(1)}% <span class="bm-unit">RH</span>`
-            : `--.-% <span class="bm-unit">RH</span>`;
-        }
-        if (subEl) {
-          if (spec.isHw) {
-            subEl.textContent = spec.active ? "ESP32 live" : "ESP32 awaiting";
-            subEl.className = `bm-sub ${spec.active ? "ok" : "lag"}`;
-          } else if (spec.active) {
-            subEl.textContent = "live";
-            subEl.className = "bm-sub ok";
-          } else {
-            subEl.textContent = "offline";
-            subEl.className = "bm-sub";
-          }
-        }
-      }
-
-      // 6-col unboxed probe strip
-      const mosqP = st.pMap.mosquitto_8883;
-      const ngP = st.pMap.nginx_8443;
-      setProbe("r-mosq", st.brokerUp ? `${mosqP.latency_ms}ms` : "DOWN", st.brokerUp ? "" : "offline", st.brokerUp ? "ok" : "down");
-      setProbe("r-nginx", ngP?.up ? `${ngP.latency_ms}ms` : "DOWN", ngP?.up ? "" : "offline", ngP?.up ? "ok" : "down");
-      setProbe("r-vmcpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%", vm.online ? `load ${(vm.load_avg || "0").split(" ")[0]}` : "offline", vm.online ? "ok" : "down");
-      const vmRamPct = vm.ram_pct ?? (vm.ram_total_mb ? Math.round((vm.ram_used_mb || 0) * 100 / vm.ram_total_mb) : 0);
-      setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "2048 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
-      setProbe("r-hram", `${Math.round(host.ram_pct || 0)}%`, `${host.ram_used_gb || 0}/${host.ram_total_gb || 0} GB`, (host.ram_pct || 0) >= 88 ? "lag" : "");
-      const dkList = vm.docker || [];
-      const dkUp = dkList.filter(c => {
-        const s = typeof c === "string" ? (c.split("|")[1] || "") : (c.status || "");
-        return /^up\b/i.test(s) || /running/i.test(s);
-      }).length;
-      setProbe("r-docker", vm.online ? `${dkUp}/3` : "0/3", "", !vm.online ? "down" : (dkUp >= 3 ? "ok" : "lag"));
-
-      // 2x2 Summary Tiles (accurate counts & subtle health dots)
-      const setDot = (id, tone) => {
-        const el = document.getElementById(id);
-        if (el) el.className = `dot ${tone}`;
-      };
-
-      const tSensV = document.getElementById("tile-sensors-val");
-      const tSensS = document.getElementById("tile-sensors-sub");
-      const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "stopped";
-      if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
-      if (tSensS) {
-        const tot = liveTotals(d);
-        tSensS.textContent = `${br.forwarded} forwarded · ${tot?.stages.bridge?.denied ?? br.rejected} denied`;
-      }
-      const sensTone = (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
-      setDot("tile-sensors-dot", sensTone);
-
-      const svcEntries = Object.entries(vm.services || {});
-      const svcTotal = svcEntries.length || 7;
-      const svcUp = svcEntries.filter(([, v]) => v === "active").length;
-      const tVmV = document.getElementById("tile-vm-val");
-      const tVmS = document.getElementById("tile-vm-sub");
-      if (tVmV) tVmV.textContent = vm.online ? `${svcUp} / ${svcTotal} active` : "VM offline";
-      if (tVmS) tVmS.textContent = vm.online ? `Up ${vm.uptime}` : "";
-      setDot("tile-vm-dot", !vm.online ? "down" : (svcUp === svcTotal && dkUp >= 3 ? "ok" : "lag"));
-
-      const p1883Open = Boolean(st.pMap.mosquitto_1883?.up);
-      const grafUp = Boolean(st.pMap.grafana_3000?.up);
-      const nrUp = Boolean(st.pMap.nodered_1880?.up);
-      const tSecV = document.getElementById("tile-sec-val");
-      const tSecS = document.getElementById("tile-sec-sub");
-      if (tSecV) {
-        if (p1883Open) tSecV.textContent = "Port 1883 open";
-        else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "Endpoint down";
-        else if (!grafUp || !nrUp) tSecV.textContent = "Tunnel down";
-        else tSecV.textContent = "All checks pass";
-      }
-      if (tSecS) {
-        tSecS.textContent = `1883 ${p1883Open ? "OPEN" : "closed"} · Grafana ${grafUp ? "up" : "down"} · Node-RED ${nrUp ? "up" : "down"}`;
-      }
-      const secTone = (p1883Open || !st.brokerUp || !st.nginxUp) ? "down" : ((!grafUp || !nrUp) ? "lag" : "ok");
-      setDot("tile-sec-dot", secTone);
-
-      const totalLogs = Object.values(d.log_streams || {}).reduce((a, b) => a + (b?.length || 0), 0);
-      const tLogsV = document.getElementById("tile-logs-val");
-      const tLogsS = document.getElementById("tile-logs-sub");
-      if (tLogsV) tLogsV.textContent = `${totalLogs} lines`;
-      if (tLogsS) {
-        const histCnt = d.telemetry_history_count ?? 0;
-        tLogsS.textContent = `${histCnt} readings`;
-      }
-      setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
-
-      // Sensors View (.sw switches + understated monospace live/offline/stopped status)
-      const swEsp = document.getElementById("sw-esp32");
-      if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
-
-      const sRows = [
-        { key: "sensor01", short: "s01", hwLocked: st.isEsp32, active: st.sensor01Running },
-        { key: "sensor02b", short: "s02b", hwLocked: false, active: st.sensor02bRunning },
-        { key: "bridge", short: "bridge", hwLocked: false, active: st.bridgeRunning },
-      ];
-      for (const item of sRows) {
-        const procRunning = Boolean(procs[item.key]?.running);
-        const rowEl = document.getElementById(`row-${item.short}`);
-        const dot = document.getElementById(`dot-${item.short}`);
-        const badge = document.getElementById(`badge-${item.short}`);
-        const sw = document.getElementById(`sw-${item.short}`);
-        const val = document.getElementById(`val-${item.short}`);
-
-        if (rowEl) rowEl.classList.toggle("is-offline", !item.active);
-
-        if (item.key === "bridge") {
-          const brTone = !st.bridgeRunning ? "lag" : (st.activeSensors === 0 ? "lag" : (st.brokerUp && st.nginxUp ? "ok" : "down"));
-          const brText = !st.bridgeRunning ? "stopped" : (st.activeSensors === 0 ? "idle" : "live");
-          if (dot) dot.className = `dot ${brTone}`;
-          if (badge) {
-            badge.textContent = brText;
-            badge.className = `row-state ${brTone}`;
-          }
-          if (val) val.textContent = `${br.forwarded} forwarded · ${br.rejected} rejected`;
-        } else {
-          let tone = item.active ? "ok" : "down";
-          let label = item.active ? "live" : "offline";
-          if (item.hwLocked) {
-            tone = item.active ? "ok" : "lag";
-            label = item.active ? "ESP32 live" : "ESP32 awaiting";
-          }
-          if (dot) dot.className = `dot ${tone}`;
-          if (badge) {
-            badge.textContent = label;
-            badge.className = `row-state${item.active ? " ok" : (item.hwLocked ? " lag" : "")}`;
-          }
-          if (val) {
-            const t = d.telemetry?.[item.key];
-            val.textContent = t && t.temperature != null
-              ? `${Number(t.temperature).toFixed(1)}°C · ${Number(t.hum).toFixed(1)}%`
-              : "--.-°C · --.-%";
-          }
-        }
-
-        if (sw) {
-          sw.disabled = item.hwLocked;
-          if (sw.checked !== procRunning) sw.checked = procRunning;
-        }
-      }
-
-      // System View
-      const setTxt = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
-      setTxt("sys-vm-uptime", vm.online ? `uptime ${vm.uptime}` : "vm offline");
-      setTxt("sys-vm-cpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%");
-      setTxt("sys-vm-load", vm.online ? `load ${vm.load_avg || "--"}` : "offline");
-      setTxt("sys-vm-ram", vm.online ? `${Math.round(vmRamPct)}%` : "--%");
-      setTxt("sys-vm-ram-sub", vm.online ? `${vm.ram_used_mb || 0} / ${vm.ram_total_mb || 2048} MB` : "-- / 2048 MB");
-      setTxt("sys-vm-disk", vm.online ? `${Math.round(vm.disk_pct || 0)}%` : "--%");
-      setTxt("sys-vm-disk-sub", vm.online ? `${vm.disk_used_gb ?? "--"} / ${vm.disk_total_gb ?? "--"} GB` : "-- / -- GB");
-
-      const sysSvcs = document.getElementById("sys-vm-services");
-      if (sysSvcs) {
-        sysSvcs.innerHTML = svcEntries.map(([name, stVal]) => `
-          <div class="sys-row">
-            <div class="sys-row-l"><span class="dot ${stVal === "active" ? "ok" : "down"}"></span><span class="sys-row-k">${esc(name)}</span></div>
-            <div class="sys-row-r ${stVal === "active" ? "ok" : "down"}">${esc(stVal)}</div>
-          </div>
-        `).join("") || '<div class="sys-row"><div class="sys-row-s">VM offline</div></div>';
-      }
-
-      const sysDk = document.getElementById("sys-vm-docker");
-      if (sysDk) {
-        sysDk.innerHTML = dkList.map(c => {
-          const name = typeof c === "string" ? c.split("|")[0] : (c.name || "container");
-          const status = typeof c === "string" ? (c.split("|")[1] || "running") : (c.status || "running");
-          const image = typeof c === "string" ? (c.split("|")[2] || "") : (c.image || "");
-          const isHealthy = /^up\b/i.test(status) || /running/i.test(status);
-          return `<div class="sys-row">
-            <div class="sys-row-l">
-              <span class="dot ${isHealthy ? "ok" : "down"}"></span>
-              <div class="sys-row-text"><div class="sys-row-k">${esc(name)}</div>${image ? `<div class="sys-row-s">${esc(image)}</div>` : ""}</div>
-            </div>
-            <div class="sys-row-r ${isHealthy ? "ok" : "down"}">${esc(status)}</div>
-          </div>`;
-        }).join("") || '<div class="sys-row"><div class="sys-row-s">No containers</div></div>';
-      }
-
-      setTxt("sys-host-mosq", `mosquitto: ${host.mosquitto_service || "unknown"}`);
-      setTxt("sys-host-cpu", `${Math.round(host.cpu_pct || 0)}%`);
-      setTxt("sys-host-cores", `${host.cpu_cores || "--"} cores`);
-      setTxt("sys-host-ram", `${Math.round(host.ram_pct || 0)}%`);
-      setTxt("sys-host-ram-sub", `${host.ram_used_gb || 0} / ${host.ram_total_gb || 0} GB`);
-
-      const sysEp = document.getElementById("sys-endpoints");
-      if (sysEp) {
-        sysEp.innerHTML = (d.probes || []).map(p => {
-          let dotCls = p.up ? "ok" : "down";
-          let rCls = p.up ? "ok" : "down";
-          let label = p.up ? (p.latency_ms == null ? "UP" : `UP · ${p.latency_ms}ms`) : "DOWN";
-          if (p.expect_closed) {
-            dotCls = p.up ? "down" : "ok";
-            rCls = p.up ? "down" : "ok";
-            label = p.up ? "OPEN" : "CLOSED";
-          }
-          const embedTab = p.id === "grafana_3000" ? "grafana" : (p.id === "nodered_1880" ? "nodered" : null);
-          const embedBtn = embedTab ? `<button class="s-pill" type="button" data-go-embed="${embedTab}">Embed</button>` : "";
-          const openLink = p.url ? `<a class="quick-pill" href="${esc(p.url.replace("127.0.0.1", PAGE_HOST))}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
-          return `<div class="sys-row">
-            <div class="sys-row-l">
-              <span class="dot ${dotCls}"></span>
-              <div class="sys-row-text"><div class="sys-row-k">${esc(p.label)}</div><div class="sys-row-s">${esc(p.host)}:${esc(p.port)}</div></div>
-            </div>
-            <div class="sys-row-r ${rCls}">
-              <span>${label}</span>${embedBtn}${openLink}
-            </div>
-          </div>`;
-        }).join("");
-      }
-
-      // Sync embedded Grafana & Node-RED workspace probes
-      syncEmbedWorkspace("grafana");
-      syncEmbedWorkspace("nodered");
-
-      renderCounts();
-      syncCheckState(d);
-
-      // Sync export modal counters if open
-      updateExportModalLiveMeta();
-
-      // Logs
-      LAST_STREAMS = d.log_streams || {};
-      renderLogSeg();
-      renderLogs();
-
-      // 3D Greenhouse — pass complete pipeline state on every tick
-      if (!SCENE_INIT && window.Greenhouse3D?.init) {
-        const wrap = document.getElementById("three-canvas-wrap");
-        if (wrap) {
-          window.Greenhouse3D.init(wrap);
-          SCENE_INIT = true;
-          scheduleLayout();
-        }
-      }
-      window.Greenhouse3D?.update?.({
-        sensor01Running: st.sensor01Running,
-        sensor02bRunning: st.sensor02bRunning,
-        bridgeRunning: st.bridgeRunning,
-        brokerUp: st.brokerUp,
-        vmOnline: st.vmOnline,
-        nginxUp: st.nginxUp,
-        mode: d.mode || "virtual",
-        telemetry: d.telemetry || {},
-        pipelineStatus: st.pipelineStatus,
-        bridge: br,
-        processes: procs,
-        probes: d.probes || [],
-        vm_stats: vm,
-      });
-    } catch {
-      LAST_STATE = null;
-      renderCounts();
-      const hl = document.getElementById("headline");
-      const subDot = document.getElementById("sub-dot");
-      const subText = document.getElementById("sub-text");
-      if (hl) hl.textContent = "Panel offline.";
-      if (subDot) subDot.className = "dot down";
-      if (subText) subText.textContent = "/api/state unreachable";
+      showState(await res.json());
+      POLL_FAILS = 0;
+    } catch (err) {
+      // A single failed poll changes nothing; a second one in a row, or 5 s without an answer, does
+      POLL_FAILS += err.name === "TimeoutError" ? 2 : 1;
+      if (POLL_FAILS >= 2 && !PANEL_OFFLINE) showPanelOffline();
     }
+  }
+
+  function setPanelOffline(off) {
+    PANEL_OFFLINE = off;
+    document.body.classList.toggle("panel-offline", off);
+    ["btn-start-all", "btn-stop-all", "sw-esp32"].forEach(id => { document.getElementById(id).disabled = off; });
+  }
+
+  function showPanelOffline() {
+    setPanelOffline(true);
+    LAST_STATE = null;
+    CHECK_RUNNING = null;
+    setTxt("headline", "Panel offline.");
+    setDot("sub-dot", "down");
+    setTxt("sub-text", "/api/state unreachable");
+    for (const short of ["s01", "s02b"]) {
+      document.getElementById(`hero-${short}`).classList.add("is-offline");
+      setTxt(`hero-${short}-temp`, "--.-°C");
+      document.getElementById(`hero-${short}-hum`).innerHTML = `--.-% <span class="bm-unit">RH</span>`;
+      setTxt(`val-${short}`, "--.-°C · --.-%");
+      const sub = document.getElementById(`hero-${short}-sub`);
+      sub.textContent = "offline";
+      sub.className = "bm-sub";
+    }
+    setTxt("val-bridge", "--");
+    for (const short of ["s01", "s02b", "bridge"]) {
+      document.getElementById(`row-${short}`).classList.add("is-offline");
+      setDot(`dot-${short}`, "down");
+      const badge = document.getElementById(`badge-${short}`);
+      badge.textContent = "offline";
+      badge.className = "row-state";
+      const sw = document.getElementById(`sw-${short}`);
+      sw.checked = false;
+      sw.disabled = true;
+    }
+    ["r-mosq", "r-nginx", "r-vmcpu", "r-vmram", "r-hram", "r-docker"].forEach(id => setProbe(id, "--", "offline"));
+    for (const id of ["tile-sensors", "tile-vm", "tile-sec", "tile-logs"]) {
+      setTxt(`${id}-val`, "--");
+      setTxt(`${id}-sub`, "offline");
+      setDot(`${id}-dot`, "down");
+    }
+    setTxt("sys-vm-uptime", "offline");
+    setTxt("sys-host-mosq", "offline");
+    ["sys-vm-cpu", "sys-vm-ram", "sys-vm-disk", "sys-host-cpu", "sys-host-ram"].forEach(id => setTxt(id, "--%"));
+    ["sys-vm-load", "sys-vm-ram-sub", "sys-vm-disk-sub", "sys-host-cores", "sys-host-ram-sub"].forEach(id => setTxt(id, "offline"));
+    ["sys-vm-services", "sys-vm-docker", "sys-endpoints"].forEach(id =>
+      setList(document.getElementById(id), '<div class="sys-row"><div class="sys-row-s">Panel offline</div></div>'));
+    syncEmbedWorkspace("grafana");
+    syncEmbedWorkspace("nodered");
+    renderCounts();
+    renderChecks();
+    window.Greenhouse3D?.update?.({
+      sensor01Running: false,
+      sensor02bRunning: false,
+      bridgeRunning: false,
+      brokerUp: false,
+      vmOnline: false,
+      nginxUp: false,
+      pipelineStatus: "panel_offline",
+    });
+  }
+
+  function showState(d) {
+    if (PANEL_OFFLINE) setPanelOffline(false);
+    LAST_STATE = d;
+
+    const procs = d.processes || {};
+    const vm = d.vm_stats || {};
+    const host = d.host_stats || {};
+    const br = d.bridge || { forwarded: 0, rejected: 0 };
+    const brCounts = `${br.forwarded} forwarded · ${br.rejected} denied${br.failed ? ` · ${br.failed} not delivered` : ""}`;
+    const st = computePipelineState(d);
+
+    // Minimal Carbon hero headline & subtle dot + monospace sub
+    const hl = document.getElementById("headline");
+    const subDot = document.getElementById("sub-dot");
+    const subText = document.getElementById("sub-text");
+    if (hl) hl.textContent = st.headline;
+    if (subDot) subDot.className = `dot ${st.tone}`;
+    if (subText) subText.textContent = st.sub;
+
+    // Hero per-sensor metrics (plain understated monospace live/offline text)
+    const heroSpecs = [
+      { short: "s01", key: "sensor01", active: st.sensor01Running, isHw: st.isEsp32 },
+      { short: "s02b", key: "sensor02b", active: st.sensor02bRunning, isHw: false },
+    ];
+    for (const spec of heroSpecs) {
+      const t = d.telemetry?.[spec.key];
+      const card = document.getElementById(`hero-${spec.short}`);
+      const tempEl = document.getElementById(`hero-${spec.short}-temp`);
+      const humEl = document.getElementById(`hero-${spec.short}-hum`);
+      const subEl = document.getElementById(`hero-${spec.short}-sub`);
+
+      if (card) card.classList.toggle("is-offline", !spec.active);
+
+      if (tempEl) {
+        tempEl.textContent = t && t.temperature != null ? `${Number(t.temperature).toFixed(1)}°C` : "--.-°C";
+      }
+      if (humEl) {
+        humEl.innerHTML = t && t.hum != null
+          ? `${Number(t.hum).toFixed(1)}% <span class="bm-unit">RH</span>`
+          : `--.-% <span class="bm-unit">RH</span>`;
+      }
+      if (subEl) {
+        if (spec.isHw) {
+          subEl.textContent = spec.active ? "ESP32 live" : "ESP32 awaiting";
+          subEl.className = `bm-sub ${spec.active ? "ok" : "lag"}`;
+        } else if (spec.active) {
+          subEl.textContent = "live";
+          subEl.className = "bm-sub ok";
+        } else {
+          subEl.textContent = "offline";
+          subEl.className = "bm-sub";
+        }
+      }
+    }
+
+    // 6-col unboxed probe strip
+    const mosqP = st.pMap.mosquitto_8883;
+    const ngP = st.pMap.nginx_8443;
+    setProbe("r-mosq", st.brokerUp ? (mosqP.latency_ms == null ? "UP" : `${mosqP.latency_ms}ms`) : "DOWN", st.brokerUp ? "" : "offline", st.brokerUp ? "ok" : "down");
+    setProbe("r-nginx", ngP?.up ? (ngP.latency_ms == null ? "UP" : `${ngP.latency_ms}ms`) : "DOWN", ngP?.up ? "" : "offline", ngP?.up ? "ok" : "down");
+    setProbe("r-vmcpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%", vm.online ? `load ${(vm.load_avg || "0").split(" ")[0]}` : "offline", vm.online ? "ok" : "down");
+    const vmRamPct = vm.ram_pct ?? (vm.ram_total_mb ? Math.round((vm.ram_used_mb || 0) * 100 / vm.ram_total_mb) : 0);
+    setProbe("r-vmram", vm.online ? `${Math.round(vmRamPct)}%` : "--%", vm.online ? `${vm.ram_used_mb || 0} MB` : "2048 MB", !vm.online ? "down" : (vmRamPct >= 85 ? "lag" : "ok"));
+    setProbe("r-hram", `${Math.round(host.ram_pct || 0)}%`, `${host.ram_used_gb || 0}/${host.ram_total_gb || 0} GB`, (host.ram_pct || 0) >= 88 ? "lag" : "");
+    const dkList = vm.docker || [];
+    const dkUp = dkList.filter(c => {
+      const s = typeof c === "string" ? (c.split("|")[1] || "") : (c.status || "");
+      return /^up\b/i.test(s) || /running/i.test(s);
+    }).length;
+    setProbe("r-docker", vm.online ? `${dkUp}/3` : "0/3", "", !vm.online ? "down" : (dkUp >= 3 ? "ok" : "lag"));
+
+    // 2x2 Summary Tiles (accurate counts & subtle health dots)
+    const tSensV = document.getElementById("tile-sensors-val");
+    const tSensS = document.getElementById("tile-sensors-sub");
+    const bridgeLabel = st.bridgeRunning ? (st.activeSensors === 0 ? "idle" : "on") : "stopped";
+    if (tSensV) tSensV.textContent = `${st.activeSensors}/2 sensors · Bridge ${bridgeLabel}`;
+    if (tSensS) tSensS.textContent = brCounts;
+    const sensTone = st.undelivered ? "down" : (st.activeSensors === 2 && st.bridgeRunning) ? "ok" : (st.activeSensors === 0 ? "down" : "lag");
+    setDot("tile-sensors-dot", sensTone);
+
+    const svcEntries = Object.entries(vm.services || {});
+    const svcTotal = svcEntries.length || 7;
+    const svcUp = svcEntries.filter(([, v]) => v === "active").length;
+    const tVmV = document.getElementById("tile-vm-val");
+    const tVmS = document.getElementById("tile-vm-sub");
+    if (tVmV) tVmV.textContent = vm.online ? `${svcUp} / ${svcTotal} active` : "VM offline";
+    if (tVmS) tVmS.textContent = vm.online ? `Up ${vm.uptime}` : "";
+    setDot("tile-vm-dot", !vm.online ? "down" : (svcUp === svcTotal && dkUp >= 3 ? "ok" : "lag"));
+
+    const p1883Open = Boolean(st.pMap.mosquitto_1883?.up);
+    const grafUp = Boolean(st.pMap.grafana_3000?.up);
+    const nrUp = Boolean(st.pMap.nodered_1880?.up);
+    const tSecV = document.getElementById("tile-sec-val");
+    const tSecS = document.getElementById("tile-sec-sub");
+    if (tSecV) {
+      if (p1883Open) tSecV.textContent = "Port 1883 open";
+      else if (!st.brokerUp || !st.nginxUp) tSecV.textContent = "Endpoint down";
+      else if (!grafUp || !nrUp) tSecV.textContent = "Tunnel down";
+      else tSecV.textContent = "Endpoints OK";
+    }
+    if (tSecS) {
+      tSecS.textContent = `1883 ${p1883Open ? "OPEN" : "closed"} · Grafana ${grafUp ? "up" : "down"} · Node-RED ${nrUp ? "up" : "down"}`;
+    }
+    const secTone = (p1883Open || !st.brokerUp || !st.nginxUp) ? "down" : ((!grafUp || !nrUp) ? "lag" : "ok");
+    setDot("tile-sec-dot", secTone);
+
+    const totalLogs = Object.values(d.log_streams || {}).reduce((a, b) => a + (b?.length || 0), 0);
+    const tLogsV = document.getElementById("tile-logs-val");
+    const tLogsS = document.getElementById("tile-logs-sub");
+    if (tLogsV) tLogsV.textContent = `${totalLogs} lines`;
+    if (tLogsS) {
+      const histCnt = d.telemetry_history_count ?? 0;
+      tLogsS.textContent = `${histCnt} readings`;
+    }
+    setDot("tile-logs-dot", totalLogs > 0 ? "ok" : "lag");
+
+    // Sensors View (.sw switches + understated monospace live/offline/stopped status)
+    const swEsp = document.getElementById("sw-esp32");
+    if (swEsp && swEsp.checked !== st.isEsp32) swEsp.checked = st.isEsp32;
+
+    const sRows = [
+      { key: "sensor01", short: "s01", hwLocked: st.isEsp32, active: st.sensor01Running },
+      { key: "sensor02b", short: "s02b", hwLocked: false, active: st.sensor02bRunning },
+      { key: "bridge", short: "bridge", hwLocked: false, active: st.bridgeRunning },
+    ];
+    for (const item of sRows) {
+      const procRunning = Boolean(procs[item.key]?.running);
+      const rowEl = document.getElementById(`row-${item.short}`);
+      const dot = document.getElementById(`dot-${item.short}`);
+      const badge = document.getElementById(`badge-${item.short}`);
+      const sw = document.getElementById(`sw-${item.short}`);
+      const val = document.getElementById(`val-${item.short}`);
+
+      if (rowEl) rowEl.classList.toggle("is-offline", !item.active);
+
+      if (item.key === "bridge") {
+        const brTone = !st.bridgeRunning ? "lag" : (st.activeSensors === 0 ? "lag" : (st.brokerUp && st.nginxUp && !st.undelivered ? "ok" : "down"));
+        const brText = !st.bridgeRunning ? "stopped" : (st.activeSensors === 0 ? "idle" : (st.undelivered ? "not delivered" : "live"));
+        if (dot) dot.className = `dot ${brTone}`;
+        if (badge) {
+          badge.textContent = brText;
+          badge.className = `row-state ${brTone}`;
+        }
+        if (val) val.textContent = brCounts;
+      } else {
+        let tone = item.active ? "ok" : "down";
+        let label = item.active ? "live" : "offline";
+        if (item.hwLocked) {
+          tone = item.active ? "ok" : "lag";
+          label = item.active ? "ESP32 live" : "ESP32 awaiting";
+        }
+        if (dot) dot.className = `dot ${tone}`;
+        if (badge) {
+          badge.textContent = label;
+          badge.className = `row-state${item.active ? " ok" : (item.hwLocked ? " lag" : "")}`;
+        }
+        if (val) {
+          const t = d.telemetry?.[item.key];
+          val.textContent = t && t.temperature != null
+            ? `${Number(t.temperature).toFixed(1)}°C · ${Number(t.hum).toFixed(1)}%`
+            : "--.-°C · --.-%";
+        }
+      }
+
+      if (sw) {
+        sw.disabled = item.hwLocked;
+        if (sw.checked !== procRunning) sw.checked = procRunning;
+      }
+    }
+
+    // System View
+    setTxt("sys-vm-uptime", vm.online ? `uptime ${vm.uptime}` : "vm offline");
+    setTxt("sys-vm-cpu", vm.online ? `${Math.round(vm.cpu_pct || 0)}%` : "--%");
+    setTxt("sys-vm-load", vm.online ? `load ${vm.load_avg || "--"}` : "offline");
+    setTxt("sys-vm-ram", vm.online ? `${Math.round(vmRamPct)}%` : "--%");
+    setTxt("sys-vm-ram-sub", vm.online ? `${vm.ram_used_mb || 0} / ${vm.ram_total_mb || 2048} MB` : "-- / 2048 MB");
+    setTxt("sys-vm-disk", vm.online ? `${Math.round(vm.disk_pct || 0)}%` : "--%");
+    setTxt("sys-vm-disk-sub", vm.online ? `${vm.disk_used_gb ?? "--"} / ${vm.disk_total_gb ?? "--"} GB` : "-- / -- GB");
+
+    setList(document.getElementById("sys-vm-services"), svcEntries.map(([name, stVal]) => `
+        <div class="sys-row">
+          <div class="sys-row-l"><span class="dot ${stVal === "active" ? "ok" : "down"}"></span><span class="sys-row-k">${esc(name)}</span></div>
+          <div class="sys-row-r ${stVal === "active" ? "ok" : "down"}">${esc(stVal)}</div>
+        </div>
+      `).join("") || '<div class="sys-row"><div class="sys-row-s">VM offline</div></div>');
+
+    setList(document.getElementById("sys-vm-docker"), dkList.map(c => {
+        const name = typeof c === "string" ? c.split("|")[0] : (c.name || "container");
+        const status = typeof c === "string" ? (c.split("|")[1] || "running") : (c.status || "running");
+        const image = typeof c === "string" ? (c.split("|")[2] || "") : (c.image || "");
+        const isHealthy = /^up\b/i.test(status) || /running/i.test(status);
+        return `<div class="sys-row">
+          <div class="sys-row-l">
+            <span class="dot ${isHealthy ? "ok" : "down"}"></span>
+            <div class="sys-row-text"><div class="sys-row-k">${esc(name)}</div>${image ? `<div class="sys-row-s">${esc(image)}</div>` : ""}</div>
+          </div>
+          <div class="sys-row-r ${isHealthy ? "ok" : "down"}">${esc(status)}</div>
+        </div>`;
+      }).join("") || '<div class="sys-row"><div class="sys-row-s">No containers</div></div>');
+
+    setTxt("sys-host-mosq", `mosquitto: ${host.mosquitto_service || "unknown"}`);
+    setTxt("sys-host-cpu", `${Math.round(host.cpu_pct || 0)}%`);
+    setTxt("sys-host-cores", `${host.cpu_cores || "--"} cores`);
+    setTxt("sys-host-ram", `${Math.round(host.ram_pct || 0)}%`);
+    setTxt("sys-host-ram-sub", `${host.ram_used_gb || 0} / ${host.ram_total_gb || 0} GB`);
+
+    setList(document.getElementById("sys-endpoints"), (d.probes || []).map(p => {
+        let dotCls = p.up ? "ok" : "down";
+        let rCls = p.up ? "ok" : "down";
+        let label = p.up ? (p.latency_ms == null ? "UP" : `UP · ${p.latency_ms}ms`) : "DOWN";
+        if (p.expect_closed) {
+          dotCls = p.up ? "down" : "ok";
+          rCls = p.up ? "down" : "ok";
+          label = p.up ? "OPEN" : "CLOSED";
+        }
+        const embedTab = p.id === "grafana_3000" ? "grafana" : (p.id === "nodered_1880" ? "nodered" : null);
+        const embedBtn = embedTab ? `<button class="s-pill" type="button" data-go-embed="${embedTab}">Embed</button>` : "";
+        const openLink = p.url ? `<a class="quick-pill" href="${esc(p.url.replace("127.0.0.1", PAGE_HOST))}" target="_blank" rel="noopener">Open &#8599;</a>` : "";
+        return `<div class="sys-row">
+          <div class="sys-row-l">
+            <span class="dot ${dotCls}"></span>
+            <div class="sys-row-text"><div class="sys-row-k">${esc(p.label)}</div><div class="sys-row-s">${esc(p.host)}:${esc(p.port)}</div></div>
+          </div>
+          <div class="sys-row-r ${rCls}">
+            <span>${label}</span>${embedBtn}${openLink}
+          </div>
+        </div>`;
+      }).join(""));
+
+    // Sync embedded Grafana & Node-RED workspace probes
+    syncEmbedWorkspace("grafana");
+    syncEmbedWorkspace("nodered");
+
+    renderCounts();
+    syncCheckState(d);
+
+    // Sync export modal counters if open
+    updateExportModalLiveMeta();
+
+    // Logs
+    LAST_STREAMS = d.log_streams || {};
+    renderLogSeg();
+    renderLogs();
+
+    // 3D Greenhouse — pass complete pipeline state on every tick
+    if (!SCENE_INIT && window.Greenhouse3D?.init) {
+      const wrap = document.getElementById("three-canvas-wrap");
+      if (wrap) {
+        window.Greenhouse3D.init(wrap);
+        SCENE_INIT = true;
+        scheduleLayout();
+      }
+    }
+    window.Greenhouse3D?.update?.({
+      sensor01Running: st.sensor01Running,
+      sensor02bRunning: st.sensor02bRunning,
+      bridgeRunning: st.bridgeRunning,
+      brokerUp: st.brokerUp,
+      vmOnline: st.vmOnline,
+      nginxUp: st.nginxUp && !st.undelivered,
+      mode: d.mode || "virtual",
+      telemetry: d.telemetry || {},
+      pipelineStatus: st.pipelineStatus,
+      bridge: br,
+      processes: procs,
+      probes: d.probes || [],
+      vm_stats: vm,
+    });
   }
 
   /* ========================================================================
@@ -1065,16 +1204,17 @@
 
   function renderCounts() {
     const tot = STREAM_UP ? liveTotals(LAST_STATE) : null;
-    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     for (const [short, key] of [["acc", "accepted"], ["den", "denied"]]) {
       // The server's accepted total is the broker's count; denied covers every stage
       const live = tot && !(key === "accepted" && tot.stages.broker?.online === false);
-      set(`ev-${short}`, live ? Number(tot[key]).toLocaleString("en-US") : "—");
-      set(`ev-${short}-rate`, live ? `${Number(tot[`${key}_rate`]).toFixed(1)}/s` : "offline");
+      setTxt(`ev-${short}`, live ? Number(tot[key]).toLocaleString("en-US") : "—");
+      setTxt(`ev-${short}-rate`, live ? `${Number(tot[`${key}_rate`]).toFixed(1)}/s` : "offline");
     }
     const off = Object.entries(tot?.stages || {}).filter(([, s]) => s.online === false).map(([name]) => name);
-    set("ev-handle-den", tot?.denied > 0 ? Number(tot.denied).toLocaleString("en-US") : "");
-    set("ev-off", off.length ? `offline: ${off.join(", ")}` : "");
+    setTxt("ev-fail", Number(tot?.failed || 0).toLocaleString("en-US"));
+    document.getElementById("ev-fail-stat").classList.toggle("hidden", !(tot?.failed > 0));
+    setTxt("ev-handle-den", tot?.denied > 0 ? Number(tot.denied).toLocaleString("en-US") : "");
+    setTxt("ev-off", off.length ? `offline: ${off.join(", ")}` : "");
   }
 
   // Every reading is its own row: the broker starts it, the later stages only change its text
@@ -1106,7 +1246,7 @@
       const key = [ev.stage, ev.source, ev.lane, ev.reason].join("\n");
       const lastIdx = FEED.findIndex(row => row.verdict !== "accepted");
       const last = lastIdx >= 0 ? FEED[lastIdx] : null;
-      if (ev.verdict === "denied" && last?.verdict === "denied" && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
+      if (ev.verdict !== "alert" && last?.verdict === ev.verdict && last.key === key && Math.abs(ev.ts - last.ts) <= 5) {
         last.ts = Math.max(last.ts, ev.ts);
         last.count += ev.count || 1;
         last.dirty = true;
@@ -1117,9 +1257,9 @@
       }
     }
     FEED.sort((a, b) => b.ts - a.ts);
-    const kept = { accepted: 0, other: 0 };
+    const kept = { accepted: 0, failed: 0, other: 0 };
     for (let i = 0; i < FEED.length; i++) {
-      const kind = FEED[i].verdict === "accepted" ? "accepted" : "other";
+      const kind = FEED[i].verdict in kept ? FEED[i].verdict : "other";
       if (++kept[kind] > FEED_ROWS[kind]) FEED.splice(i--, 1);
     }
     // At most 5 redraws a second, however fast events arrive
@@ -1263,14 +1403,15 @@
 
     if (list.children.length !== CHECK_CATALOG.length) {
       list.innerHTML = CHECK_CATALOG.map(c => (
-        `<button class="s-pill check-pill" type="button" data-check-id="${esc(c.id)}">${esc(c.label || c.id)}</button>`
+        `<button class="s-pill check-pill" type="button" data-check-id="${esc(c.id)}"><span class="spinner hidden" aria-hidden="true"></span>${esc(c.label || c.id)}</button>`
       )).join("");
     }
 
     list.querySelectorAll("[data-check-id]").forEach(btn => {
       const id = btn.dataset.checkId;
-      btn.disabled = busy;
+      btn.disabled = busy || PANEL_OFFLINE;
       btn.classList.toggle("is-running", runningId === id);
+      btn.querySelector(".spinner").classList.toggle("hidden", runningId !== id);
       const result = CHECK_RESULTS.get(id);
       btn.classList.toggle("is-pass", result?.ok === true);
       btn.classList.toggle("is-fail", result?.ok === false);
@@ -1283,8 +1424,9 @@
       }
     });
     if (allBtn) {
-      allBtn.disabled = busy;
+      allBtn.disabled = busy || PANEL_OFFLINE;
       allBtn.classList.toggle("is-running", runningId === "all");
+      allBtn.querySelector(".spinner").classList.toggle("hidden", runningId !== "all");
     }
 
     if (statusEl) {
@@ -1292,7 +1434,7 @@
       let state = CHECK_ERROR ? " err" : "";
       if (busy) {
         const match = CHECK_CATALOG.find(c => c.id === runningId);
-        text = match ? match.label : runningId;
+        text = runningId === "all" ? "Run all" : (match ? match.label : runningId);
         state = " running";
       }
       // Rewriting the same text would make the live region announce it on every poll
@@ -1423,7 +1565,10 @@
     const modal = document.getElementById("export-modal");
     if (!modal) return;
     if (initialTab) switchExportTab(initialTab);
+    EXPORT_OPENER = document.activeElement;
     modal.classList.remove("hidden");
+    document.getElementById("app-shell").inert = true;
+    modal.querySelector(".modal-tab.active").focus();
     setExpStatus("export-csv-status", "", "");
     setExpStatus("export-pdf-status", "", "");
     updateCsvDatasetCount();
@@ -1432,6 +1577,8 @@
 
   function closeExportModal() {
     document.getElementById("export-modal")?.classList.add("hidden");
+    document.getElementById("app-shell").inert = false;
+    EXPORT_OPENER?.focus({ preventScroll: true });
   }
 
   function setExpStatus(id, tone, msg, isHtml = false) {
@@ -1612,32 +1759,57 @@
   /* ========================================================================
      Control Panel Actions & Markdown Docs Renderer
      ======================================================================== */
-  async function sendControl(target, action) {
-    await fetch("/api/control", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target, action }),
-    });
-    await poll();
+  let CONTROL_TIMER = 0;
+  function showControlError(text) {
+    clearTimeout(CONTROL_TIMER);
+    document.querySelectorAll(".ctl-err").forEach(el => { el.textContent = text; });
+    if (text) CONTROL_TIMER = setTimeout(() => showControlError(""), 8000);
   }
 
-  async function sendMode(mode) {
-    await fetch("/api/mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    });
-    await poll();
+  async function postCommand(url, body) {
+    showControlError("");
+    let error = "";
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) error = await extractErrorMessage(res);
+    } catch {
+      error = "No connection";
+    }
+    await refresh();
+    if (!error) return;
+    showControlError(error);
+    if (LAST_STATE) showState(LAST_STATE); // puts the switch back
+  }
+
+  const sendControl = (target, action) => postCommand("/api/control", { target, action });
+  const sendMode = mode => postCommand("/api/mode", { mode });
+
+  // A link between the documents opens in the Docs tab, another file of the repository on GitHub
+  function renderLink(label, href) {
+    const external = url => `<a href="${url}" target="_blank" rel="noopener">${label}</a>`;
+    if (/^https?:\/\//i.test(href)) return external(href);
+    const path = href.split("#")[0];
+    if (!path || /^(\/|[a-z][\w+.-]*:)/i.test(path)) return label;
+    const parts = ["docs"];
+    for (const part of path.split("/")) {
+      if (part === "..") parts.pop();
+      else if (part !== ".") parts.push(part);
+    }
+    const name = parts.join("/");
+    if (DOCS.has(name)) return `<a href="#docs" data-doc="${name}">${label}</a>`;
+    return name.startsWith(".local") ? label : external(REPO_FILES + name);
   }
 
   function renderInline(text) {
     let s = esc(text);
     const spans = [];
     s = s.replace(/`([^`]+)`/g, (_, code) => { spans.push(`<code>${code}</code>`); return `\x00C${spans.length - 1}\x00`; });
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[^)\s]+)\)/g, (_, label, href) => {
-      const safe = /^https?:\/\//i.test(href) ? href : "#";
-      return `<a href="${safe}"${safe !== "#" ? ' target="_blank" rel="noopener"' : ""}>${label}</a>`;
-    });
+    s = s.replace(/&lt;!--.*?--&gt;/g, "");
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => renderLink(label, href));
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
     s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
@@ -1654,13 +1826,21 @@
     while (i < lines.length) {
       const line = lines[i];
       if (!line.trim()) { i++; continue; }
+      if (/^\s*<!--/.test(line)) {
+        const end = lines.findIndex((l, k) => k >= i && l.includes("-->"));
+        if (end >= 0) {
+          i = end;
+          lines[i] = lines[i].slice(lines[i].indexOf("-->") + 3);
+          continue;
+        }
+      }
       if (/^\s*```/.test(line)) {
         const buf = []; i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(esc(lines[i])); i++; }
         i++; out.push(`<pre><code>${buf.join("\n")}</code></pre>`); continue;
       }
       if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push("<hr />"); i++; continue; }
-      const hm = line.match(/^(#{1,4})\s+(.*)$/);
+      const hm = line.match(/^\s*(#{1,4})\s+(.*)$/);
       if (hm) { out.push(`<h${hm[1].length}>${renderInline(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
       if (line.includes("|") && i + 1 < lines.length && isSep(lines[i + 1])) {
         const hdr = cells(line); i += 2;
@@ -1690,9 +1870,12 @@
       if (/^\s*\d+\.\s+/.test(line)) {
         const items = [];
         while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
-        out.push(`<ol>${items.join("")}</ol>`); continue;
+        const first = parseInt(line, 10);
+        out.push(`<ol${first === 1 ? "" : ` start="${first}"`}>${items.join("")}</ol>`); continue;
       }
-      const p = [];
+      // Always takes its first line, so no text can stop the loop
+      const p = [renderInline(line.trim())];
+      i++;
       while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|>\s?|[-*+]\s|\d+\.\s|-{3,}\s*$)/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && isSep(lines[i + 1]))) {
         p.push(renderInline(lines[i].trim())); i++;
       }
@@ -1701,21 +1884,32 @@
     return out.join("\n");
   }
 
+  // The old text stays until the new one is there
   async function loadDoc(name) {
+    DOC_WANTED = name;
+    let html;
+    if (name.endsWith(".pdf")) {
+      html = `<iframe src="/${name}" title="${name.split("/").pop()}"></iframe>`;
+    } else {
+      try {
+        const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
+        const data = await res.json();
+        html = renderMarkdown(data.content || data.error || "Document not found.");
+      } catch {
+        html = "<p>Failed to load document.</p>";
+      }
+    }
+    if (name !== DOC_WANTED) return;
     const body = document.getElementById("doc-body");
-    body?.classList.toggle("is-pdf", name.endsWith(".pdf"));
-    if (body && name.endsWith(".pdf")) {
-      body.innerHTML = `<iframe src="/${name}" title="${name.split("/").pop()}"></iframe>`;
-      return;
-    }
-    if (body) body.innerHTML = "<p>Loading…</p>";
-    try {
-      const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
-      const data = await res.json();
-      if (body) body.innerHTML = renderMarkdown(data.content || data.error || "Document not found.");
-    } catch {
-      if (body) body.innerHTML = "<p>Failed to load document.</p>";
-    }
+    body.classList.toggle("is-pdf", name.endsWith(".pdf"));
+    body.innerHTML = html;
+    body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease" });
+    if (CURRENT_TAB === "docs") window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function openDoc(name) {
+    document.querySelectorAll("#doc-seg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.doc === name));
+    loadDoc(name);
   }
 
   /* ========================================================================
@@ -1740,7 +1934,7 @@
       const cfg = EMBEDS[key];
       document.getElementById(cfg.reloadBtnId)?.addEventListener("click", () => reloadEmbed(key));
       document.getElementById(cfg.retryBtnId)?.addEventListener("click", async () => {
-        await poll();
+        await refresh();
         const pMap = Object.fromEntries((LAST_STATE?.probes || []).map(p => [p.id, p]));
         if (pMap[cfg.probeId]?.up) {
           syncEmbedWorkspace(key);
@@ -1766,15 +1960,11 @@
     custPop?.addEventListener("change", e => {
       const inp = e.target;
       if (!inp.dataset.prefGroup) return;
-      PREFS[inp.dataset.prefGroup][inp.dataset.prefKey] = inp.checked;
-      savePrefs();
-      applyPrefs();
+      changePrefs(() => { PREFS[inp.dataset.prefGroup][inp.dataset.prefKey] = inp.checked; });
     });
     document.getElementById("btn-cust-reset")?.addEventListener("click", () => {
-      PREFS = structuredClone(DEFAULT_PREFS);
-      savePrefs();
+      changePrefs(() => { PREFS = structuredClone(DEFAULT_PREFS); });
       renderCustomizePop();
-      applyPrefs();
     });
 
     // Export Modal trigger & close (single top-nav Export button)
@@ -1789,6 +1979,10 @@
       const modal = document.getElementById("export-modal");
       if (modal && !modal.classList.contains("hidden")) {
         closeExportModal();
+      } else if (custPop && !custPop.classList.contains("hidden")) {
+        custPop.classList.add("hidden");
+        custPill.setAttribute("aria-expanded", "false");
+        custPill.focus();
       }
     });
 
@@ -1927,13 +2121,8 @@
     });
 
     document.getElementById("btn-log-clear")?.addEventListener("click", async () => {
-      await fetch("/api/logs/clear", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stream: PREFS.activeStream }),
-      });
-      LAST_LOG_RENDER_KEY = "";
-      await poll();
+      await postCommand("/api/logs/clear", { stream: PREFS.activeStream });
+      renderLogs({ forceRender: true }); // also while paused
     });
 
     document.getElementById("jump")?.addEventListener("click", () => {
@@ -1950,10 +2139,18 @@
     document.getElementById("doc-seg")?.addEventListener("click", e => {
       const btn = e.target.closest("[data-doc]");
       if (!btn) return;
-      document.querySelectorAll("#doc-seg .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      loadDoc(btn.dataset.doc);
+      openDoc(btn.dataset.doc);
     });
+    document.getElementById("doc-body")?.addEventListener("click", e => {
+      const link = e.target.closest("[data-doc]");
+      if (!link) return;
+      e.preventDefault();
+      openDoc(link.dataset.doc);
+    });
+
+    if (!window.Greenhouse3D) {
+      document.getElementById("three-canvas-wrap").insertAdjacentHTML("beforeend", '<div class="scene-off">3D view unavailable</div>');
+    }
 
     applyPrefs();
     watchLayout();

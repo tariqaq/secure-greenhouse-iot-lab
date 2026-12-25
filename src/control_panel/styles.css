@@ -4,6 +4,10 @@
    seamless Grafana/Node-RED workspaces, monochrome Export modal, switches
    ========================================================================== */
 
+@font-face { font-family: "Google Sans"; src: url("/fonts/google-sans-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Google Sans Code"; src: url("/fonts/google-sans-code-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+
 :root {
   --bg: #0c0c0c;
   --surf: #151515;
@@ -110,6 +114,49 @@ body {
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* Live says it in its heading */
+.nav-off {
+  display: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--down);
+  white-space: nowrap;
+}
+body.panel-offline:not([data-tab="live"]) .nav-off {
+  display: inline;
+}
+.panel-offline .log-box {
+  opacity: 0.5;
+}
+
+.ctl-err {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--down);
+}
+.ctl-err:empty {
+  display: none;
+}
+/* Beside the status line, so nothing on the Live page moves */
+@media (min-width: 920.02px) {
+  .hero-sub {
+    position: relative;
+    width: max-content;
+  }
+  .hero-sub .ctl-err {
+    position: absolute;
+    left: calc(100% + 16px);
+    max-width: 44vw;
+    padding: 3px 10px;
+    border: 1px solid var(--ac-edge);
+    border-radius: 9999px;
+    background-color: var(--ac-solid);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .tabs {
@@ -229,6 +276,7 @@ body {
   border: none;
   background: transparent;
   color: var(--ink-2);
+  font-family: var(--sans);
   font-size: 12px;
   cursor: pointer;
 }
@@ -520,6 +568,15 @@ body {
   outline-offset: 2px;
 }
 
+.scene-off {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
 .minimal-flash {
   position: absolute;
   inset: 0;
@@ -576,6 +633,9 @@ body {
 }
 .ev-stat.denied b {
   color: var(--down);
+}
+.ev-stat.failed b {
+  color: var(--lag);
 }
 .ev-rate {
   color: var(--ink-3);
@@ -649,7 +709,8 @@ body {
 .ev-row.denied {
   color: var(--down);
 }
-.ev-row.alert {
+.ev-row.alert,
+.ev-row.failed {
   color: var(--lag);
 }
 
@@ -662,7 +723,9 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.check-status.running,
+.check-status.running {
+  color: var(--ink-2);
+}
 .check-status.err {
   color: var(--down);
 }
@@ -690,13 +753,21 @@ body {
 }
 
 /* The mark sits in the pill's padding, so it moves nothing */
-.check-pill {
+.check-pill,
+.check-all {
   position: relative;
 }
-.check-pill.is-pass {
+.s-pill .spinner {
+  position: absolute;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
+}
+.check-list .check-pill.is-pass {
   border-color: var(--ok);
 }
-.check-pill.is-fail {
+.check-list .check-pill.is-fail {
   border-color: var(--down);
 }
 .check-pill.is-pass::before,
@@ -720,12 +791,12 @@ body {
   cursor: not-allowed;
 }
 
-.check-pill.is-running,
-.check-all.is-running {
+.check-panel .check-pill.is-running,
+.check-panel .check-all.is-running {
   opacity: 1;
-  border-color: rgba(255, 69, 58, 0.55);
-  background: rgba(255, 69, 58, 0.12);
-  color: var(--down);
+  background: var(--ac-btn-hover);
+  border-color: var(--hair-hi);
+  color: var(--ink);
 }
 
 @media (max-width: 920px) {
@@ -1262,6 +1333,7 @@ body {
   border: 1px solid var(--hair-hi);
   background: var(--ink);
   color: var(--bg);
+  font-family: var(--sans);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1414,7 +1486,8 @@ body {
   transition: color 120ms ease;
 }
 
-.embed-link:hover {
+.embed-link:hover,
+.embed-link[aria-pressed="true"] {
   color: var(--ink);
 }
 
@@ -1482,6 +1555,11 @@ body {
    ========================================================================== */
 .doc-group {
   padding: 24px 28px;
+}
+
+/* All documents on one line from 1366px on */
+#doc-seg .seg-btn {
+  padding: 0 8px;
 }
 
 .doc-body {
@@ -1560,7 +1638,23 @@ body {
   background: var(--surf-2);
   color: var(--ink-2);
 }
-.md-table-wrap,
+.doc-body hr {
+  border: 0;
+  border-top: 1px solid var(--hair);
+  margin: 22px 0;
+}
+/* A wide table scrolls in its box and fades at the right edge while there is more */
+@property --more { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.md-table-wrap {
+  overflow-x: auto;
+  margin: 14px 0;
+  mask-image: linear-gradient(to left, transparent, #000 var(--more));
+  animation: table-more linear;
+  animation-timeline: scroll(self inline);
+}
+@keyframes table-more {
+  0%, 90% { --more: 56px; }
+}
 .doc-body table {
   width: 100%;
   border-collapse: collapse;
@@ -1678,6 +1772,21 @@ body {
 .modal-tab.active {
   background: var(--ink);
   color: var(--bg);
+}
+
+/* Both panes share one cell, so the window keeps its height */
+.modal-panes {
+  display: grid;
+}
+.modal-panes > .modal-body {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition: opacity 160ms ease, visibility 160ms;
+}
+.modal-panes > .modal-body.hidden {
+  display: flex !important;
+  visibility: hidden;
+  opacity: 0;
 }
 
 .modal-body {
@@ -1934,6 +2043,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--hair);
 }
@@ -2857,11 +2967,6 @@ body[data-tab="live"] .probes {
 body[data-tab="live"] .tiles {
   padding-top: 12px;
   gap: 12px;
-}
-body[data-tab="live"] .check-pill.is-running,
-body[data-tab="live"] .check-all.is-running {
-  border-color: var(--down);
-  background: color-mix(in srgb, var(--down) 12%, transparent);
 }
 /* The labels are opaque enough without a blur layer each */
 body[data-tab="live"] .sensor-callout {

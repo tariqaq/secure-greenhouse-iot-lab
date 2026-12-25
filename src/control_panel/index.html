@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>greenhouse — IIB20804</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/acrylic.css" />
@@ -14,8 +11,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        "three": "/vendor/three.module.min.js",
+        "three/addons/": "/vendor/addons/"
       }
     }
   </script>
@@ -30,6 +27,7 @@
     <header class="nav">
       <div class="nav-l">
         <a class="wordmark" href="#live" data-tab="live">greenhouse</a>
+        <span class="nav-off">Panel offline</span>
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Views">
@@ -71,7 +69,7 @@
         <div class="hero">
           <div class="hero-l">
             <h1 class="headline" id="headline">Connecting…</h1>
-            <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">192.168.56.10</span></p>
+            <p class="hero-sub" id="sub"><span class="dot" id="sub-dot"></span><span id="sub-text">192.168.56.10</span><span class="ctl-err" role="alert"></span></p>
             <div class="hero-actions">
               <button class="pill-btn primary" id="btn-start-all" type="button">Start all</button>
               <button class="pill-btn danger" id="btn-stop-all" type="button">Stop all</button>
@@ -128,6 +126,7 @@
             <div class="ev-counts">
               <span class="ev-stat">accepted <b id="ev-acc">—</b> <span class="ev-rate" id="ev-acc-rate"></span></span>
               <span class="ev-stat denied">denied <b id="ev-den">—</b> <span class="ev-rate" id="ev-den-rate"></span></span>
+              <span class="ev-stat failed hidden" id="ev-fail-stat">not delivered <b id="ev-fail">0</b></span>
               <span class="ev-off" id="ev-off"></span>
             </div>
             <div class="ev-feed empty" id="ev-feed" role="log" aria-live="off" aria-label="Live events"></div>
@@ -218,7 +217,7 @@
             <div class="dock-head">
               <span class="dock-title">Defense Checks</span>
               <span class="check-status" id="check-status" aria-live="polite"></span>
-              <button class="s-pill check-all" id="btn-check-all" type="button" data-check-id="all">Run all</button>
+              <button class="s-pill check-all" id="btn-check-all" type="button" data-check-id="all"><span class="spinner hidden" aria-hidden="true"></span>Run all</button>
             </div>
             <div class="check-list" id="check-list" role="group" aria-label="Defense checks"></div>
           </div>
@@ -232,6 +231,7 @@
       <div class="page-wrap">
         <div class="page-hero">
           <h2 class="page-title">Sensors &amp; Bridge</h2>
+          <p class="ctl-err" role="alert"></p>
         </div>
 
         <div class="group">
@@ -240,7 +240,7 @@
               <div class="row-k">ESP32</div>
             </div>
             <label class="sw">
-              <input type="checkbox" id="sw-esp32" />
+              <input type="checkbox" id="sw-esp32" aria-label="ESP32" />
               <span class="sw-track"></span>
             </label>
           </div>
@@ -259,7 +259,7 @@
             <div class="row-r">
               <span class="row-val" id="val-s01">--.-°C · --.-%</span>
               <label class="sw">
-                <input type="checkbox" id="sw-s01" />
+                <input type="checkbox" id="sw-s01" aria-label="sensor01" />
                 <span class="sw-track"></span>
               </label>
             </div>
@@ -277,7 +277,7 @@
             <div class="row-r">
               <span class="row-val" id="val-s02b">--.-°C · --.-%</span>
               <label class="sw">
-                <input type="checkbox" id="sw-s02b" />
+                <input type="checkbox" id="sw-s02b" aria-label="sensor02b" />
                 <span class="sw-track"></span>
               </label>
             </div>
@@ -292,9 +292,9 @@
               </div>
             </div>
             <div class="row-r">
-              <span class="row-val" id="val-bridge">0 forwarded · 0 rejected</span>
+              <span class="row-val" id="val-bridge">0 forwarded · 0 denied</span>
               <label class="sw">
-                <input type="checkbox" id="sw-bridge" />
+                <input type="checkbox" id="sw-bridge" aria-label="Bridge" />
                 <span class="sw-track"></span>
               </label>
             </div>
@@ -311,6 +311,7 @@
           <div class="ev-seg" id="log-seg" role="tablist" aria-label="Log streams"></div>
         </div>
         <div class="ev-head-r">
+          <p class="ctl-err" role="alert"></p>
           <input class="ev-search" id="log-q" type="search" placeholder="Filter…" autocomplete="off" />
           <button class="s-pill" id="btn-log-pause" type="button">Pause</button>
           <button class="s-pill" id="btn-log-clear" type="button">Clear</button>
@@ -386,7 +387,7 @@
     <section class="view" id="view-grafana">
       <div class="embed-shell" id="shell-grafana">
         <div class="embed-strip">
-          <button class="embed-link" id="btn-grafana-kiosk" type="button">Grafana Menu</button>
+          <button class="embed-link" id="btn-grafana-kiosk" type="button" aria-pressed="false">Grafana Menu</button>
           <span class="embed-sep" aria-hidden="true">&middot;</span>
           <button class="embed-link" id="btn-grafana-reload" type="button">Refresh</button>
           <span class="embed-sep" aria-hidden="true">&middot;</span>
@@ -451,7 +452,10 @@
             <div class="ev-seg" id="doc-seg" role="tablist" aria-label="Documents">
               <button class="seg-btn active" type="button" data-doc="docs/PROPOSAL_SMART_GREENHOUSE.md">Proposal</button>
               <button class="seg-btn" type="button" data-doc="docs/LAB_AUDIT_REPORT.md">Audit</button>
+              <button class="seg-btn" type="button" data-doc="docs/LAB1_BASELINE.md">Lab 1</button>
               <button class="seg-btn" type="button" data-doc="docs/LAB2_RTM.md">RTM</button>
+              <button class="seg-btn" type="button" data-doc="docs/LAB3_ANSWERS.md">Lab 3</button>
+              <button class="seg-btn" type="button" data-doc="docs/LAB4_5_ANSWERS.md">Labs 4-5</button>
               <button class="seg-btn" type="button" data-doc="docs/GREENHOUSE_DESIGN.md">Design</button>
               <button class="seg-btn" type="button" data-doc="docs/LAB6_THREAT_MODEL.md">Threat Model</button>
               <button class="seg-btn" type="button" data-doc="docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf">Lab 7</button>
@@ -484,6 +488,7 @@
         <button class="modal-tab" type="button" role="tab" data-export-tab="pdf" aria-selected="false">PDF</button>
       </div>
 
+      <div class="modal-panes">
       <!-- TAB 1: CSV EXPORT -->
       <div class="modal-body" id="export-pane-csv">
         <div class="exp-sec-head">
@@ -671,6 +676,7 @@
             </button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>

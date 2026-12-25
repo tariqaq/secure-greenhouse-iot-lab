@@ -12,7 +12,9 @@
 @property --ac-btn-hover { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --ac-btn-press { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
-body {
+/* The Export window is dark in both views */
+body,
+.modal-backdrop {
   --ac-tint: rgba(19, 21, 25, 0.66);
   --ac-lum: rgba(255, 255, 255, 0.04);
   --ac-edge: rgba(255, 255, 255, 0.11);
@@ -207,7 +209,8 @@ body[data-tab="live"][data-gpu="low"] {
 }
 @media (prefers-contrast: more) {
   body,
-  body[data-tab="live"][data-scene="minimal"]:not(.no-scene) {
+  body[data-tab="live"][data-scene="minimal"]:not(.no-scene),
+  .modal-backdrop {
     --ac-edge: color-mix(in srgb, var(--ink) 55%, transparent);
   }
 }
