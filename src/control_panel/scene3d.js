@@ -64,6 +64,7 @@ function arcMaterial(opacity) {
 }
 const STATUS_DIM = 0x5b6066;
 const DENY_LABEL_MS = 1600;
+const LOST_AT = 0.5; // how far along the uplink an undelivered reading gets
 // The External Client stands in the scene only while it has something to do
 const CLIENT_HOLD_MS = 6000;
 const CLIENT_SEEN = 0.7; // its red packets start once it is this far in
@@ -82,6 +83,20 @@ const SIGN_CORNERS = [-0.84, 0.84].flatMap((x) => [3.37, 3.63].map((y) => new TH
 // The two sensors in the floor hole, kept free of labels in the overview
 const HOLE_CORNERS = [-0.22, 0.24].flatMap((x) => [1.06, 1.24].map((y) => new THREE.Vector3(x, y, 0)));
 const FRAME_TWEEN = 0.4; // seconds
+const FLIGHT = 0.9; // seconds of a camera flight; one round half of the greenhouse takes FLIGHT_TURN more
+const FLIGHT_TURN = 0.6;
+// What a flight goes round, with 0.3 m to spare: walls, roof, broker pole, Mobius mast and External Client
+const KEEP_OUT = [
+  [[-2.35, 0, -1.95], [2.35, 4.1, 1.95]],
+  [[-0.75, 0, -1.95], [0.75, 5.6, 1.95]],
+  [[2.4, 0, -2.05], [3.85, 3.25, -0.7]],
+  [[-4.25, 0, -2.4], [-2.75, 5.45, -0.9]],
+  [[-4.1, 0, 0.9], [-2.65, 2.55, 2.25]],
+].map(([min, max]) => new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+const ORBIT_SPEED = 1.5; // one turn in 40 s
+const LABEL_PACE = 10; // how fast a label glides to a new place beside its object, per second
+const LABEL_IN = 0.2; // seconds of the fades of a label
+const LABEL_OUT = 0.15;
 // What the overview must show from every side of the orbit: cardboard model, mast, pole and client with their labels
 const OVERVIEW_POINTS = [
   ...[-1.9, 1.9].flatMap((x) => [-1.55, 1.55].flatMap((z) => [[x, 0.3, z], [x, 3.7, z]])),
@@ -246,6 +261,13 @@ function isTelemetryRecent(entry, maxAgeSec = 30) {
   return ageSec >= -15 && ageSec <= maxAgeSec;
 }
 
+/** A camera place as angle, height and distance round the middle of the greenhouse, then the point it looks at. */
+function flightPoint(pos, target) {
+  return [Math.atan2(pos.x, pos.z), pos.y, Math.hypot(pos.x, pos.z), target.x, target.y, target.z];
+}
+
+const shortTurn = (angle) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+
 class EventFx {
   constructor(host) {
     this.host = host;
@@ -310,6 +332,7 @@ class EventFx {
       sensor01: new THREE.Color(COLORS.cyan),
       sensor02b: new THREE.Color(COLORS.emeraldBright),
       uplink: new THREE.Color(COLORS.cyanBright),
+      amber: new THREE.Color(COLORS.amber),
     };
     this._m = new THREE.Matrix4();
     this._p = new THREE.Vector3();
@@ -335,6 +358,16 @@ class EventFx {
       const color = hot ? this.colors.danger : this.colors[key];
       if (reduced) this.ring(this.paths[key].end, color);
       else this.spawn(key, 'accepted', stage, '', count, color, ev.detail);
+      return;
+    }
+    if (verdict === 'failed') {
+      // The reading leaves for the platform and is lost on the way
+      if (reduced) {
+        this.ring(this.bridgePoint, this.colors.amber);
+        this.host._note('undelivered', String(ev.detail || ''), count, DENY_LABEL_MS);
+      } else {
+        this.spawn('uplink', 'failed', 'undelivered', String(ev.detail || ''), count, this.colors.amber, lane);
+      }
       return;
     }
     if (verdict !== 'denied' || !['broker', 'bridge', 'platform', 'host'].includes(stage)) return;
@@ -383,7 +416,7 @@ class EventFx {
     if (!slot) return; // full of other denials; the counters keep the exact number
     // The uplink leaves when the reading it carries has reached the gateway
     let delay = lead;
-    if (key === 'uplink' && verdict === 'accepted') {
+    if (key === 'uplink') {
       for (const p of this.packets) {
         if (p.active && p.verdict === 'accepted' && LANES.includes(p.key) && (!LANES.includes(detail) || detail === p.key)) {
           delay = Math.max(delay, p.delay + (1 - p.t) / p.speed);
@@ -413,7 +446,7 @@ class EventFx {
     r.mesh.visible = true;
   }
 
-  burst(pos, size) {
+  burst(pos, size, color) {
     for (let i = 0; i < 8; i++) {
       const f = this.fragments[this.nextFragment];
       this.nextFragment = (this.nextFragment + 1) % MAX_FRAGMENTS;
@@ -423,6 +456,7 @@ class EventFx {
       f.vel.set(Math.random() - 0.5, Math.random() * 0.7 - 0.15, Math.random() - 0.5).multiplyScalar(1.9);
       f.spin = Math.random() * 6;
       f.size = size * (0.6 + Math.random() * 0.8);
+      f.color = color;
     }
   }
 
@@ -463,11 +497,13 @@ class EventFx {
       }
       const path = this.paths[p.key];
       p.t += dt * p.speed;
-      if (p.t >= 1) {
+      const failed = p.verdict === 'failed';
+      if (p.t >= (failed ? LOST_AT : 1)) {
         p.active = false;
-        if (p.verdict === 'denied') {
-          this.burst(path.end, 1 + Math.min(Math.log10(p.count), 1.5) * 0.4);
-          this.host._noteDenied(p.target, p.reason, p.count);
+        if (p.verdict !== 'accepted') {
+          this.burst(failed ? path.curve.getPoint(p.t) : path.end, 1 + Math.min(Math.log10(p.count), 1.5) * 0.4, p.color);
+          if (failed) this.host._note(p.target, p.reason, p.count, DENY_LABEL_MS);
+          else this.host._noteDenied(p.target, p.reason, p.count);
         } else {
           this.ring(path.end, p.color);
         }
@@ -483,7 +519,7 @@ class EventFx {
       const most = (PACKET_PIXELS * camera.position.distanceTo(pos)) / (0.135 * camera.projectionMatrix.elements[5] * arcCap.uViewH.value);
       const scale = fade * Math.min(most, (1 + construct * (reach * 0.7 - 0.5)) * (1 + Math.min(Math.log10(p.count), 2) * 0.22));
       p.shown = true;
-      this._put(this.cores, n, pos, scale, p.verdict === 'denied' ? p.color : this.colors.white);
+      this._put(this.cores, n, pos, scale, p.verdict === 'accepted' ? this.colors.white : p.color);
       this._put(this.halos, n, pos, scale, p.color);
       n++;
       for (let k = 1; k <= 3; k++) {
@@ -507,7 +543,7 @@ class EventFx {
       o.scale.setScalar(Math.max(0, f.size * (1 - f.age / f.life)));
       o.updateMatrix();
       this.frags.setMatrixAt(m, o.matrix);
-      this.frags.setColorAt(m++, this.colors.danger);
+      this.frags.setColorAt(m++, f.color);
     }
     this._flush(this.frags, m);
 
@@ -585,7 +621,9 @@ class GreenhouseScene {
     this._clientBlocked = false;
     this._lampLevel = 0.55; // full while sensors stream, lower in standby
 
-    this._camLerp = null;
+    this._flight = null; // of the camera to a preset
+    this._camAt = null; // the camera of the last frame and its speed, for a flight that starts in motion
+    this._camSpeed = [0, 0, 0, 0, 0, 0];
     this._clockLast = 0;
     this._elapsed = 0;
     this._onScreen = true;
@@ -701,9 +739,7 @@ class GreenhouseScene {
       this.setCamera(this._pendingPreset);
       this._pendingPreset = null;
       // Nothing is on screen yet: start there, without a flight
-      this.camera.position.copy(this._camLerp.pos);
-      this.controls.target.copy(this._camLerp.target);
-      this._camLerp = null;
+      this._fly(Infinity);
     }
     this.resize();
     this._reframe(true);
@@ -769,7 +805,7 @@ class GreenhouseScene {
     this.renderer.toneMappingExposure = 1.22;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.shadowMap.autoUpdate = false; // refreshed in _animate at SHADOW_INTERVAL
+    this.renderer.shadowMap.autoUpdate = false; // refreshed in _animate, as often as LEVELS says
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -1033,7 +1069,7 @@ class GreenhouseScene {
     part(new THREE.CylinderGeometry(0.045, 0.065, 4.75, 10), 'steel', 0, 2.5, -0.24);
     this._solarPanel(at.x, 3.55, at.z - 0.13, 0.55);
 
-    // 3 status strips on relay cabinet (Nginx/Mobius, InfluxDB, Grafana/Node-RED)
+    // 3 status strips on the cabinet: the top one has the colour of the orb, the lower two that of the strips
     const ledNginxMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
     const ledMidMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
     const ledBotMat = new THREE.MeshBasicMaterial({ color: COLORS.slateDim });
@@ -1368,7 +1404,7 @@ class GreenhouseScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 1.5; // one turn in 40 s
+    this.controls.autoRotateSpeed = ORBIT_SPEED;
     this.controls.enablePan = false; // the camera stays on its targets: above the ground, out of the buildings
     this.controls.minDistance = 3.2;
     this.controls.maxDistance = 16;
@@ -1377,7 +1413,7 @@ class GreenhouseScene {
 
     const onUserInteract = () => {
       this.controls.autoRotate = false;
-      this._camLerp = null;
+      this._flight = null;
       this._scheduleIdleOrbit();
     };
 
@@ -1392,8 +1428,9 @@ class GreenhouseScene {
   _scheduleIdleOrbit() {
     if (this._idleResumeTimer) clearTimeout(this._idleResumeTimer);
     this._idleResumeTimer = setTimeout(() => {
-      if (!this.controls || this._camLerp) return;
-      this.controls.autoRotateSpeed = 1.5; // one turn in 40 s
+      // A close view stays where the user put it
+      if (!this.controls || this._flight || this.controls.autoRotate || (this._activePreset || 'overview') !== 'overview') return;
+      this.controls.autoRotateSpeed = 0; // _animate brings it up
       this.controls.autoRotate = true;
     }, 4000);
   }
@@ -1410,15 +1447,15 @@ class GreenhouseScene {
     }
     if (!this.labelsEl) return;
     this.labelsEl.innerHTML = '';
-    for (const [id, title] of [['broker', 'Broker denied'], ['bridge', 'Bridge denied'], ['vm', 'VM denied'], ['alert', 'Alert']]) {
+    for (const [id, title] of [['broker', 'Broker denied'], ['bridge', 'Bridge denied'], ['vm', 'VM denied'], ['undelivered', 'Not delivered'], ['alert', 'Alert']]) {
       const root = document.createElement('div');
       root.className = 'sensor-callout event-callout';
       root.style.display = 'none';
       root.innerHTML = '<div class="callout-head"><span class="callout-dot"></span><span class="callout-title"></span></div><div class="callout-val"></div>';
-      root.querySelector('.callout-dot').style.background = id === 'alert' ? '#ff8a3d' : '#ff453a';
+      root.querySelector('.callout-dot').style.background = ['alert', 'undelivered'].includes(id) ? '#ff8a3d' : '#ff453a';
       this.labelsEl.appendChild(root);
       this.eventLabels[id] = {
-        root, title, reason: '', count: 0, counts: new Map(), until: 0, dirty: false, wrote: 0, w: 0, h: 0, spot: 0,
+        root, title, reason: '', count: 0, counts: new Map(), until: 0, dirty: false, wrote: 0, w: 0, h: 0, spot: 0, fade: 0,
         head: root.querySelector('.callout-title'),
         val: root.querySelector('.callout-val'),
       };
@@ -1452,6 +1489,7 @@ class GreenhouseScene {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         this.setCamera(d.cam);
+        document.querySelectorAll('.s-pill[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === d.cam));
       });
       this.labelsEl.appendChild(el);
       this.calloutEls[d.id] = {
@@ -1460,7 +1498,10 @@ class GreenhouseScene {
         title: el.querySelector('.callout-title'),
         val: el.querySelector('.callout-val'),
         stem: el.querySelector('.callout-stem'),
+        fade: 0,
       };
+      // Room for the usual texts, so a change of state does not change the width
+      this.calloutEls[d.id].val.style.minWidth = SENSORS[d.id] ? '17ch' : '14ch';
       // A sensor's label stands off to its side, with a line to the sensor itself
       if (SENSORS[d.id]) {
         const leader = document.createElement('div');
@@ -1474,6 +1515,11 @@ class GreenhouseScene {
 
   _setCalloutStyle(ui, { title, val, dotColor, muted = false }) {
     if (!ui) return;
+    if (this.state.pipelineStatus === 'panel_offline') {
+      val = 'offline';
+      dotColor = '#ff453a';
+      muted = true;
+    }
     if (ui.title && title != null && ui.title.textContent !== title) ui.title.textContent = title;
     if (ui.val && ui.val.textContent !== val) ui.val.textContent = val;
     if (ui.dot && ui.dot.style.background !== dotColor) ui.dot.style.background = dotColor;
@@ -1499,7 +1545,7 @@ class GreenhouseScene {
     );
   }
 
-  _updateCallouts() {
+  _updateCallouts(dt = 0) {
     if (!this.labelsEl || !this.camera || !this._lastW || !this._lastH) return;
 
     const isEsp = this.state.mode === 'esp32';
@@ -1585,6 +1631,13 @@ class GreenhouseScene {
           dotColor: '#ff453a',
           muted: false,
         });
+      } else if (this.state.pipelineStatus === 'undelivered') {
+        this._setCalloutStyle(gwUi, {
+          title: 'Broker & Bridge',
+          val: 'not delivered',
+          dotColor: '#ff8a3d',
+          muted: false,
+        });
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(gwUi, {
           title: 'Broker & Bridge',
@@ -1623,7 +1676,7 @@ class GreenhouseScene {
       } else if (!this.state.nginxUp) {
         this._setCalloutStyle(platUi, {
           title: 'Mobius',
-          val: 'nginx down',
+          val: this.state.pipelineStatus === 'undelivered' ? 'unreachable' : 'nginx down',
           dotColor: '#ff453a',
           muted: false,
         });
@@ -1663,7 +1716,6 @@ class GreenhouseScene {
     const client = this.client;
     if (extUi && client.level > 0) {
       const firing = performance.now() < this._externalPulseUntil;
-      extUi.root.style.opacity = client.level < 1 ? client.fade.value.toFixed(2) : '';
       this._setCalloutStyle(extUi, {
         title: 'External Client',
         val: this._clientBlocked ? 'blocked' : this._checkRunning ? 'check running' : 'check done',
@@ -1674,7 +1726,8 @@ class GreenhouseScene {
 
     // Project 3D anchors to screen coordinates & resolve overlaps cleanly.
     // The construct view moves callouts off the lanes so packets stay in the clear.
-    const off = this.minimal?.on ? { gateway: [98, 30], platform: [-98, 30], external: [-72, 24] } : null;
+    const off = { gateway: [98, 30], platform: [-98, 30], external: [-72, 24] };
+    const construct = this.minimal ? this.minimal.amount : 0;
     const closeView = Boolean(SENSORS[this._activePreset]);
     const entries = [
       // In a close view only that zone's sensor has a label
@@ -1687,7 +1740,8 @@ class GreenhouseScene {
     const W = this._lastW;
     const H = this._lastH;
     const free = this.frame;
-    const placed = [];
+    const placed = []; // the labels that have a place in this view
+    const drawn = []; // those and the ones that fade out
     // Minimal has no sign
     for (const rect of [this.minimal?.on ? null : this._frontRect(SIGN_CORNERS), closeView ? null : this._frontRect(HOLE_CORNERS)]) {
       if (rect) placed.push(rect);
@@ -1695,28 +1749,18 @@ class GreenhouseScene {
 
     for (const item of entries) {
       const ui = this.calloutEls[item.id];
-      if (!ui || !item.world || !item.show) {
-        if (ui) ui.root.style.display = 'none';
+      if (!ui) continue;
+      if (!item.world || (!item.show && !ui.fade) || !this._toScreen(item.world)) {
+        this._hideLabel(ui);
         continue;
       }
 
-      this._projVec.copy(item.world).project(this.camera);
-      if (this._projVec.z > 1 || this._projVec.z < -1 || !Number.isFinite(this._projVec.x) || !Number.isFinite(this._projVec.y)) {
-        ui.root.style.display = 'none';
-        continue;
-      }
-
-      const px = (this._projVec.x * 0.5 + 0.5) * W;
-      const py = (-this._projVec.y * 0.5 + 0.5) * H;
-      // A close view hides what has no place in it, so nothing piles up at the edges
-      if (closeView && !item.side && (px < free.x || px > free.x + free.w || py < free.y || py > free.y + free.h)) {
-        ui.root.style.display = 'none';
-        continue;
-      }
+      const px = this._projVec.x;
+      const py = this._projVec.y;
       ui.root.style.display = 'flex';
       const w = ui.root.offsetWidth || 152;
       const h = ui.root.offsetHeight || 40;
-      const far = off?.[item.id] ? THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
+      const far = off[item.id] ? construct * THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
       const narrow = Math.min(1, free.w / 900);
       const rawX = px + (item.side ? item.side * (w / 2 + (closeView ? 170 : 90) * narrow) : far ? off[item.id][0] * far : 0);
       const rawY = py + (item.side ? (closeView ? h / 2 : 120 * narrow) : far ? off[item.id][1] * far : 0);
@@ -1725,9 +1769,12 @@ class GreenhouseScene {
       const minY = free.y + h + 10;
       const maxY = Math.max(minY, free.y + free.h - 14);
 
-      placed.push({
+      const label = {
         ui,
+        px,
+        py,
         sensor: item.side ? { x: px, y: py } : null,
+        level: item.id === 'external' ? client.fade.value : 1,
         w,
         h,
         rawX,
@@ -1738,40 +1785,15 @@ class GreenhouseScene {
         maxX,
         minY,
         maxY,
-      });
+        weight: 1,
+      };
+      drawn.push(label);
+      // A close view hides what has no place in it, so nothing piles up at the edges or races along them in a flight
+      const outside = (closeView || this._flight) && !item.side && (px < free.x || px > free.x + free.w || py < free.y || py > free.y + free.h);
+      if (item.show && !outside) placed.push(label);
     }
 
-    // Iterative 2D bounding-box relaxation: zero overlap or viewport clipping
-    const gap = 8;
-    for (let iter = 0; iter < 8; iter++) {
-      for (let i = 0; i < placed.length; i++) {
-        for (let j = i + 1; j < placed.length; j++) {
-          const a = placed[i];
-          const b = placed[j];
-          // The sign stays where it is: the label takes the whole shift
-          const push = a.fixed ? 1.04 : 0.52;
-          const dx = b.x - a.x;
-          const aCy = a.y - a.h * 0.5;
-          const bCy = b.y - b.h * 0.5;
-          const dy = bCy - aCy;
-          const overlapX = (a.w + b.w) * 0.5 + gap - Math.abs(dx);
-          const overlapY = (a.h + b.h) * 0.5 + gap - Math.abs(dy);
-          if (overlapX > 0 && overlapY > 0) {
-            if (overlapY <= overlapX * 0.85) {
-              const dir = dy >= 0 ? 1 : -1;
-              const shift = overlapY * push;
-              if (!a.fixed) a.y = THREE.MathUtils.clamp(a.y - dir * shift, a.minY, a.maxY);
-              b.y = THREE.MathUtils.clamp(b.y + dir * shift, b.minY, b.maxY);
-            } else {
-              const dir = dx >= 0 ? 1 : -1;
-              const shift = overlapX * push;
-              if (!a.fixed) a.x = THREE.MathUtils.clamp(a.x - dir * shift, a.minX, a.maxX);
-              b.x = THREE.MathUtils.clamp(b.x + dir * shift, b.minX, b.maxX);
-            }
-          }
-        }
-      }
-    }
+    this._separate(placed);
 
     // In a low strip (phones) the labels that do not fit are left out rather than stacked
     const low = free.h < 200;
@@ -1780,13 +1802,20 @@ class GreenhouseScene {
       if (p.fixed) continue;
       const fits = !this._noRoom && (!low || (p.h + 24 <= free.h && p.w + 16 <= free.w
         && !placed.slice(0, i).some((q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - p.h / 2 - q.y + q.h / 2) < (p.h + q.h) / 2)));
-      if (fits) continue;
-      p.ui.root.style.display = 'none';
-      placed.splice(i--, 1);
+      if (!fits) placed.splice(i--, 1);
     }
 
-    for (const p of placed) {
-      if (p.fixed) continue;
+    // The place worked out above is where a label glides to, measured from its object, so it never trails behind that
+    for (const p of [...drawn]) {
+      const shown = placed.includes(p) && !p.ui.stuck;
+      if (!this._fadeLabel(p.ui, shown, dt, p.level)) drawn.splice(drawn.indexOf(p), 1);
+      else this._glide(p, shown, dt);
+      p.weight = p.ui.fade + 0.01;
+    }
+    this._separate(drawn);
+
+    for (const p of drawn) {
+      this._keepPlace(p, dt);
       p.ui.root.style.left = `${p.x.toFixed(1)}px`;
       p.ui.root.style.top = `${p.y.toFixed(1)}px`;
       if (p.sensor) this._drawLeader(p);
@@ -1796,8 +1825,95 @@ class GreenhouseScene {
       }
     }
 
-    this._placeEventLabels(placed);
-    this._placeChips(placed);
+    const taken = [...placed.filter((p) => p.fixed), ...drawn];
+    this._placeEventLabels(taken, dt);
+    this._placeChips(taken);
+  }
+
+  /** Iterative 2D bounding-box relaxation: zero overlap or viewport clipping. */
+  _separate(placed) {
+    const gap = 8;
+    for (let iter = 0; iter < 8; iter++) {
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = placed[i];
+          const b = placed[j];
+          if (b.fixed) continue;
+          // The sign stays where it is: the label takes the whole shift. Of two labels, the paler one moves more
+          const pushB = a.fixed ? 1.04 : (1.04 * a.weight) / (a.weight + b.weight);
+          const pushA = 1.04 - pushB;
+          const dx = b.x - a.x;
+          const aCy = a.y - a.h * 0.5;
+          const bCy = b.y - b.h * 0.5;
+          const dy = bCy - aCy;
+          const overlapX = (a.w + b.w) * 0.5 + gap - Math.abs(dx);
+          const overlapY = (a.h + b.h) * 0.5 + gap - Math.abs(dy);
+          if (overlapX > 0 && overlapY > 0) {
+            if (overlapY <= overlapX * 0.85) {
+              const dir = dy >= 0 ? 1 : -1;
+              if (!a.fixed) a.y = THREE.MathUtils.clamp(a.y - dir * overlapY * pushA, a.minY, a.maxY);
+              b.y = THREE.MathUtils.clamp(b.y + dir * overlapY * pushB, b.minY, b.maxY);
+            } else {
+              const dir = dx >= 0 ? 1 : -1;
+              if (!a.fixed) a.x = THREE.MathUtils.clamp(a.x - dir * overlapX * pushA, a.minX, a.maxX);
+              b.x = THREE.MathUtils.clamp(b.x + dir * overlapX * pushB, b.minX, b.maxX);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  _hideLabel(ui) {
+    ui.fade = 0;
+    ui.off = null;
+    ui.stuck = false;
+    if (ui.root.style.display !== 'none') ui.root.style.display = 'none';
+  }
+
+  /** Fades a label in or out; false once it is gone. */
+  _fadeLabel(ui, shown, dt, level = 1) {
+    ui.fade = THREE.MathUtils.clamp(ui.fade + dt / (shown ? LABEL_IN : -LABEL_OUT), 0, 1);
+    if (!shown && !ui.fade) {
+      this._hideLabel(ui);
+      return false;
+    }
+    const opacity = (ui.fade * level).toFixed(2);
+    if (ui.root.style.opacity !== opacity) ui.root.style.opacity = opacity;
+    return true;
+  }
+
+  /** Moves a label towards its place p.x, p.y (a critically damped spring); one that fades out keeps its distance. */
+  _glide(p, shown, dt) {
+    const { ui } = p;
+    const goal = [p.x - p.px, p.y - p.py];
+    if (!ui.off || (shown && this.minimal?.reduced?.matches)) ui.off = { at: goal, speed: [0, 0], held: 0 };
+    else if (shown) {
+      const { at, speed } = ui.off;
+      ui.off.goal = goal;
+      const left = Math.exp(-LABEL_PACE * dt);
+      for (let i = 0; i < 2; i++) {
+        const d = at[i] - goal[i];
+        const step = (speed[i] + LABEL_PACE * d) * dt;
+        at[i] = goal[i] + (d + step) * left;
+        speed[i] = (speed[i] - LABEL_PACE * step) * left;
+      }
+    }
+    p.x = THREE.MathUtils.clamp(p.px + ui.off.at[0], p.minX, p.maxX);
+    p.y = THREE.MathUtils.clamp(p.py + ui.off.at[1], p.minY, p.maxY);
+  }
+
+  /** Where another label or the edge stopped a label, it goes on from there; held up for long, it fades over to its place. */
+  _keepPlace({ ui, px, py, x, y }, dt) {
+    const { at, speed, goal = at } = ui.off;
+    const now = [x - px, y - py];
+    const held = Math.hypot(now[0] - at[0], now[1] - at[1]) > 0.05 && Math.hypot(now[0] - goal[0], now[1] - goal[1]) > 40;
+    ui.off.held = held ? ui.off.held + dt : 0;
+    if (ui.off.held > 0.3) ui.stuck = true;
+    for (let i = 0; i < 2; i++) {
+      if (Math.abs(now[i] - at[i]) > 0.5) speed[i] = 0;
+      at[i] = now[i];
+    }
   }
 
   /** A front detail's rectangle on screen as a label that cannot move, or null while the camera sees the front at a slant. */
@@ -1840,21 +1956,22 @@ class GreenhouseScene {
   }
 
   /** Event labels take the first spot around their stage that leaves the device callouts clear. */
-  _placeEventLabels(placed) {
+  _placeEventLabels(placed, dt) {
     const now = performance.now();
     const free = this.frame;
     for (const id in this.eventLabels) {
       const ui = this.eventLabels[id];
-      const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' ? this.fx.bridgePoint : this.platformAnchor;
-      if (now >= ui.until || this._noRoom || !this._toScreen(world)) {
-        if (ui.root.style.display !== 'none') ui.root.style.display = 'none';
-        if (now >= ui.until) ui.count = 0;
+      const world = id === 'broker' ? this.gatewayAnchor : id === 'bridge' || id === 'undelivered' ? this.fx.bridgePoint : this.platformAnchor;
+      const over = now >= ui.until || this._noRoom;
+      if (now >= ui.until) ui.count = 0;
+      if ((over && !ui.fade) || !this._toScreen(world)) {
+        this._hideLabel(ui);
         continue;
       }
       const shown = ui.root.style.display !== 'none';
       if (!shown) ui.root.style.display = 'flex';
       // Text changes at most five times a second, however fast the events come
-      if (ui.dirty && (!shown || now - ui.wrote > 200)) {
+      if (ui.dirty && !over && (!shown || now - ui.wrote > 200)) {
         ui.head.textContent = ui.count > 1 ? `${ui.title} ×${ui.count}` : ui.title;
         ui.val.textContent = ui.reason;
         ui.dirty = false;
@@ -1894,13 +2011,20 @@ class GreenhouseScene {
           ui.spot = i;
         }
       }
-      if (free.h < 200 && least >= 1e5) {
-        ui.root.style.display = 'none';
-        continue;
-      }
-      placed.push({ x: bx, y: by, w, h });
-      ui.root.style.left = `${bx.toFixed(1)}px`;
-      ui.root.style.top = `${by.toFixed(1)}px`;
+      const fits = !over && (free.h >= 200 || least < 1e5);
+      if (!this._fadeLabel(ui, fits && !ui.stuck, dt)) continue;
+      const minX = free.x + w / 2 + 8;
+      const minY = free.y + h + 8;
+      const p = {
+        ui, px: x, py: y, w, h, x: bx, y: by,
+        minX, maxX: Math.max(minX, free.x + free.w - w / 2 - 8), minY, maxY: Math.max(minY, free.y + free.h - 8),
+      };
+      this._glide(p, fits && !ui.stuck, dt);
+      this._separate([...placed.map((q) => ({ ...q, fixed: true })), p]);
+      this._keepPlace(p, dt);
+      placed.push(p);
+      ui.root.style.left = `${p.x.toFixed(1)}px`;
+      ui.root.style.top = `${p.y.toFixed(1)}px`;
     }
   }
 
@@ -2150,7 +2274,7 @@ class GreenhouseScene {
   }
 
   _applyStateVisuals() {
-    const isEsp = this.state.mode === 'esp32';
+    const isEsp = this.state.mode === 'esp32' && this.state.pipelineStatus !== 'panel_offline';
     const brokerUp = this.state.brokerUp;
     const vmOnline = this.state.vmOnline;
     const nginxUp = this.state.nginxUp;
@@ -2251,7 +2375,7 @@ class GreenhouseScene {
         gw.targetLightIntensity = 0.42;
         gw.beaconMode = 'amber';
         gw.beaconColor.setHex(COLORS.amber);
-      } else if (!vmOnline || !nginxUp) {
+      } else if ((!vmOnline || !nginxUp) && this.state.pipelineStatus !== 'undelivered') {
         gw.targetBrokerColor.setHex(anySensor ? COLORS.emerald : COLORS.slateDim);
         gw.targetBridgeColor.setHex(COLORS.danger);
         gw.targetTipColor.setHex(COLORS.danger);
@@ -2347,15 +2471,69 @@ class GreenhouseScene {
     const spec = this.presets[alias];
     this._activePreset = alias;
 
-    this._camLerp = {
-      pos: new THREE.Vector3(spec.pos[0], spec.pos[1], spec.pos[2]),
-      target: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
-    };
+    const pos = new THREE.Vector3(...spec.pos);
+    const target = new THREE.Vector3(...spec.target);
+    const from = flightPoint(this.camera.position, this.controls.target);
+    const to = flightPoint(pos, target);
+    to[0] = from[0] + shortTurn(to[0] - from[0]);
+    const time = FLIGHT + (FLIGHT_TURN * Math.abs(to[0] - from[0])) / Math.PI;
+    this._flight = { pos, target, from, to, speed: this._camSpeed, time, wide: 0, t: 0 };
+    while (!this._flightClear() && this._flight.wide < 8) this._flight.wide += 0.5;
     if (this.controls) {
       this.controls.autoRotate = false;
     }
     this._scheduleIdleOrbit();
-    this._reframe();
+    this._reframe(false, time);
+  }
+
+  /** The place on the flight at t (0 to 1): on from the motion the camera is in, with a soft end. */
+  _flightAt(t) {
+    const { from, to, speed, time, wide } = this._flight;
+    const ease = THREE.MathUtils.smootherstep(t, 0, 1);
+    const carry = time * t * (1 - t) ** 3 * (1 + 3 * t); // the speed at the start runs out
+    const at = from.map((a, i) => a + (to[i] - a) * ease + speed[i] * carry);
+    at[2] += wide * 16 * (t * (1 - t)) ** 2;
+    return at;
+  }
+
+  /** False if the flight enters one of the objects; one it starts in does not count. */
+  _flightClear() {
+    const p = new THREE.Vector3();
+    const left = KEEP_OUT.map(() => false);
+    for (let i = 0; i <= 80; i++) {
+      const [angle, y, r] = this._flightAt(i / 80);
+      p.set(Math.sin(angle) * r, y, Math.cos(angle) * r);
+      for (let k = 0; k < KEEP_OUT.length; k++) {
+        if (!KEEP_OUT[k].containsPoint(p)) left[k] = true;
+        else if (left[k]) return false;
+      }
+    }
+    return true;
+  }
+
+  /** One step of the flight; it ends exactly at the preset. */
+  _fly(dt) {
+    const f = this._flight;
+    if (!f) return;
+    f.t = Math.min(1, f.t + dt / f.time);
+    if (f.t === 1) {
+      this.camera.position.copy(f.pos);
+      this.controls.target.copy(f.target);
+      this._flight = null;
+      this._scheduleIdleOrbit();
+      return;
+    }
+    const [angle, y, r, ...target] = this._flightAt(f.t);
+    this.camera.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    this.controls.target.set(...target);
+  }
+
+  _trackCamera(dt) {
+    const at = flightPoint(this.camera.position, this.controls.target);
+    if (this._camAt && dt > 0) {
+      this._camSpeed = at.map((a, i) => (i ? a - this._camAt[i] : shortTurn(a - this._camAt[0])) / dt);
+    }
+    this._camAt = at;
   }
 
   setInsets(insets = {}) {
@@ -2410,7 +2588,7 @@ class GreenhouseScene {
     return { x, y, w, h, zoom: THREE.MathUtils.clamp(zoom, 0.3, 1.6) * lens };
   }
 
-  _reframe(instant = false) {
+  _reframe(instant = false, time = FRAME_TWEEN) {
     if (!this.camera || !this._lastW) return;
     const goal = this._frameGoal();
     // Asked again for what is already on the way: let that ease finish
@@ -2419,15 +2597,15 @@ class GreenhouseScene {
       this._frameTween = null;
       this._applyFrame(goal);
     } else {
-      this._frameTween = { from: { ...this.frame }, goal, t: 0 };
+      this._frameTween = { from: { ...this.frame }, goal, time, t: 0 };
     }
   }
 
   _stepFrame(dt) {
     const tween = this._frameTween;
     if (!tween) return;
-    tween.t = Math.min(1, tween.t + dt / FRAME_TWEEN);
-    const k = THREE.MathUtils.smoothstep(tween.t, 0, 1);
+    tween.t = Math.min(1, tween.t + dt / tween.time);
+    const k = THREE.MathUtils.smootherstep(tween.t, 0, 1);
     const frame = {};
     for (const key in tween.goal) frame[key] = THREE.MathUtils.lerp(tween.from[key], tween.goal[key], k);
     if (tween.t === 1) this._frameTween = null;
@@ -2599,7 +2777,7 @@ class GreenhouseScene {
    * not hold is not tried again, so the level never goes back and forth.
    */
   _govern(ms, now) {
-    if (this._wantedStep != null && (this.controls.autoRotate || this._camLerp || now - this._wantedAt > 5000)) {
+    if (this._wantedStep != null && (this.controls.autoRotate || this._flight || now - this._wantedAt > 5000)) {
       this._setStep(this._wantedStep);
     }
     // Not the load on a GPU: Minimal, the change to it, warm-up, a capped loop, the first frames after a pause
@@ -2706,9 +2884,10 @@ class GreenhouseScene {
     this.rafId = requestAnimationFrame((t) => this._animate(t));
 
     const ts = typeof now === 'number' && Number.isFinite(now) ? now : performance.now();
-    // Under the page's content sheet 30 frames a second are enough; software rendering draws 10
-    const gap = this._software ? 100 : window.scrollY > this._lastH * 0.9 ? 33 : 0;
+    // Under the page's content sheet or in a window without the focus 30 frames a second are enough; software rendering draws 10
+    const gap = this._software ? 100 : window.scrollY > this._lastH * 0.9 || !document.hasFocus() ? 33 : 0;
     if (ts - this._clockLast < gap - 2) return;
+    if (this._gap && !gap) this._quietUntil = Math.max(this._quietUntil, ts + 1000); // the GPU's clock rises first
     this._gap = gap;
     const rawDt = (ts - this._clockLast) / 1000;
     const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.08) : 0.016;
@@ -2823,23 +3002,11 @@ class GreenhouseScene {
     this.fx.update(dt, construct, this.camera);
     this._animateAlert();
 
-    // Smooth camera preset flight (autoRotate stays off during flight, resumes 4s after arrival)
-    if (this._camLerp && this._camLerp.pos && this._camLerp.target && this.controls) {
-      this.controls.autoRotate = false;
-      const alpha = 1 - Math.exp(-5.0 * dt);
-      this.camera.position.lerp(this._camLerp.pos, alpha);
-      this.controls.target.lerp(this._camLerp.target, alpha);
-      if (
-        this.camera.position.distanceTo(this._camLerp.pos) < 0.03 &&
-        this.controls.target.distanceTo(this._camLerp.target) < 0.03
-      ) {
-        this._camLerp = null;
-        this._scheduleIdleOrbit();
-      }
-    }
-
-    if (this.minimal?.reduced?.matches && this.controls) this.controls.autoRotate = false; // no orbit
-    if (this.controls) this.controls.update(dt); // same speed at any refresh rate
+    this._fly(dt);
+    if (this.minimal?.reduced?.matches) this.controls.autoRotate = false; // no orbit
+    if (this.controls.autoRotate) this.controls.autoRotateSpeed += (ORBIT_SPEED - this.controls.autoRotateSpeed) * (1 - Math.exp(-2.5 * dt));
+    this.controls.update(dt); // same speed at any refresh rate
+    this._trackCamera(dt);
     // Shadows change slowly, and the Minimal view has none
     this._shadowAge += dt;
     if (world && this._shadowAge >= LEVELS[STEPS[this._step][0]][1]) {
@@ -2851,7 +3018,7 @@ class GreenhouseScene {
     if (world) this._worldDrawn = true;
     if (this._warmObject) this._drawWarmObject();
     this._render();
-    this._updateCallouts();
+    this._updateCallouts(dt);
   }
 }
 
