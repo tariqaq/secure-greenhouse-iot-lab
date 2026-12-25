@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Archive of the security events on this computer, one JSON line for each MQTT message, in a hash chain.
+"""Archive of the security events on this computer, one JSON line for each event, in a hash chain.
+The lines hold the MQTT messages of secmon/# and the events of the panel that are not sent over MQTT.
 
 python src/control_panel/archive.py verify
 
@@ -15,6 +16,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import threading
 
 FOLDER = Path(__file__).resolve().parents[2] / ".local" / "log-archive"
 KEEP_DAYS = 30  # as long as InfluxDB keeps the events
@@ -51,9 +53,21 @@ class Archive:
         self.size = 0
         self.full = False
         self.failed = False
+        self.lock = threading.Lock()
+
+    def add_event(self, item: dict):
+        """Keeps the panel's alerts and the refusals and failures of the platform and the bridge.
+        The other stages report through secmon/#."""
+        stage = item["stage"]
+        if stage == "alert" or (stage in ("platform", "bridge") and item["verdict"] != "accepted"):
+            self.add(f"panel/{stage}", json.dumps(item).encode("utf-8"))
 
     def add(self, topic: str, payload: bytes):
         """Writes one message. A write error loses the message but never stops the caller."""
+        with self.lock:
+            self._add(topic, payload)
+
+    def _add(self, topic: str, payload: bytes):
         try:
             now = self.clock()
             today = now.date().isoformat()

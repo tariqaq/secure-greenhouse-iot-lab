@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
-from src.control_panel import archive
+from src.control_panel import archive, events
 
 START = datetime(2026, 12, 25, 12, 0, tzinfo=timezone.utc)
 TOPIC = "secmon/greenhouse/events"
@@ -48,6 +50,35 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual((first[0]["topic"], first[0]["prev"]), (TOPIC, archive.FIRST))
         self.assertEqual(self.records(1)[0]["prev"], archive.digest(self.path().read_bytes().split(b"\n")[2]))
         self.check(True, "OK: 4 lines in 2 files")
+
+    def test_refusals_failures_and_alerts_of_the_panel(self):
+        self.fill(self.open(), "old")
+        hub = events.EventHub()
+        hub.sink = self.open().add_event
+        for stage, verdict in (("platform", "denied"), ("platform", "accepted"), ("bridge", "failed"),
+                               ("bridge", "denied"), ("bridge", "accepted"), ("alert", "alert"),
+                               ("broker", "denied"), ("host", "denied")):
+            hub.emit(events.event(stage, verdict, "x", "external", "r"))
+        kept = [(r["topic"], json.loads(r["payload"])["verdict"]) for r in self.records()[1:]]
+        self.assertEqual(kept, [("panel/platform", "denied"), ("panel/bridge", "failed"),
+                                ("panel/bridge", "denied"), ("panel/alert", "alert")])
+        self.check(True, "OK: 5 lines")
+
+    def test_two_threads_keep_one_chain(self):
+        log = self.open()
+        write = log._write
+
+        def slow(line):
+            threading.Event().wait(0.005)
+            write(line)
+
+        log._write = slow
+        threads = [threading.Thread(target=self.fill, args=(log, "a", "b", "c")) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.check(True, "OK: 12 lines")
 
     def test_changed_and_removed_lines_are_named(self):
         self.fill(self.open(), "a", "b", "c")

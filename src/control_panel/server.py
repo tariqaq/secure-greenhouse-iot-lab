@@ -94,6 +94,11 @@ STATIC_FILES = {
     "/farm_fields.js": (BASE_DIR / "farm_fields.js", "application/javascript; charset=utf-8"),
     "/farm_buildings.js": (BASE_DIR / "farm_buildings.js", "application/javascript; charset=utf-8"),
     "/app.js": (BASE_DIR / "app.js", "application/javascript; charset=utf-8"),
+    **{f"/{name}": (BASE_DIR / name, "application/javascript; charset=utf-8") for name in (
+        "vendor/three.module.min.js", "vendor/addons/controls/OrbitControls.js",
+        "vendor/addons/utils/BufferGeometryUtils.js")},
+    **{f"/fonts/{name}": (BASE_DIR / "fonts" / name, "font/woff2") for name in (
+        "google-sans-latin.woff2", "google-sans-code-latin.woff2", "inter-latin.woff2")},
     "/docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf": (REPO_ROOT / "docs" / "Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf", "application/pdf"),
 }
 
@@ -102,7 +107,6 @@ MOSQUITTO_LOG_CANDIDATES = [
     Path(r"C:\ProgramData\mosquitto\log\mosquitto.log"),
     Path(r"C:\Program Files\mosquitto\mosquitto.log"),
     Path(r"C:\mosquitto\log\mosquitto.log"),
-    REPO_ROOT / ".local" / "evidence" / "lab3-broker" / "mosquitto-tail.log",
 ]
 
 VM_COLLECT_PY = """
@@ -168,6 +172,9 @@ def read_cpu():
 def cmd(a, timeout=2.5):
     try:
         return subprocess.check_output(a, stderr=subprocess.DEVNULL, text=True, timeout=timeout).strip()
+    except subprocess.CalledProcessError as e:
+        # is-active prints the state of a stopped service and exits with 3
+        return e.output.strip() if a[0] == 'systemctl' else ''
     except Exception:
         return ''
 def tail(p, n=500):
@@ -228,8 +235,8 @@ while True:
 """.strip()
 
 
-def utc_now_hms() -> str:
-    return datetime.now(timezone.utc).strftime("%H:%M:%S")
+def local_now_hms() -> str:
+    return datetime.now().strftime("%H:%M:%S")
 
 
 class FILETIME(ctypes.Structure):
@@ -291,7 +298,8 @@ class ProcessManager:
         self.telemetry = {"sensor01": None, "sensor02b": None}
         self.last_seen_ts = {"sensor01": None, "sensor02b": None}
         self.telemetry_history = deque(maxlen=TELEMETRY_HISTORY_MAXLEN)
-        self.bridge_stats = {"forwarded": 0, "rejected": 0, "last_device": None, "last_ts": None}
+        self.bridge_stats = {"forwarded": 0, "rejected": 0, "failed": 0, "last_device": None, "last_ts": None,
+                             "started_ts": None}
         self.logs = deque(maxlen=EXPORT_LOG_MAXLEN)
         self.stream_logs = {
             "sensor01": deque(maxlen=EXPORT_LOG_MAXLEN),
@@ -307,7 +315,7 @@ class ProcessManager:
 
     def _log(self, source: str, message: str):
         now_ts = time.time()
-        entry = f"{utc_now_hms()} [{source}] {message}"
+        entry = f"{local_now_hms()} [{source}] {message}"
         self.logs.append(entry)
         if source in self.stream_logs:
             self.stream_logs[source].append(entry)
@@ -443,20 +451,25 @@ class ProcessManager:
                     except ValueError:
                         pass
                 elif target == "bridge":
-                    HUB.emit(events.parse_bridge(line))
-                    if line.startswith("forwarded "):
-                        dev = line.split(" ", 1)[1].strip()
-                        self.bridge_stats["forwarded"] += 1
-                        self.bridge_stats["last_device"] = dev
-                        self.bridge_stats["last_ts"] = time.time()
-                    elif line.startswith("rejected or failed:"):
-                        self.bridge_stats["rejected"] += 1
+                    item = events.parse_bridge(line)
+                    HUB.emit(item)
+                    if item:
+                        key = {"accepted": "forwarded", "denied": "rejected", "failed": "failed"}[item["verdict"]]
+                        self.bridge_stats[key] += 1
+                        if key == "forwarded":
+                            self.bridge_stats["last_device"] = item["source"]
+                            self.bridge_stats["last_ts"] = time.time()
                 self._log(target, line)
         rc = proc.wait()
         with self.lock:
             if self.procs.get(target) is proc:
-                self.procs[target] = None
+                self._forget_locked(target)
             self._log(target, f"exited (code={rc})")
+
+    def _forget_locked(self, target: str):
+        self.procs[target] = None
+        if target == "bridge":
+            self.bridge_stats["started_ts"] = None
 
     def start(self, target: str) -> dict:
         if target == "all":
@@ -484,6 +497,8 @@ class ProcessManager:
                 bufsize=1,
             )
             self.procs[target] = proc
+            if target == "bridge":
+                self.bridge_stats["started_ts"] = time.time()
             self._log(target, f"started (pid={proc.pid})")
             t = threading.Thread(target=self._reader_loop, args=(target, proc), daemon=True)
             t.start()
@@ -500,9 +515,9 @@ class ProcessManager:
                 return {"ok": False, "error": f"Unknown target: {target}"}
             proc = self.procs[target]
             if proc is None or proc.poll() is not None:
-                self.procs[target] = None
+                self._forget_locked(target)
                 return {"ok": True, "status": "already_stopped"}
-            self.procs[target] = None
+            self._forget_locked(target)
             self._log(target, f"stopping (pid={proc.pid})")
 
         proc.terminate()
@@ -578,7 +593,6 @@ class TelemetryCache:
         self.lock = threading.Lock()
         self._prev_cpu_times = None
         self._cached_logshipper = False
-        self._cached_git = {"head": "unknown", "branch": "main"}
         self.data = {
             "probes": [dict(p, up=False, latency_ms=None) for p in PROBES],
             "git": {"head": "unknown", "branch": "main"},
@@ -597,10 +611,12 @@ class TelemetryCache:
         self._vm_proc = None
         self._vm_follow = {}
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._loop, daemon=True)
         if start_thread:
-            self._thread.start()
-            threading.Thread(target=self._vm_loop, daemon=True).start()
+            self.start()
+
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True).start()
+        threading.Thread(target=self._vm_loop, daemon=True).start()
 
     def stop(self):
         self._stop.set()
@@ -658,7 +674,8 @@ class TelemetryCache:
             "up": ok,
             "expect_closed": bool(item.get("expect_closed", False)),
             "url": item.get("url"),
-            "latency_ms": round((time.perf_counter() - start) * 1000, 1) if ok else None,
+            # A look into the port table is no network delay
+            "latency_ms": round((time.perf_counter() - start) * 1000, 1) if ok and listening is None else None,
         }
 
     def _probe_git(self) -> dict:
@@ -674,6 +691,12 @@ class TelemetryCache:
             return {"head": head, "branch": branch}
         except Exception:
             return {"head": "unknown", "branch": "main"}
+
+    def refresh_git(self) -> dict:
+        info = self._probe_git()
+        with self.lock:
+            self.data["git"] = info
+        return info
 
     def _collect_host_stats(self, check_logshipper: bool = True) -> dict:
         cpu_pct = 0.0
@@ -809,32 +832,36 @@ class TelemetryCache:
                     self._vm_proc.wait()
                 except OSError:
                     pass
+                except Exception as exc:
+                    print(f"Warning: VM collector: {type(exc).__name__}", flush=True)
+                    self._vm_proc.kill()
             self._stop.wait(5)
+
+    def _collect(self, tick: int):
+        with ThreadPoolExecutor(max_workers=len(PROBES) + 1) as pool:
+            probe_futs = [pool.submit(self._probe_tcp, p, 0.8) for p in PROBES]
+            host_fut = pool.submit(self._collect_host_stats, tick % 6 == 0)
+            probes = [f.result() for f in probe_futs]
+            host_stats = host_fut.result()
+
+        mosq_log = self._collect_mosquitto_log()
+        with self.lock:
+            self.data["probes"] = probes
+            self.data["host_stats"] = host_stats
+            self.data["ext_logs"]["mosquitto"] = mosq_log[-EXPORT_LOG_MAXLEN:]
+            if not self._vm_online():
+                self.data["vm_stats"] = dict(VM_OFFLINE)
+            self.data["collected_at"] = datetime.now(timezone.utc).isoformat()
 
     def _loop(self):
         tick = 0
         while not self._stop.is_set():
-            refresh_slow = (tick % 6 == 0)
-            with ThreadPoolExecutor(max_workers=len(PROBES) + 2) as pool:
-                probe_futs = [pool.submit(self._probe_tcp, p, 0.8) for p in PROBES]
-                git_fut = pool.submit(self._probe_git) if refresh_slow else None
-                host_fut = pool.submit(self._collect_host_stats, refresh_slow)
-                probes = [f.result() for f in probe_futs]
-                if git_fut is not None:
-                    self._cached_git = git_fut.result()
-                git_info = self._cached_git
-                host_stats = host_fut.result()
-
-            mosq_log = self._collect_mosquitto_log()
-            with self.lock:
-                self.data["probes"] = probes
-                self.data["git"] = git_info
-                self.data["host_stats"] = host_stats
-                self.data["ext_logs"]["mosquitto"] = mosq_log[-EXPORT_LOG_MAXLEN:]
-                if not self._vm_online():
-                    self.data["vm_stats"] = dict(VM_OFFLINE)
-                self.data["collected_at"] = datetime.now(timezone.utc).isoformat()
-
+            try:
+                if tick == 0:
+                    self.refresh_git()
+                self._collect(tick)
+            except Exception as exc:
+                print(f"Warning: collector: {type(exc).__name__}", flush=True)
             tick += 1
             self._stop.wait(1.5)
 
@@ -858,9 +885,9 @@ class TelemetryCache:
 
 HUB = events.EventHub()
 MANAGER = ProcessManager()
-CACHE = TelemetryCache()
+CACHE = TelemetryCache(start_thread=False)  # main() starts the collectors
 CHECKS = security_checks.SecurityCheckRunner(pki_dir=PKI_DIR, hub=HUB)
-BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES[:-1])  # the last one is saved evidence, not a live log
+BROKER = events.BrokerWatcher(HUB, MOSQUITTO_LOG_CANDIDATES)
 MQTT_EVENTS = None
 
 
@@ -916,7 +943,7 @@ def build_export_context() -> dict:
         "docker_monitoring": cached["ext_logs"].get("docker_monitoring", []),
     }
     snap["probes"] = cached["probes"]
-    snap["git"] = cached["git"]
+    snap["git"] = CACHE.refresh_git()
     snap["vm_stats"] = cached["vm_stats"]
     snap["host_stats"] = cached["host_stats"]
     snap["log_streams"] = log_streams
@@ -1157,8 +1184,11 @@ def main():
         raise SystemExit(f"Port {PORT} is already in use. Is the panel already running?")
     kill_children_on_exit()
     global MQTT_EVENTS
+    log_archive = archive.Archive()
+    HUB.sink = log_archive.add_event
+    CACHE.start()
     BROKER.start()
-    MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, archive.Archive().add, "192.168.56.1", 8883,
+    MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, log_archive.add, "192.168.56.1", 8883,
                                           PKI_DIR / "ca.crt", PKI_DIR / "dashboard.crt", PKI_DIR / "dashboard.key")
     print(f"Smart Greenhouse Control Panel listening on http://{HOST}:{PORT}", flush=True)
     try:

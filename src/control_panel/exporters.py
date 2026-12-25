@@ -104,48 +104,56 @@ LAB_COMPLIANCE_ROWS = (
         "Insecure Baseline & Attack Capture",
         "Plaintext MQTT :1883 -> baseline_bridge -> Mobius :7579; wildcard sniff, anonymous 99.9 C injection, origin spoof captured & remediated.",
         "PASS",
+        "16 Dec 2026",
     ),
     (
         "Lab 2",
         "Context, Assets & Security RTM",
         "Harmonized assets A1-A12, MTSFB Table 14 controls 1-29, Design Methodology Steps 1-10, M1-M12 & SR-01..SR-12 traced (SR-13 HW deferred).",
         "PASS",
+        "18 Dec 2026",
     ),
     (
         "Lab 3",
         "Broker mTLS, ACL, CRL & Signed Updater",
         "10 EC P-256 certs, Mosquitto :8883 mTLS (TLS 1.2+), :1883 closed, per-device ACL, 90-day CRL (sensor02 revoked), T1-T7 & updater 5/5 PASS.",
         "PASS",
+        "22 Dec 2026",
     ),
     (
         "Lab 4",
         "Gateway Hardening & RBAC",
         "VM RBAC (secadmin/operator/auditor), SSH key-only (MaxAuthTries 3), fail2ban 30m ban, UFW host-only 22/8443, unused :80 removed, Lynis & SBOMs.",
         "PASS",
+        "22 Dec 2026",
     ),
     (
         "Lab 5 & 5A",
         "oneM2M Platform Security (Mobius 3.0.1)",
         "Nginx :8443 mTLS CN-to-X-M2M-Origin binding + CRL, explicit /admin-acp & /telemetry-acp, 403/4103 default-deny, grpLatest fan-out, ACP subs.",
         "PASS",
+        "22 Dec 2026",
     ),
     (
         "Lab 6",
         "STRIDE Threat Model & Risk Assessment",
         "OWASP Threat Dragon v2 JSON + DFD PNG, 14 rated threats (G01-G14) mapped to A1-A12, G01 attack tree, 6 measured baseline-vs-current comparisons.",
         "PASS",
+        "25 Dec 2026",
     ),
     (
         "Lab 7",
         "Monitoring, Wave 3 Alerting & IR Drill",
-        "Node-RED -> InfluxDB 2.7 (30d) -> Grafana 11.4.0 (RBAC); all 5 alert rules <60s (A5 0.24s, A2 0.55s, A6 <1s, A4 2.04s, A3 58.0s); layered CRL drill.",
+        "Node-RED -> InfluxDB 2.7 (30d) -> Grafana 11.4.0 (RBAC); 4 alert rules <60s on 18 Dec (A5 0.24s, A2 0.55s, A6 <1s, A4 2.04s, A3 58.0s); disk-full alert 46s on 25 Dec; layered CRL drill.",
         "PASS",
+        "18 Dec 2026",
     ),
     (
         "SR-13",
         "Physical ESP32-S3 + DHT22 + DHT11",
         "Two Python simulators (sensor01, sensor02b) active in current testbed; Control Panel ESP32 switch ready pending integration.",
         "DEFERRED-HW",
+        "",
     ),
 )
 
@@ -215,7 +223,7 @@ def parse_epoch(value: Any) -> float | None:
     if re.fullmatch(r"\d{2}:\d{2}:\d{2}", text):
         try:
             h, m, s = (int(part) for part in text.split(":"))
-            dt = now_utc.replace(hour=h, minute=m, second=s, microsecond=0)
+            dt = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)  # the panel's logs: local time
             return dt.timestamp()
         except ValueError:
             return None
@@ -460,7 +468,7 @@ def _build_system_snapshot_rows(context: dict[str, Any], ts_fmt: str) -> list[di
         add("process", name, "running", running, "ok" if running else "stopped", f"pid={pid}" if pid else "stopped")
 
     br = context.get("bridge") or {}
-    add("bridge", "mqtt_to_mobius", "forwarded", br.get("forwarded", 0), "ok", f"rejected={br.get('rejected', 0)} last_device={br.get('last_device') or 'none'}")
+    add("bridge", "mqtt_to_mobius", "forwarded", br.get("forwarded", 0), "ok", f"rejected={br.get('rejected', 0)} failed={br.get('failed', 0)} last_device={br.get('last_device') or 'none'}")
 
     for probe in context.get("probes") or []:
         up = bool(probe.get("up"))
@@ -672,7 +680,7 @@ def export_csv(context: dict[str, Any], options: dict[str, Any] | None = None) -
     git = context.get("git") or {}
     mode = str(context.get("mode", "virtual"))
     base_meta = [
-        "Smart Greenhouse IoT Control Panel — Telemetry & Audit CSV Export",
+        "Smart Greenhouse IoT Control Panel - Telemetry & Audit CSV Export",
         f"exported_at: {exported_at}",
         f"timestamp_format: {ts_fmt}",
         f"packaging: {packaging}",
@@ -762,6 +770,10 @@ def _compute_pipeline_summary(context: dict[str, Any]) -> tuple[str, str, str]:
         return "Sensors Offline", "No active sensor telemetry streams.", "warn"
     if not br:
         return "Bridge Paused", "MQTT local only — Mobius HTTPS forwarding halted.", "warn"
+    started = (context.get("bridge") or {}).get("started_ts")
+    delivered = (context.get("bridge") or {}).get("last_ts") or 0
+    if started and time.time() - max(started, delivered) > 30:
+        return "Not Delivering", "No reading reached Mobius for 30 s.", "warn"
     if active_sensors == 1:
         active_label = "Zone A (sensor01)" if s1 else "Zone B (sensor02b)"
         return "Partial Telemetry", f"{active_label} active; secondary zone stopped.", "warn"
@@ -987,7 +999,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
     esp32 = context.get("mode") == "esp32"
     stats = {dev: _sensor_stats(rows, dev) for dev, _, _ in SERIES}
     running = {"sensor01": _sensor01_live(context), "sensor02b": bool((procs.get("sensor02b") or {}).get("running"))}
-    fwd, rej = bridge.get("forwarded") or 0, bridge.get("rejected") or 0
+    fwd, rej, failed = (bridge.get(k) or 0 for k in ("forwarded", "rejected", "failed"))
     parts: list[str] = []
 
     def section(key: str, name: str, body: str) -> None:
@@ -1029,6 +1041,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
                 ("Zone B, sensor02b", reading("sensor02b")),
                 ("Forwarded", f"{fwd:,}"),
                 ("Rejected", _state(f"{rej:,}", not rej)),
+                ("Not delivered", _state(f"{failed:,}", not failed)),
                 ("VM services", _state(f"{services_up} of {len(services)} active", services_up == len(services) and bool(services))),
                 ("Containers", _state(f"{boxes_up} of {len(boxes)} up", boxes_up == len(boxes) and bool(boxes))),
             ]),
@@ -1082,7 +1095,8 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         ]
         endpoints = [
             (esc(str(p.get("label"))), esc(f"{p.get('host')}:{p.get('port')}"),
-             _state("Open" if p.get("up") else "Closed", bool(p.get("up")) != bool(p.get("expect_closed"))), _fmt_num(p.get("latency_ms"), " ms") if p.get("up") else "")
+             _state("Open" if p.get("up") else "Closed", bool(p.get("up")) != bool(p.get("expect_closed"))),
+             _fmt_num(p.get("latency_ms"), " ms") if p.get("up") and p.get("latency_ms") is not None else "")
             for p in probes
         ]
         section(
@@ -1091,7 +1105,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
                 f'<h3>Checks</h3>{_table(("Check", "State"), live, ("k",), widths=("68%", "32%"))}',
                 f'<h3>Endpoints</h3>{_table(("Endpoint", "Address", "State", "Latency"), endpoints, ("k", "m", "", "n"))}',
             )
-            + f'<h3>Lab controls</h3>{_table(("Control", "Evidence", "Source"), recorded, ("k",), widths=("30%", "54%", "16%"))}',
+            + f'<h3>Recorded lab controls</h3>{_table(("Control", "Evidence", "Source"), recorded, ("k",), widths=("30%", "54%", "16%"))}',
         )
 
     if sections["infra_docker"]:
@@ -1119,8 +1133,9 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         )
 
     if sections["lab_compliance"]:
-        lab_rows = [(esc(scope), esc(domain), esc(text), _state({"PASS": "Pass"}.get(status, "Deferred"), status == "PASS")) for scope, domain, text, status in LAB_COMPLIANCE_ROWS]
-        section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Status"), lab_rows, ("k",), widths=("9%", "22%", "59%", "10%")))
+        lab_rows = [(esc(scope), esc(domain), esc(text), _state({"PASS": "Pass"}.get(status, "Deferred"), status == "PASS") + (f"<br>{date}" if date else ""))
+                    for scope, domain, text, status, date in LAB_COMPLIANCE_ROWS]
+        section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Recorded result"), lab_rows, ("k",), widths=("9%", "21%", "57%", "13%")))
 
     if sections["logs"]:
         # Streams with short lines sit side by side; the rest need the full width

@@ -24,6 +24,9 @@ BUFFER_SIZE = 500
 JOIN_SECONDS = 0.1
 RATE_SECONDS = 10
 TLS_WAIT_SECONDS = 0.5
+COUNTED = ("accepted", "denied", "failed")
+# Bridge answers that the platform stage has already counted as a refusal
+REFUSED = ("HTTP 400", "HTTP 403", "HTTP 429")
 
 
 def clean(value, limit=120) -> str:
@@ -52,7 +55,8 @@ class EventHub:
         self.buffer = deque(maxlen=BUFFER_SIZE)
         self.last_id = 0
         self.repeated = 0  # refusals by the platform that the bridge reports again
-        self.counts = {stage: {"accepted": 0, "denied": 0} for stage in STAGES}
+        self.sink = None  # called with each published event
+        self.counts = {stage: dict.fromkeys(COUNTED, 0) for stage in STAGES}
         self.recent = deque()
         self.windows = {}
 
@@ -62,11 +66,11 @@ class EventHub:
         with self.cond:
             now = self.clock()
             stage, verdict = item["stage"], item["verdict"]
-            if verdict in ("accepted", "denied"):
+            if verdict in COUNTED:
                 self.counts[stage][verdict] += count
                 # A reading passes three stages; only the broker counts it as accepted.
                 # The platform has already counted a request that it refused.
-                again = stage == "bridge" and item["detail"] in ("HTTP 400", "HTTP 403")
+                again = stage == "bridge" and item["detail"] in REFUSED
                 self.repeated += count if again else 0
                 if (verdict == "denied" and not again) or (verdict == "accepted" and stage == "broker"):
                     self.recent.append((now, verdict, count))
@@ -86,8 +90,11 @@ class EventHub:
 
     def _publish(self, item, count):
         self.last_id += 1
-        self.buffer.append({"id": self.last_id, "ts": round(time.time(), 3), **item, "count": count})
+        entry = {"id": self.last_id, "ts": round(time.time(), 3), **item, "count": count}
+        self.buffer.append(entry)
         self.cond.notify_all()
+        if self.sink:
+            self.sink(entry)
 
     def _flush(self, now):
         for key, window in list(self.windows.items()):
@@ -127,6 +134,7 @@ class EventHub:
                 "stages": {s: {**self.counts[s], "online": bool(online.get(s))} for s in STAGES},
                 "accepted": self.counts["broker"]["accepted"],
                 "denied": sum(c["denied"] for c in self.counts.values()) - self.repeated,
+                "failed": sum(c["failed"] for c in self.counts.values()),
                 "accepted_rate": rate["accepted"],
                 "denied_rate": rate["denied"],
             }
@@ -245,7 +253,8 @@ def parse_bridge(line: str):
         detail = f"HTTP {status.group(1)}"
     else:
         detail = error if error.startswith("unexpected oneM2M") else "platform unreachable"
-    return event("bridge", "denied", source, lane, "Not delivered", detail)
+    verdict = "denied" if detail in REFUSED else "failed"
+    return event("bridge", verdict, source, lane, "Not delivered", detail)
 
 
 def parse_platform(line: str):
@@ -253,7 +262,8 @@ def parse_platform(line: str):
     try:
         entry = json.loads(line)
         status = int(entry["status"])
-        cn, rsc, src, method, uri = (str(entry.get(k) or "") for k in ("cn", "rsc", "src", "method", "uri"))
+        cn, rsc, src, method, uri, verify = (str(entry.get(k) or "") for k in
+                                             ("cn", "rsc", "src", "method", "uri", "ssl_client_verify"))
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
     request = f"{method} {uri}"
@@ -262,17 +272,20 @@ def parse_platform(line: str):
         if method == "POST" and device:
             return event("platform", "accepted", cn, "uplink", "", device.group(1))
         return None
-    if status == 400 and not cn:
-        reason = "No certificate"
-    elif status == 400 and not rsc:  # nginx itself refused the certificate: revoked, expired or another CA
-        reason = "Certificate rejected"
+    unverified = verify.startswith("FAILED")
+    if status == 429:
+        reason = "Rate limit"
+    elif status == 400 and verify != "SUCCESS" and not (cn and rsc):
+        # nginx itself refused the certificate: revoked, expired or another CA
+        unverified = unverified or bool(cn and not verify)
+        reason = "Certificate rejected" if unverified else "No certificate"
     elif rsc == "4103":
         reason = "Access denied"
     elif status == 403 and not rsc:
         reason = "Origin mismatch"
     else:
         return None
-    return event("platform", "denied", cn or src, lane_of(cn), reason, request)
+    return event("platform", "denied", cn or src, "external" if unverified else lane_of(cn), reason, request)
 
 
 def parse_alerts(line: str) -> list:

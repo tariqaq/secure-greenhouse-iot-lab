@@ -423,6 +423,46 @@ class LiveStateTests(unittest.TestCase):
         self.assertEqual(cache.get()["log_counts"]["mosquitto"], 1)
 
 
+class RecordedResultTests(unittest.TestCase):
+    def report(self, ctx):
+        return exporters.render_report_html(ctx, {"log_streams": []})
+
+    def test_lab_results_are_marked_as_recorded(self):
+        doc = self.report(_sample_context())
+        for text in ("Recorded result", "Recorded lab controls", "Pass<br>18 Dec 2026", "4 alert rules &lt;60s on 18 Dec",
+                     "disk-full alert 46s on 25 Dec"):
+            self.assertIn(text, doc)
+        self.assertNotIn("all 5 alert rules", doc)
+
+    def test_failed_deliveries_and_port_table_probe(self):
+        ctx = _sample_context()
+        ctx["bridge"].update(failed=7, started_ts=time.time() - 120, last_ts=time.time() - 60)
+        ctx["probes"][0]["latency_ms"] = None
+        doc = self.report(ctx)
+        self.assertIn('Not delivered</td><td><span class="bad">7</span>', doc)
+        self.assertNotIn('<td class="n">n/a</td>', doc)
+        self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Not Delivering")
+        ctx["bridge"]["last_ts"] = time.time()
+        self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Telemetry Streaming")
+        rows = exporters._build_system_snapshot_rows(ctx, "iso_utc")
+        self.assertIn("failed=7", next(r["details"] for r in rows if r["category"] == "bridge"))
+
+    def test_csv_header_is_plain_and_clock_times_are_local(self):
+        payload, _, _ = exporters.export_csv(_sample_context(), {"datasets": ["telemetry"]})
+        self.assertTrue(payload.split(b"\r\n")[0].isascii())
+        manager = server.ProcessManager()
+        manager._log("bridge", "forwarded sensor01")
+        entry = manager.stream_logs["bridge"][-1]
+        self.assertEqual(entry[:5], time.strftime("%H:%M"))
+        row = exporters._parse_generic_log_entry(entry, "bridge", "unix")
+        self.assertLess(abs(float(row["timestamp"]) - time.time()), 5)
+
+    def test_export_reads_git_when_it_is_asked_for(self):
+        with mock.patch.object(server.CACHE, "_probe_git", return_value={"head": "abc1234", "branch": "b"}):
+            self.assertEqual(server.build_export_context()["git"]["head"], "abc1234")
+        self.assertNotIn("lab3-broker", " ".join(map(str, server.MOSQUITTO_LOG_CANDIDATES)))
+
+
 class ControlPanelHttpEndpointTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

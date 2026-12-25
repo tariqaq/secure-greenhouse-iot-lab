@@ -1,8 +1,11 @@
 """Parsers, buffer and stream of the live events. Log lines are copied from the lab."""
 
+import ast
 import http.client
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -94,7 +97,13 @@ class OtherParserTests(unittest.TestCase):
         http_error = events.parse_bridge("rejected or failed: 403 Client Error: Forbidden for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry")
         self.assertEqual((http_error["reason"], http_error["lane"], http_error["detail"]), ("Not delivered", "sensor01", "HTTP 403"))
         down = events.parse_bridge("rejected or failed: HTTPSConnectionPool(host='192.168.56.10', port=8443): Max retries exceeded")
-        self.assertEqual((down["reason"], down["detail"]), ("Not delivered", "platform unreachable"))
+        self.assertEqual((down["verdict"], down["reason"], down["detail"]), ("failed", "Not delivered", "platform unreachable"))
+        for status, kind, verdict in ((400, "Client", "denied"), (403, "Client", "denied"), (429, "Client", "denied"),
+                                      (404, "Client", "failed"), (502, "Server", "failed")):
+            line = f"rejected or failed: {status} {kind} Error: x for url: u (device sensor01)"
+            self.assertEqual(events.parse_bridge(line)["verdict"], verdict, status)
+        odd = events.parse_bridge("rejected or failed: unexpected oneM2M response status (device sensor01)")
+        self.assertEqual(odd["verdict"], "failed")
         limited = events.parse_bridge("rejected or failed: rate limit exceeded, 12 dropped (device sensor01)")
         self.assertEqual((limited["reason"], limited["lane"], limited["detail"]), ("Rate limit", "sensor01", "12 dropped"))
         self.assertIsNone(events.parse_bridge("Traceback (most recent call last):"))
@@ -163,8 +172,11 @@ class HubTests(unittest.TestCase):
         self.hub.emit(events.parse_bridge("rejected or failed: 403 Client Error: Forbidden for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry"))
         totals = self.hub.totals({})
         self.assertEqual((totals["denied"], totals["denied_rate"], totals["stages"]["bridge"]["denied"]), (1, 0.1, 1))
+        self.hub.emit(events.parse_bridge("rejected or failed: 429 Client Error: x for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry"))
+        self.assertEqual(self.hub.totals({})["denied"], 1)
         self.hub.emit(events.parse_bridge("rejected or failed: 500 Server Error: x for url: https://192.168.56.10:8443/Mobius/sensor01/telemetry"))
-        self.assertEqual(self.hub.totals({})["denied"], 2)
+        totals = self.hub.totals({})
+        self.assertEqual((totals["denied"], totals["failed"], totals["denied_rate"]), (1, 1, 0.1))
 
     def test_one_reading_is_accepted_once_and_rate_covers_10_s(self):
         for stage in ("broker", "bridge", "platform"):
@@ -173,10 +185,29 @@ class HubTests(unittest.TestCase):
         self.hub.emit(events.event("alert", "alert", "x", "external", "brute-force"))
         totals = self.hub.totals({"broker": True})
         self.assertEqual((totals["accepted"], totals["denied"], totals["accepted_rate"], totals["denied_rate"]), (1, 1, 0.1, 0.1))
-        self.assertEqual(totals["stages"]["platform"], {"accepted": 1, "denied": 0, "online": False})
+        self.assertEqual(totals["stages"]["platform"], {"accepted": 1, "denied": 0, "failed": 0, "online": False})
         self.assertTrue(totals["stages"]["broker"]["online"])
         self.now += 11
         self.assertEqual(self.hub.totals({})["accepted_rate"], 0)
+
+
+    def test_platform_rate_limit_and_certificate_verify(self):
+        def parse(status, rsc="", cn="bridge", verify=None):
+            entry = json.loads(nginx(cn, "Cbridge", "POST", "/Mobius/sensor01/telemetry", status, rsc))
+            if verify is not None:
+                entry["ssl_client_verify"] = verify
+            out = events.parse_platform(json.dumps(entry))
+            return out and (out["verdict"], out["reason"], out["lane"])
+
+        self.assertEqual(parse(429), ("denied", "Rate limit", "uplink"))
+        self.assertEqual(parse(429, verify="SUCCESS"), ("denied", "Rate limit", "uplink"))
+        for verify in (None, "FAILED:certificate revoked"):
+            self.assertEqual(parse(400, verify=verify), ("denied", "Certificate rejected", "external"), verify)
+            self.assertEqual(parse(400, cn="sensor01", verify=verify)[2], "external", verify)
+        self.assertEqual(parse(400, cn="", verify="NONE"), ("denied", "No certificate", "external"))
+        self.assertEqual(parse(400, cn=""), ("denied", "No certificate", "external"))
+        self.assertIsNone(parse(400, verify="SUCCESS"))  # a bad request with a good certificate
+        self.assertEqual(parse(403, "4103", verify="SUCCESS"), ("denied", "Access denied", "uplink"))
 
 
 class LogTailTests(unittest.TestCase):
@@ -254,6 +285,69 @@ class ServerTests(unittest.TestCase):
             cache._vm_line(json.dumps({"follow": {"nginx": True, "nodered": False}, "uptime_s": 1}))
         self.assertEqual(hub.after(0)[0]["stage"], "platform")
         self.assertEqual(cache.stage_online(), {"platform": True, "alert": False})
+
+    def test_bridge_counters_and_start_time(self):
+        manager, hub = server.ProcessManager(), events.EventHub()
+        proc = mock.Mock(pid=1, stdout=["forwarded sensor01\n", "MQTT connection lost\n",
+                                        "rejected or failed: invalid JSON (device sensor01)\n",
+                                        "rejected or failed: 500 Server Error: x for url: u (device sensor01)\n"])
+        proc.wait.return_value = 0
+        proc.poll.return_value = None
+        with mock.patch.object(server, "HUB", hub), mock.patch.object(server.subprocess, "Popen", return_value=proc), \
+             mock.patch.object(server.threading, "Thread"), \
+             mock.patch.object(manager, "_build_cmd_and_env", return_value=(["bridge"], {})):
+            self.assertIsNone(manager.bridge_stats["started_ts"])
+            manager.start("bridge")
+            self.assertIsNotNone(manager.bridge_stats["started_ts"])
+            manager._reader_loop("bridge", proc)
+        stats = manager.snapshot()["bridge"]
+        self.assertEqual((stats["forwarded"], stats["rejected"], stats["failed"], stats["last_device"], stats["started_ts"]),
+                         (1, 1, 1, "sensor01", None))
+        totals = hub.totals({})
+        self.assertEqual((totals["denied"], totals["failed"], totals["stages"]["bridge"]["failed"]), (1, 1, 1))
+
+    def test_stopped_service_keeps_its_state(self):
+        tree = ast.parse(server.VM_COLLECT_PY, feature_version=(3, 12))
+        space = {"subprocess": subprocess}
+        exec(compile(ast.Module([n for n in tree.body if getattr(n, "name", "") == "cmd"], []), "vm", "exec"), space)
+        fail = subprocess.CalledProcessError(3, "x", output="inactive\n")
+        with mock.patch.object(subprocess, "check_output", side_effect=fail):
+            self.assertEqual(space["cmd"](["systemctl", "is-active", "nginx"]), "inactive")
+            self.assertEqual(space["cmd"](["sudo", "docker", "ps"]), "")
+
+    def test_port_table_probe_has_no_latency(self):
+        cache = server.TelemetryCache(start_thread=False)
+        with mock.patch.object(server, "_is_local_tcp_listening", return_value=True):
+            probe = cache._probe_tcp(server.PROBES[0])
+        self.assertEqual((probe["up"], probe["latency_ms"]), (True, None))
+
+    def test_collector_goes_on_after_an_error(self):
+        cache = server.TelemetryCache(start_thread=False)
+        calls = []
+
+        def collect(tick):
+            calls.append(tick)
+            if len(calls) == 2:
+                cache.stop()
+            raise RuntimeError
+
+        with mock.patch.object(cache, "refresh_git"), mock.patch.object(cache, "_collect", collect), \
+             mock.patch.object(cache._stop, "wait"), mock.patch("builtins.print") as warn:
+            cache._loop()
+        self.assertEqual((calls, warn.call_count), ([0, 1], 2))
+
+    def test_import_starts_no_thread(self):
+        code = "import threading; from src.control_panel import server; print(threading.active_count())"
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(done.stdout.strip(), "1", done.stderr)
+
+    def test_local_copies_are_served(self):
+        for path, content in (("/vendor/three.module.min.js", "javascript"), ("/vendor/addons/controls/OrbitControls.js", "javascript"),
+                              ("/vendor/addons/utils/BufferGeometryUtils.js", "javascript"), ("/fonts/inter-latin.woff2", "font/woff2"),
+                              ("/fonts/google-sans-latin.woff2", "font/woff2"), ("/fonts/google-sans-code-latin.woff2", "font/woff2")):
+            file, content_type = server.STATIC_FILES[path]
+            self.assertTrue(file.is_file(), path)
+            self.assertIn(content, content_type)
 
     def test_stream_resumes_and_limits_clients(self):
         hub = events.EventHub()
