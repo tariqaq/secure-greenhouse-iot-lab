@@ -303,4 +303,59 @@ assert.deepStrictEqual(read({ device: 'sensor01', ...dht }).split('\n'), [
   'security_event,type=telemetry,source=sensor01,layer=device count=1i'
 ]);
 
+// 14. A board with a silent second sensor; the simulator has no fw
+const board = { ...dht, fw: '1.0' };
+const silent = line('second sensor not answering');
+const answers = (n, payload) => Array.from({ length: n }, () => read(payload).includes(silent));
+state = {}; now = 0;
+assert.deepStrictEqual(answers(3, board), third);
+assert(!answers(20, board).includes(true));
+// Armed again after three complete readings, not after two
+answers(2, { ...good, fw: '1.0' });
+assert(!answers(3, board).includes(true));
+answers(3, { ...good, fw: '1.0' });
+assert.deepStrictEqual(answers(3, board), third);
+for (const broken of [{ ...good, fw: '1.0', temp2: undefined }, { ...good, fw: '1.0', hum2: null }]) {
+  state = {};
+  assert.deepStrictEqual(answers(3, broken), third);
+}
+// A complete reading breaks the row
+state = {};
+assert(![board, board, { ...good, fw: '1.0' }, board, board].some(p => read(p).includes(silent)));
+state = {};
+assert(!answers(20, dht).includes(true));
+
+// 15. sensor-stale: two ticks in a row without a reading, once per outage
+state = {}; now = 0;
+assert.strictEqual(run({}, { tick: true }), null);
+const tickText = () => (run({}, { tick: true }) || { payload: '' }).payload;
+const stale = () => tickText().includes('alerts,rule=sensor-stale,severity=warning,source=sensor01 count=1i,detail="no readings for 2 minutes"');
+for (let outage = 0; outage < 2; outage++) {
+  read(dht);
+  assert.deepStrictEqual([stale(), stale(), stale(), stale(), stale()], [false, false, true, false, false]);
+}
+// One empty minute is no outage, a device never seen raises nothing
+read(dht);
+assert.deepStrictEqual([stale(), stale()], [false, false]);
+read(dht);
+assert.deepStrictEqual([stale(), stale()], [false, false]);
+assert(!tickText().includes('sensor02b'));
+
+// 16. Mobius telemetry notifications: answered, counted per container, no alert and no log line
+const ackNode = flow.find(n => n.id === 'notify_ack');
+const ack = vm.runInNewContext(`(function(){${ackNode.func}})()`, { msg: { req: { headers: { 'x-m2m-ri': 'r1' } } } });
+assert.deepStrictEqual([ack.statusCode, ack.headers['X-M2M-RSC'], ack.headers['X-M2M-RI']], [200, '2000', 'r1']);
+for (const [id, url] of [['http_notify', '/onem2m/notify'], ['http_telemetry', '/onem2m/telemetry']]) {
+  const input = flow.find(n => n.id === id);
+  assert.deepStrictEqual([input.url, input.wires], [url, [['process', 'notify_ack']]]);
+}
+state = {}; now = 0;
+const notify = sgn => run({ 'm2m:sgn': sgn }, { req: { path: '/onem2m/telemetry' } });
+const cin = device => ({ sur: `Mobius/${device}/telemetry/telemetry-rate-sub`, nev: { net: 3, rep: { 'm2m:cin': { con: 'acp' } } } });
+assert.strictEqual(notify({ vrq: true, sur: cin('sensor01').sur }), null);
+assert.strictEqual(run({}, { tick: true }), null);
+for (const device of ['sensor01', 'sensor01', 'sensor02b']) assert.strictEqual(notify(cin(device)), null);
+assert.strictEqual(tickText(), 'platform_rate,device=sensor01 count=2i\nplatform_rate,device=sensor02b count=1i');
+assert.strictEqual(tickText(), 'platform_rate,device=sensor01 count=0i\nplatform_rate,device=sensor02b count=0i');
+
 console.log('Monitoring function checks passed');
