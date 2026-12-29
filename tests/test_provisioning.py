@@ -25,6 +25,7 @@ class ProvisionTests(unittest.TestCase):
                 resource['aei']=kw['headers']['X-M2M-Origin']
                 if drift == 'identity': resource['aei']='Cwrong'
                 if drift == 'acpi': resource['acpi']=['wrong']
+            if key=='m2m:sub' and drift == 'nu': resource['nu']=['http://127.0.0.1:1880/other']
             calls.append((url,kw,body))
             return Response({key:resource})
         with tempfile.TemporaryDirectory() as d:
@@ -50,6 +51,17 @@ class ProvisionTests(unittest.TestCase):
         rules=calls[1][2]['m2m:acp']['pv']['acr']
         self.assertIn({'acor':['Cbridge'],'acop':1},rules)
         self.assertIn({'acor':['Cdashboard'],'acop':34},rules)
+    def test_subscriptions(self):
+        subs=[(url.replace(p.BASE,''), kw, body['m2m:sub']) for url,kw,body in self.exercise() if 'm2m:sub' in body]
+        self.assertEqual([(url, body['rn'], body['enc']['net'], body['nu']) for url,_,body in subs], [
+            ('/telemetry-acp', 'acp-change-sub', [1,2,3,4], ['http://127.0.0.1:1880/onem2m/notify']),
+            ('/admin-acp', 'acp-change-sub', [1,2,3,4], ['http://127.0.0.1:1880/onem2m/notify']),
+            ('/sensor01/telemetry', 'telemetry-rate-sub', [3], ['http://127.0.0.1:1880/onem2m/telemetry']),
+            ('/sensor02b/telemetry', 'telemetry-rate-sub', [3], ['http://127.0.0.1:1880/onem2m/telemetry'])])
+        for _,kw,body in subs:
+            self.assertEqual(kw['headers']['Content-Type'], 'application/json;ty=23')
+            self.assertEqual(body['nct'], 1)
+
     def test_baseline_transition_requires_opt_in(self):
         def run(allow):
             attached = {}
@@ -69,6 +81,9 @@ class ProvisionTests(unittest.TestCase):
                     if 'lbl' in kw['json'][kind]: labels[url] = kw['json'][kind]['lbl']
                     return Response({}, 2004)
                 name = url.rsplit('/', 1)[-1]
+                if name.endswith('-sub'):
+                    sent = next(k['json'] for m, u, k in calls if m == 'POST' and u+'/'+k['json'].get('m2m:sub', {}).get('rn', '') == url)
+                    return Response(sent, 2000)
                 kind = 'm2m:cnt' if name == 'telemetry' else 'm2m:grp' if name == 'grpLatest' else 'm2m:ae'
                 obj = {'acpi': attached.get(url, [])}
                 if kind == 'm2m:ae': obj['aei'] = 'C' + name
@@ -92,7 +107,7 @@ class ProvisionTests(unittest.TestCase):
                 self.assertEqual(body[kind]['lbl'], ['telemetry', 'greenhouse'])
 
     def test_drift_rejected(self):
-        for drift in ('rules','identity','acpi'):
+        for drift in ('rules','identity','acpi','nu'):
             with self.subTest(drift=drift), self.assertRaises(RuntimeError): self.exercise(drift)
 
 if __name__=='__main__': unittest.main()

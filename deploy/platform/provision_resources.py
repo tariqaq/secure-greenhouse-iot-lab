@@ -11,6 +11,7 @@ import requests
 
 BASE = 'http://127.0.0.1:7579/Mobius'
 SECRET = Path('/etc/greenhouse/mobius-secret.json')
+NODE_RED = 'http://127.0.0.1:1880/onem2m/'
 
 
 def main(argv=None):
@@ -36,7 +37,7 @@ def main(argv=None):
             if status != 2000: raise RuntimeError(f'Cannot retrieve existing {name}: {status}')
         elif status != 2001: raise RuntimeError(f'Cannot create {name}: {status}: {response.text[:300]}')
         body = response.json()
-        kind = {1:'m2m:acp', 2:'m2m:ae', 3:'m2m:cnt', 9:'m2m:grp'}[ty]
+        kind = {1:'m2m:acp', 2:'m2m:ae', 3:'m2m:cnt', 9:'m2m:grp', 23:'m2m:sub'}[ty]
         resource = body.get(kind, {})
         if expected_aei and resource.get('aei') != expected_aei: raise RuntimeError(f'AE identity drift: {name}')
         def acpi_matches(actual):
@@ -80,6 +81,14 @@ def main(argv=None):
         if device.startswith('sensor'):
             create(BASE+'/'+device, 'telemetry', 3, {'m2m:cnt':{'rn':'telemetry','lbl':telemetry_lbl,'acpi':[shared]}}, expected_acpi=[shared], expected_lbl=telemetry_lbl)
     create(BASE, 'grpLatest', 9, {'m2m:grp':{'rn':'grpLatest','mt':0,'mnm':10,'mid':['Mobius/sensor01/telemetry/la','Mobius/sensor02b/telemetry/la'],'acpi':[shared]}}, expected_acpi=[shared])
+    # ACP changes raise an alert, new readings are only counted (Lab 5 Part F)
+    subs = [(acp, 'acp-change-sub', [1,2,3,4], 'notify') for acp in ('telemetry-acp', 'admin-acp')]
+    subs += [(device+'/telemetry', 'telemetry-rate-sub', [3], 'telemetry') for device in ('sensor01','sensor02b')]
+    for parent, name, net, path in subs:
+        nu = [NODE_RED+path]
+        sub = create(BASE+'/'+parent, name, 23, {'m2m:sub':{'rn':name,'nu':nu,'enc':{'net':net},'nct':1}})
+        if sub.get('nu') != nu or set(sub.get('enc', {}).get('net', [])) != set(net):
+            raise RuntimeError(f'Subscription drift: {parent}/{name}')
     Path('/var/lib/greenhouse').mkdir(parents=True, exist_ok=True)
     Path('/var/lib/greenhouse/provision-results.json').write_text(json.dumps(results, indent=2))
     print('Provisioning requests completed; verify effective ACPs and negative tests.')
