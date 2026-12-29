@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
    - `src/bridge.py` (`Cbridge`) runs on the **Windows Host** (`192.168.56.1`) under `src/control_panel/server.py`, bridging local Mosquitto `:8883` to VM nginx `https://192.168.56.10:8443/Mobius` (an optional hardened Linux systemd template `deploy/platform/install-bridge.sh` is also provided for headless Linux deployments).
 
 2. **`vm` (Ubuntu 24.04.5 LTS Server)**:
-   - Downloads `ubuntu-24.04.5-live-server-amd64.iso` to `.local/downloads/` (with optional `-UbuntuIsoSha256` verification).
+   - Downloads `ubuntu-24.04.5-live-server-amd64.iso` to `.local/downloads/` and compares its SHA-256 with the published value (`-UbuntuIsoSha256` for another file).
    - Creates `iot_ubuntu_server` with **2048 MB RAM**, **3 vCPUs**, `paravirtprovider=default`, IOAPIC/x2APIC/HPET enabled, NIC1 NAT, NIC2 Host-Only (`192.168.56.10/24`, attached to the adapter that has `192.168.56.1`), and VRDE bound to `127.0.0.1`. An existing VM on another Host-Only adapter is moved to this one; it must be powered off.
    - Runs `scripts/install-ubuntu.ps1` to generate a fresh Ed25519 SSH key (`.local/lab-admin`), and start the unattended cloud-init autoinstall. The phase ends while Ubuntu is still installing.
 

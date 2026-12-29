@@ -1,6 +1,6 @@
 # Code Review, 25 December 2026
 
-Status: **all 33 findings are fixed in the code** (25 December, 15:04 to 15:47, commits after `a65d676`). Sections 1 to 9 describe the state before the fixes. Results of the live tests: section 10. Progress: `docs/TASKS.md`.
+Status: **all 33 findings are fixed in the code** (25 December, 15:04 to 15:47, commits after `a65d676`). Sections 1 to 9 describe the state before the fixes. Results of the live tests: section 10. A second review of the whole project on 30 December: section 11. Progress: `docs/TASKS.md`.
 
 ## How it was done
 
@@ -153,3 +153,33 @@ Four agents (Opus 5.6) tried to break the fixes, four (Sonnet 5.6) checked expor
 - Archive: requests without a certificate could fill the daily limit. Events of the panel now stop at half of it, with a marker.
 - Launcher: a failed administrator step could replace a newer revocation list with the older one; one slow answer of the panel made Start fail.
 - Page: a long error message was cut off, or pushed the status line together on narrow windows. The status of the running checks repeated the button text "Run all".
+
+## 11. Review of 30 December 2026
+
+Six agents (Sonnet 5.6) read one area each, the main session checked every change. The page was also looked at on the running lab with the ESP32, at 1536 and 390 pixels.
+
+Fixed:
+
+| Area | Fault | Fix |
+|---|---|---|
+| Panel, exports | After a switch between ESP32 and simulator, old readings got the name of the new source in CSV and report | Each reading keeps its source |
+| Panel | Last lines of a stopping simulator could appear as board readings | Ignored in ESP32 mode |
+| 3D view | Panel offline in ESP32 mode: the label of zone A changed to "Virtual sim" | The last mode stays |
+| 3D view | 390 pixels wide: the label of the DHT11 covered the sensor | It goes under the sensor |
+| Minimal view | Shader warning X4000 on Windows | One result variable; same picture |
+| Report | The lab table showed "Pass" without a word about open points | Dates of 30 December, a note that points to `LAB_AUDIT_REPORT.md` |
+| `scripts/setup-all.ps1` | `-VmName` was ignored by the automatic Ubuntu setup; no checksum for the ISO by default | Name passed on; published SHA-256 as default |
+| `scripts/configure-secure-broker.ps1` | A missing firewall rule left Mosquitto stopped | The rule is looked up before the stop |
+| `scripts/configure-baseline-broker.ps1` | An existing firewall rule stayed on port 8883 | Moved to 1883 |
+| Code | Unused CSS rules and variables, page attributes, one pattern in `logshipper.py` | Removed |
+| Documents, slides | 11 wrong or old statements | Corrected |
+
+The two broker scripts were changed without a run on the lab, because they stop the broker.
+
+Known, not changed:
+
+- `-VmIp` and `-HostIp` of `setup-all.ps1` only work with the default values. The certificates and the files in `deploy/` hold the addresses.
+- Check in the launcher does not look at the two rules that block other services on the lab networks. They exist only on the laptop with the board.
+- The Defense Check "99.9°C Spike" sends its reading as `sensor01`. In ESP32 mode the page shows it as a reading of the board.
+- The PDF of the slides is older than `deck.html`.
+- At 390 pixels the buttons of Docs and Logs wrap to two or three rows.

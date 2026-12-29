@@ -47,15 +47,6 @@ body[data-tab="live"].scene-fade {
   transition: --ac-tint 700ms ease 500ms, --ac-lum 700ms ease 500ms, --ac-edge 700ms ease 500ms, --ac-hi 700ms ease 500ms, --ac-btn 700ms ease 500ms, --ac-btn-hover 700ms ease 500ms, --ac-btn-press 700ms ease 500ms;
 }
 
-/* One class for a plain acrylic window */
-.acrylic {
-  background-color: var(--ac-tint);
-  background-image: var(--ac-sheen);
-  border: 1px solid var(--ac-edge);
-  border-radius: var(--ac-radius);
-  box-shadow: var(--ac-rim), var(--ac-shadow);
-}
-
 /* ==========================================================================
    Controls, on every tab
    ========================================================================== */

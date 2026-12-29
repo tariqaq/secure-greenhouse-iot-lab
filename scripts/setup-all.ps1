@@ -23,10 +23,12 @@ param(
     [switch]$DryRun,
     [switch]$SkipExisting,
     [string]$VmName = 'iot_ubuntu_server',
+    # The certificates and the files in deploy/ hold these two addresses, so another value needs changes there too
     [string]$VmIp = '192.168.56.10',
     [string]$HostIp = '192.168.56.1',
     [string]$UbuntuIsoUrl = 'https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-live-server-amd64.iso',
-    [string]$UbuntuIsoSha256 = ''
+    # From https://releases.ubuntu.com/24.04.5/SHA256SUMS
+    [string]$UbuntuIsoSha256 = '97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8'
 )
 
 $ErrorActionPreference = 'Stop'

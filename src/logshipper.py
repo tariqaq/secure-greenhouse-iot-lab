@@ -73,7 +73,6 @@ def parse_event(line, layer=None):
         r"\b(?:un)?ban\s+([0-9a-fA-F:.]+)",
         r"from ([^ :]+)",
         r"Client ([^ :]+)",
-        r"Client ([^ ]+) disconnected",
     ]
     id_patterns = [
         r"for (?:invalid user )?([^\s:]+) from ",

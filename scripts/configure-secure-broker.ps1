@@ -25,9 +25,11 @@ if($serviceAccount -notin @('LocalSystem','NT AUTHORITY\SYSTEM')){
     icacls $pkiDir /grant ($serviceAccount+':(OI)(CI)RX') | Out-Null
     if($LASTEXITCODE){throw 'Could not grant broker service key access'}
 }
+# A missing rule ends the script here, while the broker still runs
+$rule=Get-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly
 Stop-Service mosquitto
 Copy-Item -LiteralPath (Join-Path $root 'deploy\broker\secure.conf') -Destination 'C:\Program Files\mosquitto\mosquitto.conf'
-Get-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 8883 | Out-Null
+$rule | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 8883 | Out-Null
 Start-Service mosquitto
 # Mosquitto creates its log so that only SYSTEM can read it. The log shipper and the panel need it too.
 $log=Join-Path $dataDir 'mosquitto.log'

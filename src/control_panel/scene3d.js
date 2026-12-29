@@ -667,7 +667,6 @@ class GreenhouseScene {
     this._pendingPreset = null;
     this._idleResumeTimer = null;
     this._projVec = new THREE.Vector3();
-    this._tmpColor = new THREE.Color();
     this.minimal = null;
     this._pendingView = null;
     this._worldDrawn = false;
@@ -1846,13 +1845,18 @@ class GreenhouseScene {
       const h = ui.root.offsetHeight || 40;
       const far = off[item.id] ? construct * THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
       const narrow = Math.min(1, free.w / 900);
-      const rawX = px + (item.side ? item.side * (w / 2 + (closeView ? 170 : 90) * narrow) : far ? off[item.id][0] * far : 0);
+      let rawX = px + (item.side ? item.side * (w / 2 + (closeView ? 170 : 90) * narrow) : far ? off[item.id][0] * far : 0);
       // In the overview the backup label hangs under the floor, below the two zone labels
-      const rawY = py + (item.side ? (closeView ? h / 2 : item.below ? 150 * narrow + h : 120 * narrow) : far ? off[item.id][1] * far : 0);
+      let rawY = py + (item.side ? (closeView ? h / 2 : item.below ? 150 * narrow + h : 120 * narrow) : far ? off[item.id][1] * far : 0);
       const minX = free.x + w * 0.5 + 8;
       const maxX = Math.max(minX, free.x + free.w - w * 0.5 - 8);
       const minY = free.y + h + 10;
       const maxY = Math.max(minY, free.y + free.h - 14);
+      // On a narrow screen the edge pushes the backup label onto its sensor: it goes under it instead
+      if (closeView && item.id === BACKUP && maxX - w / 2 < px + 24) {
+        rawX = px;
+        rawY = py + h + 56;
+      }
 
       const label = {
         ui,
@@ -2268,7 +2272,8 @@ class GreenhouseScene {
   update(state) {
     if (!state || typeof state !== 'object') return;
 
-    const mode = state.mode === 'esp32' ? 'esp32' : 'virtual';
+    // The offline update carries no mode: the labels keep the last one
+    const mode = state.mode ? (state.mode === 'esp32' ? 'esp32' : 'virtual') : this.state.mode;
     const procs = state.processes || {};
     const tel = state.telemetry || {};
     const s1 = tel.sensor01 || null;

@@ -104,7 +104,7 @@ LAB_COMPLIANCE_ROWS = (
         "Insecure Baseline & Attack Capture",
         "Plaintext MQTT :1883 -> baseline_bridge -> Mobius :7579; wildcard sniff, anonymous 99.9 C injection, origin spoof captured & remediated.",
         "PASS",
-        "16 Dec 2026",
+        "16 and 30 Dec 2026",
     ),
     (
         "Lab 2",
@@ -116,9 +116,9 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 3",
         "Broker mTLS, ACL, CRL & Signed Updater",
-        "10 EC P-256 certs, Mosquitto :8883 mTLS (TLS 1.2+), :1883 closed, per-device ACL, 90-day CRL (sensor02 revoked), T1-T7 & updater 5/5 PASS.",
+        "10 EC P-256 certs, Mosquitto :8883 mTLS (TLS 1.2+), :1883 closed, per-device ACL, 90-day CRL (sensor02 revoked), T1-T7 & updater 5/5 PASS; signed updates on the ESP32 board since 30 Dec.",
         "PASS",
-        "22 Dec 2026",
+        "22 and 30 Dec 2026",
     ),
     (
         "Lab 4",
@@ -130,9 +130,9 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 5 & 5A",
         "oneM2M Platform Security (Mobius 3.0.1)",
-        "Nginx :8443 mTLS CN-to-X-M2M-Origin binding + CRL, explicit /admin-acp & /telemetry-acp, 403/4103 default-deny, grpLatest fan-out, ACP subs.",
+        "Nginx :8443 mTLS CN-to-X-M2M-Origin binding + CRL, explicit /admin-acp & /telemetry-acp, 403/4103 default-deny, grpLatest fan-out, ACP subs; Lab 5A Newman 32/32 on 30 Dec.",
         "PASS",
-        "22 Dec 2026",
+        "22 and 30 Dec 2026",
     ),
     (
         "Lab 6",
@@ -144,9 +144,9 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 7",
         "Monitoring, Wave 3 Alerting & IR Drill",
-        "Node-RED -> InfluxDB 2.7 (30d) -> Grafana 11.4.0 (RBAC); 4 alert rules <60s on 18 Dec (A5 0.24s, A2 0.55s, A6 <1s, A4 2.04s, A3 58.0s); disk-full alert 46s on 25 Dec; layered CRL drill.",
+        "Node-RED -> InfluxDB 2.7 (30d) -> Grafana 11.4.0 (RBAC); 4 alert rules <60s on 18 Dec (A5 0.24s, A2 0.55s, A6 <1s, A4 2.04s, A3 58.0s); disk-full alert 46s on 25 Dec; layered CRL drill, also with the ESP32 board on 30 Dec.",
         "PASS",
-        "18 and 25 Dec 2026",
+        "18, 25 and 30 Dec 2026",
     ),
     (
         "SR-13",
@@ -1171,7 +1171,8 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
     if sections["lab_compliance"]:
         lab_rows = [(esc(scope), _bold_hw(esc(domain)), _bold_hw(esc(text)), _state({"PASS": "Pass", "PARTIAL": "Partial"}.get(status, "Deferred"), status == "PASS") + (f"<br>{date}" if date else ""))
                     for scope, domain, text, status, date in LAB_COMPLIANCE_ROWS]
-        section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Recorded result"), lab_rows, ("k",), widths=("9%", "21%", "57%", "13%")))
+        section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Recorded result"), lab_rows, ("k",), widths=("9%", "21%", "57%", "13%"))
+                + '<p class="note">Results of the recorded tests. The open points of each lab are in docs/LAB_AUDIT_REPORT.md.</p>')
 
     if sections["logs"]:
         # Streams with short lines sit side by side; the rest need the full width

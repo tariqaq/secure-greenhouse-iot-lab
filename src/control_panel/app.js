@@ -20,7 +20,7 @@
   // Grafana and Node-RED live on the same host as this page
   const PAGE_HOST = location.hostname || "127.0.0.1";
   if (PAGE_HOST !== "127.0.0.1") {
-    for (const el of document.querySelectorAll("[href*='127.0.0.1'], [data-src*='127.0.0.1']")) {
+    for (const el of document.querySelectorAll("[href*='127.0.0.1']")) {
       for (const a of [...el.attributes]) {
         if (a.value.includes("//127.0.0.1:")) el.setAttribute(a.name, a.value.replace("//127.0.0.1:", `//${PAGE_HOST}:`));
       }
@@ -299,7 +299,6 @@
     const iframe = document.getElementById("iframe-grafana");
     if (iframe) {
       const targetUrl = getEmbedTargetUrl("grafana");
-      iframe.dataset.src = targetUrl;
       if (EMBED_LOADED.grafana) {
         loadEmbed("grafana", iframe, targetUrl);
       }

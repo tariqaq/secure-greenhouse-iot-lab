@@ -80,6 +80,7 @@ vec4 anConstruct(vec4 src){
   float haze = 1.0 - exp(-pow(dist * 0.040, 2.2));
   vec3 n = normalize(cross(dFdx(vAnW), dFdy(vAnW)));
   float lit = 0.5 + 0.5 * dot(n, normalize(vec3(-0.45, 0.8, 0.4)));
+  vec4 o;
   if (uAnRole < 0.5) {
     float fine = anLine(vAnW.xz * 2.0, 1.0) * (1.0 - smoothstep(5.0, 15.0, dist));
     float major = anLine(vAnW.xz * 0.4, 1.25) * (1.0 - smoothstep(16.0, 42.0, dist));
@@ -89,22 +90,20 @@ vec4 anConstruct(vec4 src){
     float r = length(vAnW.xz - uAnC.xz);
     float ping = fract(uAnT * 0.10) * 26.0;
     c = mix(c, vec3(0.56, 0.62, 0.68), (1.0 - smoothstep(0.0, 0.30, abs(r - ping))) * 0.28 * (1.0 - ping / 26.0));
-    return vec4(mix(c, AN_VOID, haze), 1.0);
-  }
-  if (uAnRole > 5.5 && uAnRole < 6.5) {
+    o = vec4(mix(c, AN_VOID, haze), 1.0);
+  } else if (uAnRole > 5.5 && uAnRole < 6.5) {
     float h = clamp(vAnW.y / 60.0, 0.0, 1.0);
-    return vec4(mix(AN_VOID, vec3(0.868, 0.884, 0.900), h), 1.0);
-  }
-  if (uAnRole > 4.5 && uAnRole < 5.5) {
+    o = vec4(mix(AN_VOID, vec3(0.868, 0.884, 0.900), h), 1.0);
+  } else if (uAnRole > 4.5 && uAnRole < 5.5) {
     vec3 c = src.rgb;
     float lo = min(c.r, min(c.g, c.b)), hi = max(c.r, max(c.g, c.b));
     if (lo > 0.80) c = vec3(0.086, 0.094, 0.106);
     else c = pow(clamp(mix(vec3(hi), c, 1.75), 0.0, 1.0), vec3(1.55)) * 0.86;
-    return vec4(c, clamp(src.a * 1.75, 0.0, 1.0));
-  }
-  if (uAnRole > 3.5) return vec4(mix(vec3(0.115, 0.128, 0.145), vec3(0.335, 0.360, 0.390), lit), 1.0);
-  if (uAnRole > 2.5) return vec4(mix(mix(vec3(0.58, 0.62, 0.62), vec3(0.88, 0.90, 0.89), lit), AN_VOID, haze), 1.0);
-  return vec4(mix(mix(vec3(0.775, 0.79, 0.805), vec3(0.965, 0.968, 0.972), lit), AN_VOID, haze), 1.0);
+    o = vec4(c, clamp(src.a * 1.75, 0.0, 1.0));
+  } else if (uAnRole > 3.5) o = vec4(mix(vec3(0.115, 0.128, 0.145), vec3(0.335, 0.360, 0.390), lit), 1.0);
+  else if (uAnRole > 2.5) o = vec4(mix(mix(vec3(0.58, 0.62, 0.62), vec3(0.88, 0.90, 0.89), lit), AN_VOID, haze), 1.0);
+  else o = vec4(mix(mix(vec3(0.775, 0.79, 0.805), vec3(0.965, 0.968, 0.972), lit), AN_VOID, haze), 1.0);
+  return o;
 }
 `;
 

@@ -1,5 +1,5 @@
 :root {
-  --paper: #f5f3ef; --ink: #16181b; --muted: #5f6163; --rule: #868685; --line: #cccac7; --head: #e4e2dd; --rust: #b4441e;
+  --paper: #f5f3ef; --ink: #16181b; --muted: #5f6163; --line: #cccac7; --head: #e4e2dd; --rust: #b4441e;
   --sans: "Inter", "Segoe UI", sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }

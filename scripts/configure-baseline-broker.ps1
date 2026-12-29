@@ -8,7 +8,10 @@ $backup = Join-Path $dataDir 'mosquitto-original.conf'
 if (!(Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $config -Destination $backup }
 Stop-Service mosquitto
 Copy-Item -LiteralPath (Join-Path $root 'deploy\broker\baseline.conf') -Destination $config
-if (!(Get-NetFirewallRule -Name 'GreenhouseLab-MQTT-HostOnly' -ErrorAction SilentlyContinue)) {
+$rule = Get-NetFirewallRule -Name 'GreenhouseLab-MQTT-HostOnly' -ErrorAction SilentlyContinue
+if ($rule) {
+    $rule | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 1883 | Out-Null
+} else {
     New-NetFirewallRule -Name 'GreenhouseLab-MQTT-HostOnly' -DisplayName 'Greenhouse Lab MQTT host-only' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 192.168.56.1 -RemoteAddress 192.168.56.0/24 -LocalPort 1883 -Profile Any | Out-Null
 }
 Start-Service mosquitto

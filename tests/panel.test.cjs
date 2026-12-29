@@ -95,4 +95,13 @@ assert.strictEqual(page.readableLine('12:00:00 [bridge] 1766640005: x'), '12:00:
 assert.strictEqual(cls('12:00:00 [fail2ban] service active'), 'log-ok');
 assert.strictEqual(cls('fail2ban: Failed password'), 'log-err');
 
+// 4. The 3D view keeps the board's name when the panel goes offline, which sends no mode
+const scene = fs.readFileSync(path.join(__dirname, '../src/control_panel/scene3d.js'), 'utf8').replace(/\r\n/g, '\n');
+const from = scene.indexOf('\n  update(state) {\n');
+const view = vm.runInNewContext(`({ ${scene.slice(from, scene.indexOf('\n  }\n', from) + 4)} })`, { parseFiniteNum: () => null, isTelemetryRecent: () => false });
+view.state = { sensor01: {}, sensor02b: {}, bridge: {} };
+view.update({ mode: 'esp32' });
+view.update({ pipelineStatus: 'panel_offline' });
+assert.strictEqual(view.state.mode, 'esp32');
+
 console.log('Page function checks passed');
