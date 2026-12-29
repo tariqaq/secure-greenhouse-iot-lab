@@ -33,7 +33,7 @@ Updated: 30 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 
 ## ESP32 board (checked 30 Dec 2026, 01:26 to 02:39 +08:00)
 
-- A real ESP32-S3 with a DHT22 (GPIO 4) and a DHT11 (GPIO 5) runs as `sensor01`, firmware version `greenhouse-2`. The firmware is adapted from another group's project. It is kept only on the laptop, outside git (user decision).
+- A real ESP32-S3 with a DHT22 (GPIO 4) and a DHT11 (GPIO 5) runs as `sensor01`, firmware version `greenhouse-4`. The firmware is adapted from another group's project. It is kept only on the laptop, outside git (user decision).
 - Path: the board joins the 2.4 GHz Windows mobile hotspot of the laptop and connects to `192.168.137.1:18883`. `src/relay.py` passes the still encrypted bytes to Mosquitto on `192.168.56.1:8883`. Mutual TLS 1.2 runs from the board to Mosquitto, and the board checks the CA, the name `gw.greenhouse.lab` and, since `greenhouse-2`, the certificate dates. The Mosquitto listener and ACL did not change.
 - The relay listens only while the web app is in `ESP32` mode. It needs a TLS first byte, allows 4 connections in total and 2 per address, and holds no keys. `launcher/greenhouse.ps1` starts, stops, checks and updates it, only on a laptop with `.local/pki/sensor01-esp32.crt`.
 - Firewall rule `GreenhouseLab-ESP32-Hotspot`: TCP 18883 inbound on `192.168.137.1`, only from `192.168.137.0/24`. On this laptop a Windows rule that blocks `python.exe` on public networks now leaves out TCP port 18883.
@@ -52,8 +52,11 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - **Lab 4:** only 22 and 8443 open on the VM, password login refused, `fail2ban` and `ufw` active.
 - **Lab 5:** `verify-platform.py` 12/12; N3 and N4 denied with 403/4103. New: a `net [3]` subscription on both telemetry containers, Node-RED counts the notifications (`platform_rate`). `provision_resources.py` creates all four subscriptions.
 - **Lab 7:** alert after 0.5 s (A1), 0.38 s (A2, from the board), 28 s (A3, from the board), 1.7 s (A4), 0.49 s (A5), 0.06 s (A6, from the board). A7 was left out, because `fail2ban` would block the laptop.
-- **Not done:** Lab 5A bulb exercise and Newman run, revocation drill of the board certificate (the administrator prompt was not confirmed; nothing was revoked), scan of the laptop from a second hotspot device, screenshots of the Lab 1 baseline.
-- **Found, not changed:** the Windows firewall is off for the Domain and Private profiles; ports 135, 445 and 8787 of the laptop answer the VM. On the VM, `secadmin`, `operator` and `auditor` are locked accounts without a key, and `platform.key` has mode 640 instead of 600. `ca.key` is on the gateway laptop (encrypted).
+- **Not done:** Lab 5A bulb exercise and Newman run, scan of the laptop from a second hotspot device, screenshots of the Lab 1 baseline.
+- **Revocation drill with the board (02:54 to 02:59):** certificate revoked, broker refused the board, `sensor02b` kept sending, new key and certificate on the board, readings back 8 s after the start of the key change. This also tested the deployment of a renewed revocation list to Mosquitto and nginx.
+- **Signed board updates (03:02 to 03:13):** `scripts/update_esp32.py` sends a signed image over USB. The board (since `greenhouse-3`) checks the ECDSA P-256 signature, the version and the SHA-256 itself. Refused on the real board: changed manifest, other key, older version, same version, image with one changed bit. Accepted: version 4, now running. The signing key is encrypted in `.local/pki/fw_sign.key`. Flashing with esptool over USB is still possible, because Secure Boot is off.
+- **Windows gateway:** firewall rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot` block the other Windows services (TCP 135, 139, 445, 5040, 5357, 8787, 28252, 49664 to 49700) for the two lab networks. The VM gets no answer on them any more. The Private profile stays off by decision of the owner; the lab networks do not use it.
+- **Found, not changed:** on the VM, `secadmin`, `operator` and `auditor` are locked accounts without a key, and `platform.key` has mode 640 instead of 600. `ca.key` is on the gateway laptop (encrypted).
 
 ## Running State (checked 25 Dec 2026, 19:13 +08:00)
 
@@ -114,7 +117,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 
 ## Known limits and open tests
 
-- The revocation list ends on 22 March 2027. `scripts/manage_crl.py` without `--revoke` makes a new one, the next Start deploys it. The real deployment of a renewed list is not tested, only the functions with test lists.
+- The revocation list ends on 29 March 2027. `scripts/manage_crl.py` without `--revoke` makes a new one, the next Start deploys it. Tested with the real system on 30 December 2026.
 - `rate-anomaly` never accepts a higher message rate by itself: it alerts once an hour. After an intended faster interval, restart Node-RED.
 - Two full Defense Check runs within 45 s give a `brute-force` alert for the source `unknown`, because Mosquitto writes no address for a failed TLS handshake.
 - `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level.
@@ -122,7 +125,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - ESP32 board: readings need NTP time from the internet through the hotspot. If NTP is blocked, the board sends nothing.
 - ESP32 board: a hotspot turned off and on during operation is not tested with the real board. The bridge and Mobius store only the DHT22 values.
 - ESP32 board: demo attacks are sent from the board by USB command only. Tested live on 30 December: `fake` (three 99.9 °C readings) raised `implausible-value`; `topic` (writes to the topic of `sensor02b`) was denied by the ACL five times and raised `brute-force`. `flood` (20 messages per second for 30 s) raised `rate-anomaly` with 612 messages per minute, 28 to 48 s after the start; the bridge dropped most of them and `sensor02b` was not affected.
-- Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, 60 Hz screens, a real touch screen, screen readers, Grafana and Node-RED after login, a click on the buttons of the new `Greenhouse.exe` (their actions were run from the script), a renewed revocation list on the running system.
+- Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, 60 Hz screens, a real touch screen, screen readers, Grafana and Node-RED after login, a click on the buttons of the new `Greenhouse.exe` (their actions were run from the script).
 
 ## Remaining Deferred / Upcoming Items
 - **Hardware (`SR-13`):** the **ESP32-S3 + DHT22 + DHT11** node is integrated (see "ESP32 board" above). Open: a test of the disagreement rule with a disturbed real sensor, and a review of the `G03`, `G04`, `G13` and `G14` values by their risk owners. Earlier documents planned an ESP32-2432S028R with two DHT22 sensors.

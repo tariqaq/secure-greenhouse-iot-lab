@@ -109,7 +109,7 @@
             "data": {
               "type": "tm.Process",
               "name": "1.0 ESP32-S3 Firmware\n(sensor01)",
-              "description": "ESP32-S3 (N16R8) as sensor01, firmware greenhouse-2: reads DHT22 and DHT11 and publishes JSON over MQTT with mutual TLS 1.2. The private key was made on the board.",
+              "description": "ESP32-S3 (N16R8) as sensor01, firmware greenhouse-4: reads DHT22 and DHT11 and publishes JSON over MQTT with mutual TLS 1.2. The private key was made on the board.",
               "outOfScope": false,
               "hasOpenThreats": true,
               "threats": [
@@ -142,12 +142,12 @@
                 },
                 {
                   "id": "G20",
-                  "title": "No signed firmware or Secure Boot",
+                  "title": "No Secure Boot",
                   "status": "Open",
                   "severity": "High",
                   "type": "Tampering",
                   "description": "A person with the board flashes own firmware. No signature or rollback check runs on the ESP32 (MTSFB T-Sec-2; 3x5=15 High). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce (planned): Secure Boot V2, signed updates with rollback check, flash encryption. None is enabled. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
+                  "mitigation": "Reduce: signed updates with rollback check on the board (30 December 2026). Planned: Secure Boot V2 and flash encryption, both off. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }

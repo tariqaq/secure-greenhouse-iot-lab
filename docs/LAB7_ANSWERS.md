@@ -36,7 +36,7 @@ Node-RED now has seven alert rules: `brute-force`, `rate-anomaly`, `acp-changed`
 
 - `sensor-stale`: no readings for two minute ticks in a row. It is also raised when a simulator is stopped on purpose. Live test: raised once at 02:37:37, 2 min 9 s after the board was switched off (30 December 2026).
 - `sensor-mismatch` also warns "second sensor not answering".
-- Board revocation drill: not done yet. It was prepared on 30 December 2026, but the administrator prompt that deploys the revocation list was not confirmed, so nothing was revoked.
+- Board revocation drill: done on 30 December 2026 with the real board. Certificate revoked and list deployed; Mosquitto refused the board from 02:57:57 (last reading 02:57:47), `sensor02b` kept sending. New key made on the board, new certificate installed, first reading at 02:58:42. Recovery took 8 s, counted from the start of the key change. The revoked certificate stays on the list.
 
 ## Reflection Questions (Section 10)
 

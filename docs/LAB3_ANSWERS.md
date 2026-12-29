@@ -166,4 +166,16 @@ Evidence: `.local/evidence/esp32-2026-12-30/`.
 - **T1 to T7:** passed again (`lab3-verify-mqtt.json`).
 - **Board capture** (`lab3-esp32-tls.pcapng`, 61 packets): TLS 1.2, `ECDHE-ECDSA-AES256-GCM-SHA384`, server name `gw.greenhouse.lab`, the board sends its client certificate, no readable values. The path is board, hotspot, relay on the laptop (`192.168.137.1:18883`), Mosquitto. The relay passes encrypted bytes, so Mosquitto sees the laptop address, not the board address.
 - **Found and fixed:** the TLS library of the ESP32 Arduino core is built without date checks. Firmware `greenhouse-1` accepted a broker certificate that had expired the day before. Firmware `greenhouse-2` checks the dates itself and connects only after it has NTP time. Tested on the board: valid certificate accepted; expired, not yet valid, wrong name and foreign CA refused.
-- **Open:** `ca.key` is on the gateway laptop; the board and the simulator both hold a valid `sensor01` certificate; flash encryption and Secure Boot are off; board firmware has no signed update; the USB serial commands need no login.
+- **Signed board updates (Part E on the real board):** `scripts/update_esp32.py` signs a manifest (board type, version, size, SHA-256) with ECDSA P-256 and sends the image over USB. The board checks the signature before it reads the manifest, then the version, then the hash of the whole image, and only then changes the boot slot.
+
+  | Test on the board (30 December 2026) | Answer of the board |
+  | --- | --- |
+  | (a) signed image, version 4 | `OK update 4 installed`, board runs `greenhouse-4` |
+  | (b) one bit of the image changed | `ERR the image does not match the signed manifest` |
+  | Version in the manifest changed | `ERR invalid signature` |
+  | Signed with another key | `ERR invalid signature` |
+  | (c) correctly signed version 2 | `ERR rollback: version 2 is not newer than 3` |
+  | Version 4 sent again | `ERR rollback: version 4 is not newer than 4` |
+
+  Evidence: `.local/evidence/esp32-2026-12-30/lab3-signed-board-update.json`. Limit: without Secure Boot, a person with the board can still flash any firmware with esptool over USB.
+- **Open:** `ca.key` is on the gateway laptop; the board and the simulator both hold a valid `sensor01` certificate; flash encryption and Secure Boot are off; the USB serial commands need no login.

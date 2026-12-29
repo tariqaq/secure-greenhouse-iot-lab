@@ -31,7 +31,7 @@
 
 Keep `user sensor01` in the broker ACL: the simulator uses it too. Behind the relay, Mosquitto sees the laptop address; the relay output is the only record of the board address. An ACP on Mobius can be restored only by the sealed superuser, because Mobius refuses the change by `Cadmin`.
 
-Board revocation drill: not done yet. It was prepared on 30 December 2026, but the administrator prompt that deploys the revocation list was not confirmed, so nothing was revoked.
+Board revocation drill: done on 30 December 2026 with the real board. Certificate revoked and list deployed; Mosquitto refused the board from 02:57:57 (last reading 02:57:47), `sensor02b` kept sending. New key made on the board, new certificate installed, first reading at 02:58:42. Recovery took 8 s, counted from the start of the key change. The revoked certificate stays on the list.
 
 ---
 

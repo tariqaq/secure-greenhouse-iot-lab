@@ -161,7 +161,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **7** | Data | User data privacy & protection (PDPA 2010) | **Yes** | PII-free telemetry; named logs minimized, RBAC-restricted & expired after 30 days (`720h0m0s`) | SR-06 |
 | **8** | Device | Secure configuration management | **Yes** | Anonymous MQTT disabled, SSH key-only, `fail2ban`, UFW allowlist, Lynis `59 → 63` | SR-01, SR-07, SR-08 |
 | **9** | Device | Software & firmware update security | **Yes** | ECDSA SHA-256 signed updates with atomic monotonic anti-rollback (`src/updater.py`) | SR-09 |
-| **10** | Device | Physical security | **No** *(deferred HW)* | The ESP32 runs on a supervised bench since 30 December 2026; the selection has to be reviewed. Enclosure/physical controls apply before unattended deployment | SR-13 |
+| **10** | Device | Physical security | **Yes** *(partly met, reviewed 30 December 2026)* | The ESP32 runs on a supervised bench; closed enclosure before unattended deployment | SR-13 |
 | **11** | Device | Hardware-based security (TPM, SE, PUF) | **No** | Simulators and the ESP32-S3 lack a discrete Secure Element, and flash encryption is off; residual risk (`G14`) mitigated via CRL revocation | — |
 | **12** | Network | Service provision security | **No** | Self-hosted single-tenant academic testbed; no external multi-tenant provisioning provider | — |
 | **13** | Network | Integration of security policies & techniques | **No** | Enterprise-wide multi-vendor orchestration out of prototype scope; covered via Controls 3, 8, 14, 17 | — |

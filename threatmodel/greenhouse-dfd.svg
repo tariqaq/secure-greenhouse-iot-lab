@@ -166,7 +166,7 @@
 <text x="1378" y="282" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">F27 JSON log write, local</text>
 <rect x="48" y="160" width="180" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="138" y="190" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">1.0 ESP32-S3 Firmware</text>
-<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-2</text>
+<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-4</text>
 <text x="138" y="224" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G04, G13, G17, G20)</text>
 <rect x="40" y="340" width="110" height="80" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="95" y="368" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">E3 Sensors</text>

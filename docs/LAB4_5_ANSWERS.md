@@ -238,7 +238,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/` (`lab4-vm-state.txt` for the VM).
 - `secadmin`, `operator` and `auditor` are locked accounts without an SSH key: `labadmin` is the only working admin login.
 - `platform.key` is `640 root:www-data`; the sheet asks for `600`.
 - The bridge does not run as a dedicated service user, and no Mobius identity exists for operator or auditor.
-- The Windows laptop, which is the gateway, has no before and after hardening record. Its Domain and Private firewall profiles are off.
+- The Windows laptop, which is the gateway, was measured from the VM on 30 December 2026. Before: 135, 445 and 8787 answered. After the block rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot`: no answer on 135, 139, 445, 5040, 5357, 8787, 28252, 49664 and 49668. The rules cover only the two lab networks; the Private profile (home and campus network) stays off by decision of the owner. A scan from a second hotspot device is not done.
 
 **Lab 5.** `verify-platform.py` 12 of 12. N3 and N4, recorded for the first time: `Chacker`, `Csensor02` and `Csensor02b` reading `sensor01/telemetry/la` get `403 / 4103`. N3 used telemetry because no config container exists. The `telemetry-rate-sub` subscriptions deliver 12 to 13 notifications a minute for each sensor (`platform_rate`).
 

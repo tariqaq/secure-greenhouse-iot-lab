@@ -61,7 +61,7 @@ flowchart LR
 | TCP 1883 on `192.168.56.1` and `192.168.137.1` | Closed |
 | Mobius 7579 from the laptop | Not reachable |
 | Plain MQTT `CONNECT` to the hotspot relay | Closed without an answer |
-| Scan of the laptop from the VM | 135, 445 and 8787 (another program of the owner) answer; 1883, 1880, 3000, 7579, 8788 and 18883 filtered |
+| Scan of the laptop from the VM | First 135, 445 and 8787 (another program of the owner) answered; blocked for the lab networks since 02:58. 1883, 1880, 3000, 7579, 8788 and 18883 filtered |
 | Windows firewall | On for the Public profile, off for the Domain and Private profiles |
 | Ports reachable from a second hotspot device | Not tested |
 

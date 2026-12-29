@@ -70,10 +70,12 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] `SR-13` silent sensors: `sensor-stale` deployed and tested live (30 December 2026).
 - [x] Check of all lab sheets against the system with the ESP32, live tests repeated (30 December 2026, see `STATE.md`).
 - [x] Board firmware checks certificate dates (`greenhouse-2`, 30 December 2026).
-- [ ] Rehearse the revocation of the board certificate (one administrator prompt).
+- [x] Revocation drill with the board certificate, readings back after 8 s (30 December 2026).
+- [x] Signed firmware updates with rollback check on the board (`scripts/update_esp32.py`, 30 December 2026).
+- [x] Other Windows services blocked for the two lab networks (30 December 2026).
 - [ ] Lab 5A: bulb exercise, Newman run and Part F table on a separate, permissive Mobius. Never loosen the project Mobius for it.
 - [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`), opens the JSON in Threat Dragon and exports the Lab 6 PDF.
-- [ ] Scan the laptop from a second device on the hotspot; decide about the Windows firewall on the Private profile.
+- [ ] Scan the laptop from a second device on the hotspot.
 - [ ] Presentation PDF: export again, `SCRIPT.md` and `deck.html` now describe the ESP32.
 - [ ] `SR-13`: test the rule by heating or cooling one real sensor.
 - [ ] Test on the real board: hotspot turned off and on during operation.
