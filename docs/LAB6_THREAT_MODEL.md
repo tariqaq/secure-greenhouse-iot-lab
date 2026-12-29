@@ -2,73 +2,94 @@
 
 **Scope:** Advisory smart greenhouse temperature and humidity monitoring (`sensor01`, `sensor02b` Python simulators; since 30 December 2026 a physical ESP32-S3 + DHT22 + DHT11 can replace `sensor01`, `SR-13`). No actuators or safety-critical control loops are in scope.  
 **Methodology:** OWASP Threat Dragon v2 DFD + STRIDE per element + MCMC MTSFB TC GXXX:2026 (`Clause 5` threat catalogue, `Table 13` 5×5 likelihood × impact matrix, `Clause 8.3` risk treatments).  
-**Model artifacts:** [threatmodel/greenhouse-threat-model.json](../threatmodel/greenhouse-threat-model.json) (OWASP Threat Dragon v2 JSON) and [threatmodel/greenhouse-dfd.png](../threatmodel/greenhouse-dfd.png) (exported DFD).
+**Model artifacts:** [threatmodel/greenhouse-threat-model.json](../threatmodel/greenhouse-threat-model.json) (OWASP Threat Dragon v2 JSON) and [threatmodel/greenhouse-dfd.png](../threatmodel/greenhouse-dfd.png) (PNG rendered from `greenhouse-dfd.svg`; the JSON has not yet been opened in Threat Dragon).
 
 ---
 
 ## Part A: Data Flow Diagram & Trust Boundaries
 
-The system separates four trust boundaries:
-1. **Field / Sensor Boundary (`TB1`)**: Sensor nodes (`sensor01`, `sensor02b`; ESP32-S3 as `sensor01` in `ESP32` mode) producing environmental telemetry. Untrusted to publish on behalf of another device.
-2. **Windows Host Gateway Boundary (`TB2` — `192.168.56.1`)**: Mosquitto mTLS broker (`:8883`), Python MQTT→oneM2M bridge (`src/bridge.py`), Windows log shipper (`src/logshipper.py`), Control Panel UI (`127.0.0.1:8788`; process `8.0`), laptop archive of the log copy and encrypted backups (`D6`), and offline PKI CA (`.local/pki/`).
-3. **Ubuntu Server VM Platform & Monitoring Boundary (`TB3` — `192.168.56.10`)**: Nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 oneM2M CSE (`*:7579`, UFW-blocked externally), MySQL (`127.0.0.1:3306`), Ubuntu host log shipper (`greenhouse-logshipper.service`), and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal-only InfluxDB `influxdb:8086`).
-4. **Admin / Operator Boundary (`TB4`)**: Named human accounts (`secadmin`, `operator`, `auditor`) for VM and Grafana roles. VM SSH (`:22`) is key-only and restricted to the `sudo` group (`AllowGroups sudo`), so `operator` and `auditor` have no SSH login; monitoring UIs are reached over SSH tunnels, bound to `127.0.0.1` only. The Control Panel is also on `127.0.0.1` only.
+The system separates six trust boundaries:
+1. **Physical Device Location (`TB1`)**: ESP32-S3 firmware as `sensor01` (`1.0`), DHT22 and DHT11 (`E3`), board flash with key, certificate and Wi-Fi password (`D1`), USB setup PC (`E5`). Flash encryption and Secure Boot are off.
+2. **Windows Host Gateway (`TB2`, `192.168.56.1` / `192.168.137.1`)**: TLS relay (`10.0`, `src/relay.py`), Mosquitto mTLS broker (`:8883`), MQTT to oneM2M bridge (`src/bridge.py`), Python simulators (`9.0`, `sensor02b`; `sensor01` outside `ESP32` mode), Windows log shipper, Control Panel (`127.0.0.1:8788`, `8.0`), laptop archive (`D6`), PKI CA (`.local/pki/`).
+3. **Ubuntu Server VM Platform & Monitoring (`TB3`, `192.168.56.10`)**: nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 CSE (`*:7579`, UFW-blocked externally), MySQL (`127.0.0.1:3306`), Ubuntu log shipper, and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal InfluxDB `influxdb:8086`).
+4. **Admin / Operator (`TB4`)**: Named accounts (`secadmin`, `operator`, `auditor`). VM SSH (`:22`) is key-only and restricted to the `sudo` group, so `operator` and `auditor` have no SSH login; monitoring UIs are bound to `127.0.0.1` and reached over SSH tunnels.
+5. **Hotspot IoT Network (`TB5`, `192.168.137.0/24`)**: Windows mobile hotspot of the laptop (`11.0`), WPA2/WPA3. The board's default gateway is the laptop.
+6. **Internet (`TB6`)**: Public NTP servers (`E4`).
 
 ```mermaid
 flowchart LR
-  subgraph TB1["Trust Boundary 1: Sensor Nodes (Simulated or ESP32)"]
-    P1["1.0 Sensor Nodes<br/>(sensor01, sensor02b)"]
-    DS1[("D1 Device Certs &<br/>Updater State")]
-    P1 --- DS1
+  subgraph TB1["TB1: Physical Device Location"]
+    E3["E3 DHT22 + DHT11"]
+    P1["1.0 ESP32-S3 Firmware<br/>(sensor01)"]
+    DS1[("D1 Board Flash NVS<br/>key, cert, Wi-Fi password")]
+    E5["E5 USB Setup PC"]
   end
 
-  subgraph TB2["Trust Boundary 2: Windows Host Gateway (192.168.56.1)"]
+  subgraph TB5["TB5: Hotspot IoT Network"]
+    P11["11.0 Mobile Hotspot<br/>(WPA2/WPA3)"]
+  end
+
+  subgraph TB6["TB6: Internet"]
+    E4["E4 Public NTP"]
+  end
+
+  subgraph TB2["TB2: Windows Host Gateway"]
+    P10["10.0 TLS Relay<br/>(src/relay.py :18883)"]
+    P9["9.0 Python Simulators<br/>(sensor02b, sensor01)"]
     P2["2.0 Mosquitto Broker<br/>(mTLS :8883, ACL, CRL)"]
-    P3["3.0 Python Bridge<br/>(src/bridge.py)"]
-    P4["4.0 Windows Logshipper<br/>(src/logshipper.py)"]
+    P3["3.0 Python Bridge"]
+    P4["4.0 Windows Logshipper"]
+    P8["8.0 Control Panel<br/>(:8788)"]
     DS2[("D2 Mosquitto Log<br/>& Offline PKI/CRL")]
-    P2 --> DS2
-    DS2 --> P4
-    P8["8.0 Control Panel<br/>(src/control_panel/server.py, :8788)"]
-    DS6[("D6 Laptop archive:<br/>log copy, encrypted backups")]
+    DS6[("D6 Laptop archive")]
   end
 
-  subgraph TB3["Trust Boundary 3: Ubuntu VM Platform & Monitoring (192.168.56.10)"]
-    P5["5.0 Nginx Reverse Proxy<br/>(mTLS :8443, CN=Origin)"]
-    P6["6.0 Mobius 3.0.1 CSE<br/>(*:7579 UFW-blocked, ACPs)"]
-    DS3[("D3 MySQL DB<br/>(127.0.0.1:3306)")]
-    DS4[("D4 Nginx JSON Log<br/>(/var/log/nginx/onem2m.json)")]
-    P7["7.0 Monitoring Stack<br/>(Node-RED :1880, Grafana :3000,<br/>Ubuntu Logshipper)"]
-    DS5[("D5 InfluxDB 2.7<br/>(private :8086, 30d)")]
-    P5 --> DS4
-    P5 -->|"F6 HTTP loopback :7579<br/>(UFW blocked ext)"| P6
-    P6 -->|"F7 MySQL loopback :3306"| DS3
-    DS4 -->|"RO mount /logs/nginx"| P7
-    P6 -->|"F8 HTTP POST /onem2m/notify<br/>(loopback :1880)"| P7
-    P7 -->|"F9 HTTP API private net :8086<br/>(Token auth)"| DS5
+  subgraph TB3["TB3: Ubuntu VM Platform & Monitoring"]
+    P5["5.0 nginx<br/>(mTLS :8443)"]
+    P6["6.0 Mobius CSE"]
+    P7["7.0 Monitoring Stack"]
+    DS3[("D3 MySQL")]
+    DS4[("D4 nginx JSON Log")]
+    DS5[("D5 InfluxDB")]
   end
 
-  subgraph TB4["Trust Boundary 4: Operators & Admins"]
-    E1["E1 Security Admin<br/>(secadmin)"]
-    E2["E2 Operator / Auditor<br/>(operator, auditor)"]
+  subgraph TB4["TB4: Operators & Admins"]
+    E1["E1 secadmin"]
+    E2["E2 operator, auditor"]
   end
 
-  P1 -->|"F1 MQTT/TLS :8883 mTLS<br/>(EC P-256 + ACL)"| P2
-  P2 -->|"F2 MQTT/TLS :8883 mTLS<br/>(bridge cert)"| P3
-  P4 -->|"F3 MQTT/TLS :8883 mTLS<br/>(logshipper cert)"| P2
-  P2 -->|"F4 MQTT/TLS :8883 mTLS<br/>(dashboard cert, secmon/# + telemetry)"| P7
-  P3 -->|"F5 HTTPS/TLS :8443 mTLS<br/>(Cbridge CN-bound)"| P5
-  E1 -->|"F10 SSH :22 (key-only) +<br/>SSH tunnel :3000/:1880"| P7
-  E2 -->|"F11 SSH tunnel :3000<br/>(Grafana Viewer RBAC)"| P7
-  E1 -->|"F12 HTTP :8788 (loopback)"| P8
-  P8 -->|"F13 SSH :22<br/>(key only, status and logs)"| TB3
-  P8 -->|"F14 local start/stop"| P1
+  E3 -->|"F17 GPIO 4/5, unprotected"| P1
+  P1 <-->|"F24 NVS, not encrypted"| DS1
+  E5 <-->|"F20 USB serial 115200, no login"| P1
+  P1 -->|"F22 Wi-Fi join, WPA2/WPA3"| P11
+  P1 <-->|"F19 NTP UDP 123, unauthenticated"| E4
+  P1 -->|"F1 MQTT/TLS 1.2 mTLS :18883 over Wi-Fi"| P10
+  P10 -->|"F18 same TLS bytes :8883"| P2
+  P10 -->|"F21 HTTP loopback :8788 mode poll"| P8
+  P9 -->|"F23 MQTT/TLS 1.2 mTLS :8883"| P2
+  P2 -->|"F2 MQTT/TLS :8883 mTLS"| P3
+  P4 -->|"F3 MQTT/TLS :8883 mTLS"| P2
+  P2 -->|"F4 MQTT/TLS :8883 mTLS"| P7
+  P3 -->|"F5 HTTPS :8443 mTLS"| P5
+  P5 -->|"F6 HTTP loopback :7579, no TLS"| P6
+  P6 -->|"F7 MySQL loopback :3306, no TLS"| DS3
+  P6 -->|"F8 HTTP loopback :1880, no TLS"| P7
+  P7 -->|"F9 HTTP private net :8086, token"| DS5
+  E1 -->|"F10 SSH :22 key-only + tunnel"| P7
+  E2 -->|"F11 SSH tunnel :3000"| P7
+  E1 -->|"F12 HTTP :8788 loopback, no TLS"| P8
+  P8 -->|"F13 SSH :22 key only"| P7
+  P8 -->|"F14 local start/stop"| P9
   P8 -->|"F14 local start/stop"| P3
-  TB3 -->|"F15 SSH :22 encrypted backups"| DS6
-  P8 -->|"F16 security events (append)"| DS6
+  P7 -->|"F15 SSH :22 encrypted backups"| DS6
+  P8 -->|"F16 local append, hash chain"| DS6
+  P2 -->|"F25 local log write"| DS2
+  DS2 -->|"F26 local log read"| P4
+  P5 -->|"F27 local log write"| DS4
+  DS4 -->|"F28 read-only mount"| P7
 ```
 
-In `ESP32` mode the board joins the laptop hotspot and connects to `192.168.137.1:18883`. A relay on the laptop passes the still encrypted bytes to Mosquitto, so TLS in flow `F1` still runs from the node to the broker. The relay and the hotspot are not drawn in the diagram or in the Threat Dragon files.
+In `ESP32` mode the board joins the laptop hotspot and connects to `192.168.137.1:18883`. `src/relay.py` passes the still encrypted bytes to Mosquitto, so TLS in flow `F1` runs from the board to the broker. The relay holds no keys, listens only in `ESP32` mode, allows 4 connections in total and 2 per address, and checks that the first byte is a TLS handshake.
 
 ### Harmonized Asset Inventory (`A1`–`A12`) & Owners
 
@@ -87,6 +108,8 @@ Asset IDs align directly with `docs/PROPOSAL_SMART_GREENHOUSE.md` and `docs/LAB2
 - **A11** Greenhouse operators, auditors, and admins (`Tariq`)
 - **A12** Physical ESP32-S3 + DHT22 + DHT11 node (`Amjad`)
 
+Diagram elements for the board: `1.0`, `D1` and `E3` belong to `A12`; `10.0` and `11.0` to `A3`.
+
 ---
 
 ## Parts B & C: STRIDE per Element & MTSFB 5×5 Threat / Risk Register
@@ -94,7 +117,7 @@ Asset IDs align directly with `docs/PROPOSAL_SMART_GREENHOUSE.md` and `docs/LAB2
 **MTSFB Table 13 Risk Scale (`Risk = L × I`):** `1–4 Very Low`, `5–9 Low`, `10–12 Medium`, `15–16 High`, `20–25 Very High`.  
 **MTSFB Clause 8.3 Treatment Options:** `Reduce`, `Avoid`, `Transfer`, `Retain` (retained risks require documented justification and risk-owner sign-off).  
 **MTSFB Clause 5 Threat Mapping:** Contextual mappings to `MCMC MTSFB TC GXXX:2026 Clause 5` (`T-Sec-1` DoS/availability disruption, `T-Sec-2` firmware/update exposure, `T-Sec-3` weak defaults/auth/access misconfiguration, `T-Sec-4` communications interception/manipulation).  
-**LINDDUN Privacy Applicability:** Greenhouse temperature and humidity telemetry contains **zero personal data** (no staff names, locations, or occupancy PII), so full LINDDUN telemetry modelling is not applicable. Named operator/admin credentials (`A9`, `A11`) are minimised, access-controlled via RBAC, and bounded by 30-day log retention (`SR-06`, Malaysia PDPA 2010 principles).
+**LINDDUN Privacy Applicability:** Greenhouse temperature and humidity telemetry contains **zero personal data** (no staff names, locations, or occupancy PII), so full LINDDUN telemetry modelling is not applicable. Named operator/admin credentials (`A9`, `A11`) are minimised, access-controlled via RBAC, and bounded by 30-day log retention (`SR-06`, Malaysia PDPA 2010 principles). The security logs hold account names and IP addresses.
 
 | ID | DFD Element | STRIDE | Assets | Threat Scenario & MTSFB Clause 5 | L | I | Initial Score & Band | Clause 8.3 Treatment & Mitigation | SR / Lab | Residual (After) | Owner |
 |---|---|---|---:|---|---:|---:|---|---|---|---|---|
@@ -112,8 +135,17 @@ Asset IDs align directly with `docs/PROPOSAL_SMART_GREENHOUSE.md` and `docs/LAB2
 | **G12** | `7.0` Grafana & Node-RED / `6.0` Mobius / `8.0` Control Panel | **E** | A5, A9 | Read-only viewer (`operator`/`auditor` or `Cdashboard`) modifies dashboards, flows, or Mobius data (`T-Sec-3`) | 3 | 4 | **12 (Medium)** | **Reduce:** Default-deny Mobius ACPs (`Cdashboard` write -> `403/4103`), Grafana RBAC (`operator` edit -> `403`, anon -> `401`), Node-RED `adminAuth` (`401`), Control Panel refuses requests with a foreign `Host` or `Origin` (`403`) | SR-04, SR-05 / Labs 5, 7 | 1×4 = **4 (Very Low)**. Grafana RBAC, Node-RED login, Mobius default deny. All web pages are on loopback. The panel refuses requests with a foreign `Host` or `Origin` (`403`). | Dasuki |
 | **G13** | `1.0` Physical Sensor Node (`A12`) | **T** | A2, A12 | Physical tampering with probe (e.g., heating element/ice) injects plausible but false readings (`—`) | 3 | 4 | **12 (Medium)** | **Retain (with Compensating Controls):** Currently **Retained** during virtual-simulator / supervised-bench phase because tampering requires physical access to the lab bench and hardware enclosure cost exceeds lab scope. Compensating controls: `implausible-value` (`<-10`/`>60 °C`) now + DHT22 + DHT11 disagreement check (`SR-13`) on physical ESP32 deployment (hardware and check run since 30 December 2026, check tested with crafted readings; the risk owners still have to review these values). **Risk Owner Sign-Off:** *Abdul Guddus Tariq (Context & Risk Lead), 22 Dec 2026.* | SR-10, SR-13 / Lab 7 & Hardware | 2×4 = **8 (Low)**. Retained, signed off by the Risk Owner on 22 December 2026 (unchanged). | Tariq |
 | **G14** | `D1` Device Flash / Key Store | **I** | A1, A12 | Physical extraction of device private key from stolen sensor node (`T-Sec-3`) | 3 | 5 | **15 (High)** | **Reduce:** Layered CRL revocation (`scripts/manage_crl.py` -> Mosquitto `:8883` + Nginx `:8443`), ACL/ACP removal, replacement cert (`sensor02b`), and ESP32 Flash Encryption + Secure Boot V2 planned for hardware | SR-01, SR-12 / Labs 3, 7 | 3×5 = **15 (High)**. The physical node now runs (30 December 2026); its key was made on the board, flash encryption is off, and a person with the board can read the key and the hotspot password. The risk owners still have to review these values. Revocation limits damage (6.35 s recovery), it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). | Dasuki |
+| **G15** | `10.0` Relay / `11.0` Hotspot | **D** | A3, A12 | A hotspot client holds the relay connections, or the Wi-Fi is jammed, so the board cannot send (`T-Sec-1`) | 3 (proposed) | 3 (proposed) | **9 (Low)** (proposed) | **Reduce:** 4 connections in total and 2 per address, TLS first byte check, relay open only in `ESP32` mode, WPA2/WPA3. Jamming cannot be prevented. *Proposed, to be agreed by the team.* | SR-08 / Hardware | Not assessed. Proposed, to be agreed by the team. | Fadhil (proposed) |
+| **G16** | `F19` NTP flow | **T, D** | A2, A12 | NTP is unauthenticated: a blocked server stops all readings, a spoofed one gives wrong timestamps (`T-Sec-4`) | 2 (proposed) | 3 (proposed) | **6 (Low)** (proposed) | **Reduce:** three public NTP servers in the firmware. Planned: laptop as time source, timestamp age check in the bridge. *Proposed, to be agreed by the team.* | SR-13 / Hardware | Not assessed. Proposed, to be agreed by the team. | Amjad (proposed) |
+| **G17** | `1.0` Board / `F20` USB serial | **E, T** | A4, A12 | USB serial commands without login change Wi-Fi, gateway, CA or key, or start the demo attacks (`T-Sec-3`) | 2 (proposed) | 4 (proposed) | **8 (Low)** (proposed) | **Reduce:** physical access control. Planned: closed enclosure; remove or protect the serial setup before field use. *Proposed, to be agreed by the team.* | SR-01 / Hardware | Not assessed. Proposed, to be agreed by the team. | Dasuki (proposed) |
+| **G18** | `2.0` Mosquitto | **S, R** | A1, A12 | Board and simulator share `CN=sensor01`, and the broker sees the relayed board as the laptop, so messages cannot be attributed (`T-Sec-3`) | 3 (proposed) | 3 (proposed) | **9 (Low)** (proposed) | **Reduce:** separate, separately revocable board certificate; client id `sensor01-esp32`. Planned: revoke or remove the simulator certificate when only the board is used. *Proposed, to be agreed by the team.* | SR-01 / Lab 3 & Hardware | Not assessed. Proposed, to be agreed by the team. | Dasuki (proposed) |
+| **G19** | `3.0` Python Bridge | **T** | A2 | The bridge checks that `ts` is a number, not its age: an authorised client can send old readings again (`T-Sec-4`) | 2 (proposed) | 3 (proposed) | **6 (Low)** (proposed) | **Reduce:** TLS stops replay by an on-path attacker. Planned: refuse old or repeated timestamps in the bridge. *Proposed, to be agreed by the team.* | SR-03 / Lab 3 | Not assessed. Proposed, to be agreed by the team. | Amjad (proposed) |
+| **G20** | `1.0` ESP32 Firmware | **T** | A4, A12 | No signed firmware and no Secure Boot: a person with the board flashes own firmware (`T-Sec-2`) | 3 (proposed) | 5 (proposed) | **15 (High)** (proposed) | **Reduce (planned):** Secure Boot V2, signed updates with rollback check, flash encryption. None is enabled. *Proposed, to be agreed by the team.* | SR-09 / Hardware | Not assessed. Proposed, to be agreed by the team. | Dasuki (proposed) |
+| **G21** | `7.0` Monitoring Stack | **D** | A2, A10 | A silent board or sensor is not noticed (`T-Sec-1`) | 3 (proposed) | 3 (proposed) | **9 (Low)** (proposed) | **Reduce:** `sensor-stale` after two minutes without readings, `sensor-mismatch` when the second sensor does not answer (30 December 2026). *Proposed, to be agreed by the team.* | SR-13 / Lab 7 | Not assessed. Proposed, to be agreed by the team. | Fadhil (proposed) |
 
-Residual values reassessed on 25 December 2026 against the running system: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G13`), 7 Very Low (`G02`, `G05`, `G06`, `G07`, `G08`, `G10`, `G12`). `G04`, `G11` and `G14`: Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). `G09`: Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+`G15` to `G21` were added on 30 December 2026 for the ESP32 path. Their likelihood, impact, treatment and owner are proposed, to be agreed by the team; they have no sign-off and no residual value.
+
+Residual values of `G01` to `G14` reassessed on 25 December 2026 against the running system: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G13`), 7 Very Low (`G02`, `G05`, `G06`, `G07`, `G08`, `G10`, `G12`). `G04`, `G11` and `G14`: Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). `G09`: Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 
 Values before (22 December 2026): G01 4, G02 4, G03 4, G04 5, G05 3, G06 4, G07 3, G08 6, G09 8, G10 6, G11 5, G12 4, G13 8, G14 8. LAN viewing (23 to 25 December) was removed on 25 December, because it used plain HTTP.
 
@@ -122,7 +154,7 @@ Values before (22 December 2026): G01 4, G02 4, G03 4, G04 5, G05 3, G06 4, G07 
 ## Part D: Attack Tree for Highest-Rated Threat (`G01` — Spoof Sensor Telemetry, Initial Score 16)
 
 Root attacker goal: **Inject forged telemetry into the Smart Greenhouse platform as `sensor01`**.  
-Branches below are **OR** alternatives, each with **≥2 leaves**, with the **cheapest attacker path** highlighted (pre-hardening: unauthenticated plaintext `:1883`; post-hardening: physical/host credential theft) and **a specific mitigation placed at each leaf**.
+Branches below are **OR** alternatives, each with **≥2 leaves**, with the **cheapest attacker path** highlighted (pre-hardening: unauthenticated plaintext `:1883`; now: take the board and read its unencrypted flash) and **a specific mitigation placed at each leaf**.
 
 ```mermaid
 flowchart TD
@@ -136,7 +168,7 @@ flowchart TD
   ROOT --> B2
   ROOT --> B3
 
-  L1A["Leaf 1.1: Connect anonymously<br/>to plaintext TCP :1883<br/>★ CHEAPEST PATH (Lab 1)"]
+  L1A["Leaf 1.1: Connect anonymously<br/>to plaintext TCP :1883<br/>★ CHEAPEST PATH (Lab 1 baseline)"]
   L1B["Leaf 1.2: Connect to :8883 without<br/>client cert or with self-signed CA"]
   M1A["Mitigation 1.1: Close :1883,<br/>allow_anonymous false (SR-02)"]
   M1B["Mitigation 1.2: require_certificate true,<br/>strict cafile + brute-force alert (SR-02, SR-10)"]
@@ -145,10 +177,10 @@ flowchart TD
   B1 --> L1B --> M1B
 
   L2A["Leaf 2.1: Extract sensor01.key from<br/>Git repo or world-readable backup"]
-  L2B["Leaf 2.2: Physically steal device /<br/>extract key from flash or host"]
+  L2B["Leaf 2.2: Physically steal device /<br/>read key from unencrypted flash or host<br/>★ CHEAPEST PATH NOW"]
   L2C["Leaf 2.3: Compromise root ca.key<br/>to mint rogue sensor01 cert"]
   M2A["Mitigation 2.1: .gitignore secrets,<br/>0600 perms, secret scan (SR-07)"]
-  M2B["Mitigation 2.2: Layered CRL revocation<br/>(6.35s) + ESP32 Flash Encryption (SR-12)"]
+  M2B["Mitigation 2.2: CRL revocation (6.35 s).<br/>Flash Encryption: planned, not enabled (SR-12)"]
   M2C["Mitigation 2.3: Keep ca.key offline on<br/>host only, never on VM/containers (SR-01, SR-07)"]
 
   B2 --> L2A --> M2A
@@ -164,6 +196,7 @@ flowchart TD
   B3 --> L3B --> M3B
 
   style L1A fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d
+  style L2B fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d
   style M1A fill:#dcfce7,stroke:#16a34a,color:#14532d
   style M1B fill:#dcfce7,stroke:#16a34a,color:#14532d
   style M2A fill:#dcfce7,stroke:#16a34a,color:#14532d
@@ -177,7 +210,7 @@ flowchart TD
 
 ## Part E: Measured Baseline vs. Hardened Validation (Testbed Evidence)
 
-All six validation tests were executed exclusively on the local host-only testbed (`192.168.56.1` / `192.168.56.10`) and retained under git-ignored `.local/evidence/`.
+The tests in this table were run only on the local host-only testbed (`192.168.56.1` / `192.168.56.10`); evidence is under git-ignored `.local/evidence/`.
 
 | Threat | Test Performed (Command / Steps) | Result on Baseline (Lab 1) | Result Now (Hardened Labs 3–7) | Control That Made the Difference |
 |---|---|---|---|---|
@@ -185,8 +218,18 @@ All six validation tests were executed exclusively on the local host-only testbe
 | **G01** | Publish as `sensor01` cert to `greenhouse/sensor02b/telemetry` (`scripts/verify-mqtt.py` & Lab 7 A2) | `sensor01` injected `temperature: -40, hum: 150` into `sensor02` container (`HTTP 200 / RSC 2000`) | Broker blocks cross-topic publish (`Denied PUBLISH`), own-topic succeeds; A2 `brute-force` alert fires in **`0.552 s`** | `use_identity_as_username true` + per-device `deploy/broker/acl` + Node-RED rule (Labs 3, 7) |
 | **G02** | Send `POST` to `:7579` directly and to `:8443` with `bridge.crt` + `X-M2M-Origin: Cfake` (`scripts/verify-platform.py` & Lab 7 A4) | Direct `:7579` POST with `X-M2M-Origin: Cattacker` succeeded (`HTTP 201 / RSC 2001`) | `:7579` denied externally by UFW (`TimeoutError`); Nginx `:8443` returns `403` on CN/origin mismatch & `400` without client cert; A4 `brute-force` alert in **`2.035 s`** | UFW segmentation + Nginx mTLS `CN`-to-`X-M2M-Origin` map (Labs 4, 5, 7) |
 | **G12** | Attempt `dashboard` create & `bridge` delete on `/Mobius/sensor01/telemetry` (`scripts/verify-platform.py`), plus `operator` Grafana edit | Anonymous read/write succeeded (`HTTP 200 / RSC 2000`) | Mobius denies unauthorized create/delete (`HTTP 403 / RSC 4103`, `cse_denied` logged in `0.999 s`); Grafana `operator` edit returns `403`; Node-RED unauth returns `401` | Explicit Mobius `/admin-acp` & `/telemetry-acp` default-deny + Grafana/Node-RED RBAC (Labs 5, 7) |
-| **G04** | Feed signed v2, tampered v3, replayed v2, rollback v1, valid v3 across process restarts (`src/updater.py`) | Unverified plaintext scripts/configs accepted with no version check | **5/5 PASS**: accepts valid v2 & v3, rejects tampered v3 (`invalid signature` before JSON parse), rejects replay v2 and rollback v1 | ECDSA SHA-256 signature verification + persistent monotonic version state (Lab 3) |
-| **G05 / G09 / G14** | Run SSH password brute-force (Lab 7 A7), telemetry flood (A3), and revoke `sensor02` cert (`scripts/manage_crl.py --revoke sensor02`) | Pre-hardening VM (`nmap` open ports, Lynis **59**), no `fail2ban`, no CRL, no rate detection | Lynis improved (**59 → 63**), `fail2ban` bans attacker (`fail2ban_ban` `0.277 s`, `brute-force` `< 1 s`), A3 Welford `rate-anomaly` fires in **`58.001 s`**, `sensor02` rejected on Mosquitto `:8883` & Nginx `:8443` (`HTTP 400`), `sensor02b` recovered in **`6.35 s`** | Hardened SSH + `fail2ban` + Welford z-score + layered CRL revocation (Labs 4, 7) |
+| **G04** | Feed signed v2, tampered v3, replayed v2, rollback v1, valid v3 across process restarts (`src/updater.py`) | Not tested at baseline (no Lab 1 evidence) | **5/5 PASS**: accepts valid v2 & v3, rejects tampered v3 (`invalid signature` before JSON parse), rejects replay v2 and rollback v1 | ECDSA SHA-256 signature verification + persistent monotonic version state (Lab 3) |
+| **G05 / G09 / G14** | Run SSH password brute-force (Lab 7 A7), telemetry flood (A3), and revoke `sensor02` cert (`scripts/manage_crl.py --revoke sensor02`) | Attacks not tested at baseline. Pre-hardening VM state only: `nmap` open ports, Lynis **59**, no `fail2ban`, no CRL, no rate detection | Lynis improved (**59 → 63**), `fail2ban` bans attacker (`fail2ban_ban` `0.277 s`, `brute-force` `< 1 s`), A3 Welford `rate-anomaly` fires in **`58.001 s`**, `sensor02` rejected on Mosquitto `:8883` & Nginx `:8443` (`HTTP 400`), `sensor02b` recovered in **`6.35 s`** | Hardened SSH + `fail2ban` + Welford z-score + layered CRL revocation (Labs 4, 7) |
+
+**ESP32 board, 30 December 2026, live system.** None of these were tested at baseline.
+
+| Threat | Test Performed | Result Now | Control |
+|---|---|---|---|
+| **G07** | Capture of the board traffic on the hotspot | TLS 1.2 with client certificate, no readable values | mTLS from board to broker |
+| **G03 / G13** | USB command `attack fake` (three 99.9 °C readings) | `implausible-value` alert | Node-RED range rule |
+| **G01** | USB command `attack topic` (writes to the topic of `sensor02b`) | Denied by the ACL five times, `brute-force` alert | Per-device ACL |
+| **G09** | USB command `attack flood` (20 messages/s for 30 s) | `rate-anomaly` (612 messages/min) after 48 s, in a second run (567 messages/min) after 28 s; the bridge dropped most; `sensor02b` not affected | Rate limit in the bridge, Node-RED |
+| **G13** | Crafted `sensor01` readings, 24.2 °C and 29.2 °C on the two sensors | `sensor-mismatch` alert; no alert on normal readings. A heated or cooled real sensor was not tested | `SR-13` comparison |
 
 **Repeat on 25 December 2026, 01:17 to 01:18 (+08:00), live system.** All 10 Defense Checks passed (34.8 s):
 - MQTT refused: no certificate, untrusted CA, revoked certificate (HTTPS `400`). ACL mismatch denied.
@@ -211,16 +254,23 @@ Also observed: anonymous Grafana `/api/org` and Node-RED `/flows` return `401`. 
 | 1 | **No universal or default credentials anywhere** (devices, gateway, Mobius, dashboard, Grafana) | **PASS** | Unique per-device EC P-256 certs (`sensor01`, `sensor02b`, `bridge`, `dashboard`, `logshipper`, `admin`); unique random credentials generated in `0600` `.env` and `/etc/greenhouse/mobius-secret.json`; SSH key-only; no defaults in Git. |
 | 2 | **Every plaintext port is closed, not just unused** (`1883`, `7579` external, HTTP dashboards) | **PASS** | Mosquitto `:1883` and `:8884` closed; UFW blocks `:7579` externally; nginx `:80` default site removed; MySQL `:3306` loopback; InfluxDB `:8086` on the Docker `private` network. The Control Panel, Grafana and Node-RED listen on `127.0.0.1` only, so their HTTP does not reach a network. |
 | 3 | **Deny by default in broker ACLs, oneM2M ACPs, and host firewalls** | **PASS** | Mosquitto `allow_anonymous false` + per-device ACL; Mobius `/admin-acp` & `/telemetry-acp` return `403 / 4103` by default; UFW `default deny incoming` allowing only `22/tcp` and `8443/tcp` from `192.168.56.1`. |
-| 4 | **Updates are signed and the device rejects rollback** | **PASS** | `src/updater.py` verifies ECDSA SHA-256 signature before parsing JSON and enforces strictly monotonic persisted version numbers (`5/5` live tests passed). Secure Boot V2 and Flash Encryption are documented but not enabled on the ESP32 board. |
+| 4 | **Updates are signed and the device rejects rollback** | **PARTLY** | The config updater `src/updater.py` verifies the ECDSA SHA-256 signature before parsing JSON and rejects rollback (`5/5` live tests passed). It does not run on the board: the ESP32 firmware has no signed update, rollback check or Secure Boot (`G20`). |
 | 5 | **Only the minimum personal data is collected; retention is defined** | **PASS** | Telemetry stores only numeric `temperature`, `humidity`, `device_id`, and UTC timestamp (zero PII). InfluxDB `security` bucket enforces `720h0m0s` (30-day) retention; the laptop log archive and backup copies are kept 30 days; `deploy/monitoring/backup.sh` runs daily from `greenhouse-backup.timer` and prunes backups older than 30 days. |
 | 6 | **The system fails safe when connectivity or verification fails** | **PASS** | System is advisory-only (no actuators, so disconnect cannot cause unsafe physical actuation). TLS handshake failure, CRL revocation, CN-origin mismatch, or invalid update signature fail **closed** (connection/update rejected and logged; existing valid state preserved). `src/bridge.py` drops invalid payloads without crashing and reconnects cleanly. |
+
+**Open tasks for the project plan** (proposed, to be agreed by the team):
+- Signed firmware with rollback check, Secure Boot V2 and flash encryption on the ESP32 (`G14`, `G20`). These burn eFuses and cannot be undone, so test on a spare board first.
+- Remove or protect the USB serial setup, close the enclosure (`G17`).
+- Timestamp age check in the bridge and a local time source (`G16`, `G19`).
+- Separate identity for board and simulator (`G18`).
+- Test from a second hotspot device which laptop ports are reachable.
 
 ---
 
 ## Section 8: Lab 6 Reflection Questions
 
 1. **Which trust boundary in your system carries the most threats, and why?**  
-   **Trust Boundary 2 ↔ 3 (Windows Host Gateway `192.168.56.1` ↔ Ubuntu Server VM `192.168.56.10`)** and **Trust Boundary 1 ↔ 2 (Sensor Nodes ↔ Mosquitto Broker)** carry the highest concentration of high-severity threats (`G01`, `G02`, `G03`, `G06`, `G07`, `G09`, `G11`, `G14`). The Sensor-to-Broker boundary terminates untrusted/field-exposed identities where a stolen key or misconfigured ACL enables spoofing and flooding, while the Gateway-to-Platform boundary concentrates all aggregated telemetry and privileged administrative traffic (oneM2M origin binding, ACP enforcement, SSH, and log shipping) onto a single server interface.
+   **Trust Boundary 2 ↔ 3 (Windows Host Gateway `192.168.56.1` ↔ Ubuntu Server VM `192.168.56.10`)** and **Trust Boundary 1 ↔ 2 (Sensor Nodes ↔ Mosquitto Broker)** carry the highest concentration of high-severity threats (`G01`, `G02`, `G03`, `G06`, `G07`, `G09`, `G11`, `G14`). The Sensor-to-Broker boundary terminates untrusted/field-exposed identities where a stolen key or misconfigured ACL enables spoofing and flooding, while the Gateway-to-Platform boundary concentrates all aggregated telemetry and privileged administrative traffic (oneM2M origin binding, ACP enforcement, SSH, and log shipping) onto a single server interface. Since the board runs, `TB1` and `TB5` add physical theft, serial access, firmware replacement, NTP and jamming threats (`G14` to `G21`).
 
 2. **Choose one threat you decided to retain. Justify it in terms of likelihood, impact, and cost.**  
    We retained **`G13` (Physical sensor manipulation — post-treatment residual `2 × 4 = 8 Low`)** during the current simulated and supervised-bench phase (signed off by Risk Owner Tariq). The hardware now runs; the risk owners still have to review this value. *Likelihood* is low (`L=2`) because the testbed operates inside a supervised laboratory/host environment rather than an unattended commercial greenhouse. *Impact* is moderate-to-high (`I=4`) on advisory crop decisions, though no physical safety hazard exists because there are no automated actuators. *Cost* of tamper-proof industrial enclosures, sealed conduit, and hardware tamper switches exceeds the project budget at this stage; instead we apply low-cost compensating controls (`implausible-value` bounds alerting in Lab 7, plus DHT22 + DHT11 disagreement detection `SR-13`, deployed on 30 December 2026 for the ESP32 node and tested live with crafted readings).
@@ -232,6 +282,7 @@ Also observed: anonymous Grafana `/api/org` and Node-RED `/flows` return `401`. 
    Preventive controls cannot stop an attacker who steals a legitimate sensor's private key (`G14`), floods telemetry from a valid certificate (`G09`), physically manipulates a probe within valid auth (`G13`), probes exposed auth endpoints repeatedly (`G01`/`G02`/`G09`), or abuses an admin credential to alter Mobius ACPs (`G06`). Accordingly, our Lab 7 security dashboard monitors and alerts on:
    - **Message-rate anomalies (`G09`, `G14`)**: Welford z-score `rate-anomaly` (measured TTD `58.001 s` in A3).
    - **Implausible telemetry (`G03`, `G13`)**: Range check outside `[-10, 60] °C` (`implausible-value`, `< 1 s` in A6).
+   - **Disagreement of the two board sensors (`G13`)**: `sensor-mismatch` after 3 readings (deployed 30 December 2026). A silent sensor raises `sensor-stale` (`G21`).
    - **Auth/ACL/origin/SSH brute-force probes (`G01`, `G02`, `G09`, `G12`)**: Rolling 5-in-60s `brute-force` alerts (`0.552 s` A2, `2.035 s` A4, `< 1 s` A7) + `fail2ban_ban` (`0.277 s`) and `tls_failure` (`0.383 s`). `fail2ban` does not cover the Grafana and Node-RED login pages.
    - **Unauthorized ACP changes (`G06`, `G11`)**: Real-time Mobius subscription `acp-changed` critical alert (`0.243 s` in A5).
    - **Disk exhaustion (`G10`)**: `disk-full` warning from 80 %, critical from 90 % (46 s in the 25 December test).

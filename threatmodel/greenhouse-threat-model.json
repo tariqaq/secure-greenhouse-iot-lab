@@ -23,34 +23,34 @@
         "version": "2.2.0",
         "cells": [
           {
-            "position": { "x": 20, "y": 40 },
-            "size": { "width": 250, "height": 780 },
+            "position": { "x": 20, "y": 78 },
+            "size": { "width": 300, "height": 852 },
             "shape": "trust-boundary-box",
             "id": "tb1-field",
             "zIndex": 1,
             "data": {
               "type": "tm.BoundaryBox",
-              "name": "TB1: Field / Sensor Nodes (Python Simulators; Planned ESP32)",
-              "description": "Sensor execution boundary (sensor01, sensor02b). Untrusted to publish for other identities.",
+              "name": "TB1: Physical Device Location",
+              "description": "Where the ESP32-S3 (sensor01) and its sensors are. A person with access holds the flash, the USB port and the sensors.",
               "isTrustBoundary": true
             }
           },
           {
-            "position": { "x": 310, "y": 40 },
-            "size": { "width": 320, "height": 780 },
+            "position": { "x": 595, "y": 78 },
+            "size": { "width": 600, "height": 852 },
             "shape": "trust-boundary-box",
             "id": "tb2-host",
             "zIndex": 1,
             "data": {
               "type": "tm.BoundaryBox",
-              "name": "TB2: Windows Host Gateway (192.168.56.1)",
+              "name": "TB2: Windows Host Gateway (192.168.56.1 / 192.168.137.1)",
               "description": "Mosquitto mTLS broker (:8883), Python bridge (src/bridge.py), Windows logshipper, Control Panel (:8788), offline PKI CA.",
               "isTrustBoundary": true
             }
           },
           {
-            "position": { "x": 670, "y": 40 },
-            "size": { "width": 520, "height": 560 },
+            "position": { "x": 1235, "y": 78 },
+            "size": { "width": 560, "height": 660 },
             "shape": "trust-boundary-box",
             "id": "tb3-vm",
             "zIndex": 1,
@@ -62,8 +62,8 @@
             }
           },
           {
-            "position": { "x": 1230, "y": 40 },
-            "size": { "width": 220, "height": 780 },
+            "position": { "x": 1835, "y": 78 },
+            "size": { "width": 225, "height": 852 },
             "shape": "trust-boundary-box",
             "id": "tb4-users",
             "zIndex": 1,
@@ -75,15 +75,41 @@
             }
           },
           {
-            "position": { "x": 70, "y": 140 },
-            "size": { "width": 150, "height": 90 },
+            "position": { "x": 340, "y": 78 },
+            "size": { "width": 235, "height": 462 },
+            "shape": "trust-boundary-box",
+            "id": "tb5-hotspot",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB5: Hotspot IoT Network",
+              "description": "Windows mobile hotspot of the laptop, 192.168.137.0/24, WPA2/WPA3.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 340, "y": 560 },
+            "size": { "width": 235, "height": 170 },
+            "shape": "trust-boundary-box",
+            "id": "tb6-internet",
+            "zIndex": 1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "TB6: Internet",
+              "description": "Public NTP servers.",
+              "isTrustBoundary": true
+            }
+          },
+          {
+            "position": { "x": 48, "y": 160 },
+            "size": { "width": 180, "height": 84 },
             "shape": "process",
             "id": "p1-sensors",
             "zIndex": 2,
             "data": {
               "type": "tm.Process",
-              "name": "1.0 Sensor Nodes\n(sensor01, sensor02b)",
-              "description": "Two Python sensor simulators (physical ESP32 + DHT22 + DHT11 planned under SR-13) publishing JSON temperature/humidity telemetry.",
+              "name": "1.0 ESP32-S3 Firmware\n(sensor01)",
+              "description": "ESP32-S3 (N16R8) as sensor01, firmware greenhouse-2: reads DHT22 and DHT11 and publishes JSON over MQTT with mutual TLS 1.2. The private key was made on the board.",
               "outOfScope": false,
               "hasOpenThreats": true,
               "threats": [
@@ -94,7 +120,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 2x5=10 Medium, assessed 25 December 2026).",
-                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot until the ESP32 is in use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
+                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot on the running ESP32. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 },
                 {
                   "id": "G13",
@@ -103,21 +129,39 @@
                   "severity": "Medium",
                   "type": "Tampering",
                   "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained residual 2x4=8 Low; signed off by the Risk Owner on 22 December 2026).",
-                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and planned DHT22 + DHT11 disagreement check (SR-13)."
+                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and the DHT22 + DHT11 disagreement check (SR-13), which runs since 30 December 2026, tested with crafted readings."
+                },
+                {
+                  "id": "G17",
+                  "title": "Unauthenticated USB serial setup",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Elevation of privilege",
+                  "description": "A person with a USB cable changes Wi-Fi, gateway, CA or key, or starts the demo attacks, without a login (2x4=8 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: physical access control. Planned: closed enclosure, serial setup removed or protected before field use. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
+                },
+                {
+                  "id": "G20",
+                  "title": "No signed firmware or Secure Boot",
+                  "status": "Open",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "A person with the board flashes own firmware. No signature or rollback check runs on the ESP32 (MTSFB T-Sec-2; 3x5=15 High). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce (planned): Secure Boot V2, signed updates with rollback check, flash encryption. None is enabled. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }
           },
           {
-            "position": { "x": 70, "y": 360 },
-            "size": { "width": 150, "height": 80 },
+            "position": { "x": 40, "y": 460 },
+            "size": { "width": 195, "height": 80 },
             "shape": "store",
             "id": "d1-device-store",
             "zIndex": 2,
             "data": {
               "type": "tm.Store",
-              "name": "D1 Device Certs &\nUpdater State",
-              "description": "Per-device EC P-256 leaf certs/keys and monotonic update version file.",
+              "name": "D1 Board Flash (NVS):\nkey, certificate, Wi-Fi password",
+              "description": "ESP32 NVS with key, certificate, CA and Wi-Fi password. Flash encryption and Secure Boot are off. The updater version file of the host updater (src/updater.py) is on the laptop, not on the board.",
               "outOfScope": false,
               "hasOpenThreats": true,
               "threats": [
@@ -128,14 +172,14 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
-                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: no physical node is connected yet and keys are files. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
+                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 }
               ]
             }
           },
           {
-            "position": { "x": 385, "y": 110 },
-            "size": { "width": 170, "height": 90 },
+            "position": { "x": 935, "y": 155 },
+            "size": { "width": 205, "height": 90 },
             "shape": "process",
             "id": "p2-mosquitto",
             "zIndex": 2,
@@ -144,7 +188,7 @@
               "name": "2.0 Mosquitto Broker\n(mTLS :8883, ACL, CRL)",
               "description": "Windows Mosquitto broker on 192.168.56.1:8883 with plaintext :1883 closed, require_certificate true, per-device ACL, and active CRL.",
               "outOfScope": false,
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "threats": [
                 {
                   "id": "G01",
@@ -163,13 +207,22 @@
                   "type": "Denial of service",
                   "description": "Compromised node floods MQTT telemetry or brute-forces SSH (MTSFB T-Sec-1; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
                   "mitigation": "Mosquitto listens only on the host-only address. UFW, fail2ban, brute-force and rate-anomaly alerts (SR-08, SR-10). Mosquitto limits: 40 connections, packets up to 16 KB, 20 messages in flight, 1000 queued messages or 1 MiB, 128 MiB memory. The bridge limits each device to 1 message per second (burst 10). nginx: 10 requests per second and 10 connections for each certificate, then 429. Memory limits: InfluxDB 384 MB, Node-RED and Grafana 256 MB each, 200 processes each. Tests: of 393 valid sensor01 messages in 75 s the bridge dropped 324, sensor02b not affected; a 20,000 byte packet ended the connection; of 45 extra connections 12 were refused; of 300 fast HTTPS requests 253 got 429. Gap: Mosquitto has no message rate limit per client; while one device floods, its own real readings are dropped too. Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
+                },
+                {
+                  "id": "G18",
+                  "title": "Board and simulator share CN=sensor01",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Spoofing",
+                  "description": "Both certificates are valid as sensor01 and the broker sees the relayed board as the laptop, so messages cannot be attributed (STRIDE S, R; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: the board certificate is separate and can be revoked alone; its client id is sensor01-esp32. Planned: revoke or remove the simulator certificate when only the board is used. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }
           },
           {
-            "position": { "x": 385, "y": 265 },
-            "size": { "width": 170, "height": 85 },
+            "position": { "x": 935, "y": 310 },
+            "size": { "width": 205, "height": 84 },
             "shape": "process",
             "id": "p3-bridge",
             "zIndex": 2,
@@ -178,7 +231,7 @@
               "name": "3.0 Python Bridge\n(src/bridge.py)",
               "description": "Windows-host MQTT-to-oneM2M bridge validating telemetry schema and forwarding as Cbridge over HTTPS mTLS :8443.",
               "outOfScope": false,
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "threats": [
                 {
                   "id": "G11",
@@ -188,13 +241,22 @@
                   "type": "Elevation of privilege",
                   "description": "Compromised bridge attempts to delete resources or alter Mobius ACPs (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 1x5=5 Low, assessed 25 December 2026).",
                   "mitigation": "Limited Cbridge ACP: DELETE and ACP change are denied with 403/4103 (SR-04, SR-05, Labs 4 and 5). On the Windows host the bridge runs with the normal rights of the signed-in user, without elevation. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
+                },
+                {
+                  "id": "G19",
+                  "title": "Replayed or old readings accepted",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Tampering",
+                  "description": "The bridge checks that ts is a number, not its age, so an authorised client can send old readings again (2x3=6 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: TLS stops replay by an on-path attacker. Planned: the bridge refuses old or repeated timestamps. Owner: Amjad. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }
           },
           {
-            "position": { "x": 385, "y": 455 },
-            "size": { "width": 170, "height": 80 },
+            "position": { "x": 935, "y": 575 },
+            "size": { "width": 205, "height": 80 },
             "shape": "process",
             "id": "p4-win-logshipper",
             "zIndex": 2,
@@ -208,8 +270,8 @@
             }
           },
           {
-            "position": { "x": 385, "y": 365 },
-            "size": { "width": 170, "height": 70 },
+            "position": { "x": 935, "y": 450 },
+            "size": { "width": 205, "height": 68 },
             "shape": "store",
             "id": "d2-broker-log-pki",
             "zIndex": 2,
@@ -223,8 +285,8 @@
             }
           },
           {
-            "position": { "x": 700, "y": 110 },
-            "size": { "width": 175, "height": 90 },
+            "position": { "x": 1270, "y": 155 },
+            "size": { "width": 205, "height": 90 },
             "shape": "process",
             "id": "p5-nginx",
             "zIndex": 2,
@@ -248,8 +310,8 @@
             }
           },
           {
-            "position": { "x": 965, "y": 110 },
-            "size": { "width": 185, "height": 90 },
+            "position": { "x": 1555, "y": 155 },
+            "size": { "width": 210, "height": 90 },
             "shape": "process",
             "id": "p6-mobius",
             "zIndex": 2,
@@ -273,8 +335,8 @@
             }
           },
           {
-            "position": { "x": 965, "y": 245 },
-            "size": { "width": 185, "height": 75 },
+            "position": { "x": 1555, "y": 312 },
+            "size": { "width": 210, "height": 70 },
             "shape": "store",
             "id": "d3-mysql",
             "zIndex": 2,
@@ -298,8 +360,8 @@
             }
           },
           {
-            "position": { "x": 700, "y": 245 },
-            "size": { "width": 175, "height": 75 },
+            "position": { "x": 1270, "y": 312 },
+            "size": { "width": 205, "height": 70 },
             "shape": "store",
             "id": "d4-nginx-log",
             "zIndex": 2,
@@ -313,8 +375,8 @@
             }
           },
           {
-            "position": { "x": 700, "y": 385 },
-            "size": { "width": 205, "height": 115 },
+            "position": { "x": 1270, "y": 485 },
+            "size": { "width": 225, "height": 112 },
             "shape": "process",
             "id": "p7-monitoring",
             "zIndex": 2,
@@ -323,7 +385,7 @@
               "name": "7.0 Monitoring Stack\n(Node-RED :1880, Grafana :3000,\nUbuntu Logshipper)",
               "description": "Multi-layer event processor (Node-RED 5.0.10 adminAuth), Grafana 11.4.0 RBAC dashboard, and greenhouse-logshipper.service (sshd/ufw/fail2ban/sudo, disk usage).",
               "outOfScope": false,
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "threats": [
                 {
                   "id": "G12",
@@ -333,13 +395,22 @@
                   "type": "Elevation of privilege",
                   "description": "Read-only operator/auditor modifies Grafana panels, Node-RED flows, or Mobius data (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
                   "mitigation": "Grafana RBAC, Node-RED login, Mobius default deny (SR-04, SR-05, Labs 5 and 7). Control Panel, Grafana and Node-RED answer on 127.0.0.1 only; Grafana and Node-RED are reached through an SSH tunnel. The Control Panel refuses a foreign Host or Origin with 403."
+                },
+                {
+                  "id": "G21",
+                  "title": "Silent sensor raises no alert",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Denial of service",
+                  "description": "The board or a sensor stops and no alert is raised; the web app only shows awaiting after 30 s (SR-13; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce (planned): a stale-reading alert rule in Node-RED. Owner: Fadhil. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }
           },
           {
-            "position": { "x": 965, "y": 400 },
-            "size": { "width": 185, "height": 85 },
+            "position": { "x": 1555, "y": 500 },
+            "size": { "width": 210, "height": 80 },
             "shape": "store",
             "id": "d5-influxdb",
             "zIndex": 2,
@@ -363,8 +434,8 @@
             }
           },
           {
-            "position": { "x": 1265, "y": 150 },
-            "size": { "width": 150, "height": 90 },
+            "position": { "x": 1865, "y": 210 },
+            "size": { "width": 165, "height": 84 },
             "shape": "actor",
             "id": "e1-secadmin",
             "zIndex": 2,
@@ -388,8 +459,8 @@
             }
           },
           {
-            "position": { "x": 1265, "y": 360 },
-            "size": { "width": 150, "height": 90 },
+            "position": { "x": 1865, "y": 495 },
+            "size": { "width": 165, "height": 84 },
             "shape": "actor",
             "id": "e2-operator-auditor",
             "zIndex": 2,
@@ -403,8 +474,8 @@
             }
           },
           {
-            "position": { "x": 385, "y": 730 },
-            "size": { "width": 170, "height": 70 },
+            "position": { "x": 935, "y": 830 },
+            "size": { "width": 205, "height": 75 },
             "shape": "store",
             "id": "d6-laptop-archive",
             "zIndex": 2,
@@ -418,18 +489,118 @@
             }
           },
           {
+            "position": { "x": 40, "y": 340 },
+            "size": { "width": 110, "height": 80 },
+            "shape": "actor",
+            "id": "e3-sensors",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E3 Sensors:\nDHT22, DHT11",
+              "description": "DHT22 on GPIO 4 and DHT11 on GPIO 5.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 362, "y": 625 },
+            "size": { "width": 190, "height": 80 },
+            "shape": "actor",
+            "id": "e4-ntp",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E4 Public NTP servers",
+              "description": "pool.ntp.org, time.google.com, time.windows.com.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 48, "y": 800 },
+            "size": { "width": 180, "height": 80 },
+            "shape": "actor",
+            "id": "e5-usb-pc",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Actor",
+              "name": "E5 USB Setup PC",
+              "description": "Computer on the USB serial port for setup commands. No login on the board.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 625, "y": 440 },
+            "size": { "width": 190, "height": 84 },
+            "shape": "process",
+            "id": "p9-simulators",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "9.0 Python Simulators\n(sensor02b, sensor01)",
+              "description": "Python sensor simulators on the laptop. sensor01 is simulated only when the web app is not in ESP32 mode. src/updater.py and its version file also run on the host.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "position": { "x": 625, "y": 155 },
+            "size": { "width": 190, "height": 90 },
+            "shape": "process",
+            "id": "p10-relay",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "10.0 TLS Relay\n(src/relay.py, :18883)",
+              "description": "Passes the still encrypted bytes from 192.168.137.1:18883 to 192.168.56.1:8883 while the web app is in ESP32 mode. Holds no keys.",
+              "outOfScope": false,
+              "hasOpenThreats": true,
+              "threats": [
+                {
+                  "id": "G15",
+                  "title": "Relay slots filled or hotspot jammed",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Denial of service",
+                  "description": "A hotspot client holds the relay connections or the Wi-Fi is jammed, so the board cannot send (MTSFB T-Sec-1; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: relay limits of 4 connections in total and 2 per address, TLS first byte check, relay open only in ESP32 mode, WPA2/WPA3 password. Gap: jamming cannot be prevented. Owner: Fadhil. Treatment and owner: proposed, to be agreed by the team."
+                }
+              ]
+            }
+          },
+          {
+            "position": { "x": 362, "y": 330 },
+            "size": { "width": 190, "height": 84 },
+            "shape": "process",
+            "id": "p11-hotspot",
+            "zIndex": 2,
+            "data": {
+              "type": "tm.Process",
+              "name": "11.0 Mobile Hotspot",
+              "description": "Wi-Fi access point and NAT of the laptop, WPA2/WPA3.",
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
             "shape": "flow",
             "id": "f1-sensor-mqtt",
             "zIndex": 3,
             "source": { "cell": "p1-sensors" },
-            "target": { "cell": "p2-mosquitto" },
+            "target": { "cell": "p10-relay" },
             "labels": [
-              { "attrs": { "text": { "text": "F1: MQTT/TLS :8883 mTLS (EC P-256 + ACL)" } } }
+              { "attrs": { "text": { "text": "F1: MQTT/TLS 1.2 mTLS :18883 over WPA2/WPA3 Wi-Fi (EC P-256 + ACL)" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F1: MQTT/TLS :8883 mTLS (EC P-256 + ACL)",
-              "protocol": "MQTT over TLS 1.2/1.3 (mTLS)",
+              "name": "F1: MQTT/TLS 1.2 mTLS :18883 over WPA2/WPA3 Wi-Fi (EC P-256 + ACL)",
+              "protocol": "MQTT over TLS 1.2 (mTLS) over WPA2/WPA3 Wi-Fi",
               "isEncrypted": true,
               "isPublicNetwork": false,
               "outOfScope": false,
@@ -442,7 +613,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "On-path attacker alters sensor readings between node and broker (MTSFB T-Sec-4; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
-                  "mitigation": "TLS with mutual authentication on :8883 and :8443, bridge schema and range validation, Node-RED implausible-value alert (SR-02, SR-03, SR-10). Gap: a compromised authorised sensor can still send plausible values. The comparison of two sensors (SR-13) is not in use yet."
+                  "mitigation": "TLS with mutual authentication on :8883 and :8443, bridge schema and range validation, Node-RED implausible-value alert (SR-02, SR-03, SR-10). Gap: a compromised authorised sensor can still send plausible values. The comparison of two sensors (SR-13) runs since 30 December 2026, tested with crafted readings."
                 },
                 {
                   "id": "G07",
@@ -543,11 +714,11 @@
             "source": { "cell": "p5-nginx" },
             "target": { "cell": "p6-mobius" },
             "labels": [
-              { "attrs": { "text": { "text": "F6: HTTP loopback 127.0.0.1:7579 (UFW blocked ext)" } } }
+              { "attrs": { "text": { "text": "F6: HTTP loopback 127.0.0.1:7579, no TLS (UFW blocked ext)" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F6: HTTP loopback 127.0.0.1:7579 (UFW blocked ext)",
+              "name": "F6: HTTP loopback 127.0.0.1:7579, no TLS (UFW blocked ext)",
               "protocol": "HTTP (loopback only)",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -563,11 +734,11 @@
             "source": { "cell": "p6-mobius" },
             "target": { "cell": "d3-mysql" },
             "labels": [
-              { "attrs": { "text": { "text": "F7: MySQL loopback 127.0.0.1:3306" } } }
+              { "attrs": { "text": { "text": "F7: MySQL loopback 127.0.0.1:3306, no TLS" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F7: MySQL loopback 127.0.0.1:3306",
+              "name": "F7: MySQL loopback 127.0.0.1:3306, no TLS",
               "protocol": "MySQL TCP (loopback only)",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -583,11 +754,11 @@
             "source": { "cell": "p6-mobius" },
             "target": { "cell": "p7-monitoring" },
             "labels": [
-              { "attrs": { "text": { "text": "F8: HTTP POST loopback :1880/onem2m/notify (ACP subs)" } } }
+              { "attrs": { "text": { "text": "F8: HTTP POST loopback :1880/onem2m/notify, no TLS (ACP subs)" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F8: HTTP POST loopback :1880/onem2m/notify (ACP subs)",
+              "name": "F8: HTTP POST loopback :1880/onem2m/notify, no TLS (ACP subs)",
               "protocol": "HTTP POST (loopback only)",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -603,11 +774,11 @@
             "source": { "cell": "p7-monitoring" },
             "target": { "cell": "d5-influxdb" },
             "labels": [
-              { "attrs": { "text": { "text": "F9: InfluxDB HTTP API (Docker private net :8086, Token)" } } }
+              { "attrs": { "text": { "text": "F9: InfluxDB HTTP API, Docker private net :8086, token, no TLS" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F9: InfluxDB HTTP API (Docker private net :8086, Token)",
+              "name": "F9: InfluxDB HTTP API, Docker private net :8086, token, no TLS",
               "protocol": "HTTP API (internal Docker private network)",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -657,8 +828,8 @@
             }
           },
           {
-            "position": { "x": 385, "y": 600 },
-            "size": { "width": 170, "height": 85 },
+            "position": { "x": 935, "y": 690 },
+            "size": { "width": 205, "height": 86 },
             "shape": "process",
             "id": "p8-control-panel",
             "zIndex": 2,
@@ -679,11 +850,11 @@
             "target": { "cell": "p8-control-panel" },
             "vertices": [{ "x": 1435, "y": 195 }, { "x": 1435, "y": 642 }],
             "labels": [
-              { "attrs": { "text": { "text": "F12: HTTP :8788 (loopback)" } } }
+              { "attrs": { "text": { "text": "F12: HTTP :8788 (loopback, no TLS)" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F12: HTTP :8788 (loopback)",
+              "name": "F12: HTTP :8788 (loopback, no TLS)",
               "protocol": "HTTP (loopback only)",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -717,13 +888,13 @@
             "id": "f14-panel-sensors",
             "zIndex": 3,
             "source": { "cell": "p8-control-panel" },
-            "target": { "cell": "p1-sensors" },
+            "target": { "cell": "p9-simulators" },
             "labels": [
-              { "attrs": { "text": { "text": "F14: local start/stop" } } }
+              { "attrs": { "text": { "text": "F14: process start/stop, local, no TLS" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F14: local start/stop",
+              "name": "F14: process start/stop, local, no TLS",
               "protocol": "Local process control",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -739,11 +910,11 @@
             "source": { "cell": "p8-control-panel" },
             "target": { "cell": "p3-bridge" },
             "labels": [
-              { "attrs": { "text": { "text": "F14: local start/stop" } } }
+              { "attrs": { "text": { "text": "F14: process start/stop, local, no TLS" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F14: local start/stop",
+              "name": "F14: process start/stop, local, no TLS",
               "protocol": "Local process control",
               "isEncrypted": false,
               "isPublicNetwork": false,
@@ -779,12 +950,268 @@
             "source": { "cell": "p8-control-panel" },
             "target": { "cell": "d6-laptop-archive" },
             "labels": [
-              { "attrs": { "text": { "text": "F16: security events (append)" } } }
+              { "attrs": { "text": { "text": "F16: security events, local file append, hash chain" } } }
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F16: security events (append)",
+              "name": "F16: security events, local file append, hash chain",
               "protocol": "Local file write",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f17-sensors-board",
+            "zIndex": 3,
+            "source": { "cell": "e3-sensors" },
+            "target": { "cell": "p1-sensors" },
+            "labels": [
+              { "attrs": { "text": { "text": "F17: GPIO 4 and 5, no protection" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F17: GPIO 4 and 5, no protection",
+              "protocol": "Single-wire digital signal on GPIO",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f18-relay-broker",
+            "zIndex": 3,
+            "source": { "cell": "p10-relay" },
+            "target": { "cell": "p2-mosquitto" },
+            "labels": [
+              { "attrs": { "text": { "text": "F18: same TLS bytes :8883 (TLS from board to broker)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F18: same TLS bytes :8883 (TLS from board to broker)",
+              "protocol": "TCP carrying the TLS 1.2 stream of F1",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f19-board-ntp",
+            "zIndex": 3,
+            "source": { "cell": "p1-sensors" },
+            "target": { "cell": "e4-ntp" },
+            "labels": [
+              { "attrs": { "text": { "text": "F19: NTP UDP 123, unauthenticated (via hotspot NAT)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F19: NTP UDP 123, unauthenticated (via hotspot NAT)",
+              "protocol": "NTP over UDP 123",
+              "isEncrypted": false,
+              "isPublicNetwork": true,
+              "isBidirectional": true,
+              "outOfScope": false,
+              "hasOpenThreats": true,
+              "threats": [
+                {
+                  "id": "G16",
+                  "title": "Spoofed or blocked NTP",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Tampering",
+                  "description": "NTP on UDP 123 is unauthenticated. A blocked server stops all readings; a spoofed one gives wrong timestamps (2x3=6 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: the firmware already lists three public servers. Planned: the laptop as the time source and a timestamp age check in the bridge. Owner: Amjad. Treatment and owner: proposed, to be agreed by the team."
+                }
+              ]
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f20-usb-serial",
+            "zIndex": 3,
+            "source": { "cell": "e5-usb-pc" },
+            "target": { "cell": "p1-sensors" },
+            "labels": [
+              { "attrs": { "text": { "text": "F20: USB serial 115200, no authentication" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F20: USB serial 115200, no authentication",
+              "protocol": "Serial 115200 baud over USB",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "isBidirectional": true,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f21-relay-panel",
+            "zIndex": 3,
+            "source": { "cell": "p10-relay" },
+            "target": { "cell": "p8-control-panel" },
+            "vertices": [{ "x": 610, "y": 215 }, { "x": 610, "y": 760 }],
+            "labels": [
+              { "attrs": { "text": { "text": "F21: HTTP loopback :8788 mode poll, no TLS" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F21: HTTP loopback :8788 mode poll, no TLS",
+              "protocol": "HTTP loopback",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f22-wifi-join",
+            "zIndex": 3,
+            "source": { "cell": "p1-sensors" },
+            "target": { "cell": "p11-hotspot" },
+            "labels": [
+              { "attrs": { "text": { "text": "F22: Wi-Fi join, WPA2/WPA3 password" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F22: Wi-Fi join, WPA2/WPA3 password",
+              "protocol": "IEEE 802.11 with WPA2/WPA3",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f23-sim-mqtt",
+            "zIndex": 3,
+            "source": { "cell": "p9-simulators" },
+            "target": { "cell": "p2-mosquitto" },
+            "vertices": [{ "x": 862, "y": 482 }, { "x": 862, "y": 230 }],
+            "labels": [
+              { "attrs": { "text": { "text": "F23: MQTT/TLS 1.2 mTLS :8883 (sensor certificates)" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F23: MQTT/TLS 1.2 mTLS :8883 (sensor certificates)",
+              "protocol": "MQTT over TLS 1.2 (mTLS)",
+              "isEncrypted": true,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f24-board-nvs",
+            "zIndex": 3,
+            "source": { "cell": "p1-sensors" },
+            "target": { "cell": "d1-device-store" },
+            "labels": [
+              { "attrs": { "text": { "text": "F24: internal flash read and write (NVS), not encrypted" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F24: internal flash read and write (NVS), not encrypted",
+              "protocol": "ESP32 NVS",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "isBidirectional": true,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f25-broker-log",
+            "zIndex": 3,
+            "source": { "cell": "p2-mosquitto" },
+            "target": { "cell": "d2-broker-log-pki" },
+            "vertices": [{ "x": 900, "y": 215 }, { "x": 900, "y": 484 }],
+            "labels": [
+              { "attrs": { "text": { "text": "F25: log write, local file, no TLS" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F25: log write, local file, no TLS",
+              "protocol": "Local file write",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f26-log-read",
+            "zIndex": 3,
+            "source": { "cell": "d2-broker-log-pki" },
+            "target": { "cell": "p4-win-logshipper" },
+            "labels": [
+              { "attrs": { "text": { "text": "F26: log read, local file, no TLS" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F26: log read, local file, no TLS",
+              "protocol": "Local file read",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f27-nginx-log",
+            "zIndex": 3,
+            "source": { "cell": "p5-nginx" },
+            "target": { "cell": "d4-nginx-log" },
+            "labels": [
+              { "attrs": { "text": { "text": "F27: JSON log write, local file, no TLS" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F27: JSON log write, local file, no TLS",
+              "protocol": "Local file write",
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "outOfScope": false,
+              "hasOpenThreats": false,
+              "threats": []
+            }
+          },
+          {
+            "shape": "flow",
+            "id": "f28-log-mount",
+            "zIndex": 3,
+            "source": { "cell": "d4-nginx-log" },
+            "target": { "cell": "p7-monitoring" },
+            "labels": [
+              { "attrs": { "text": { "text": "F28: read-only mount /logs/nginx, local, no TLS" } } }
+            ],
+            "data": {
+              "type": "tm.Flow",
+              "name": "F28: read-only mount /logs/nginx, local, no TLS",
+              "protocol": "Read-only bind mount",
               "isEncrypted": false,
               "isPublicNetwork": false,
               "outOfScope": false,
@@ -797,6 +1224,6 @@
     ],
     "diagramTop": 1,
     "reviewer": "Fadhil 'Imran bin Abd. Ghani",
-    "threatTop": 14
+    "threatTop": 21
   }
 }
