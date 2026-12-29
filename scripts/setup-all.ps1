@@ -9,7 +9,7 @@
     - vm:         Ubuntu 24.04.5 LTS VM (fixed 2048 MB RAM, 3 vCPUs, default paravirt, NAT + Host-Only 192.168.56.10)
     - platform:   Mobius 3.0.1 + MySQL 8.0 (127.0.0.1:3306) + nginx mTLS 8443 + UFW/fail2ban/SSH/RBAC + ACPs + logshipper
     - monitoring: Docker Compose (InfluxDB 2.7 30d, Node-RED 5, Grafana 11.4.0 + RBAC), daily encrypted backup timer, SSH port-forwards, Control Panel
-    - verify:     Non-destructive health, unit tests, and idempotency checks against host & VM
+    - verify:     Non-destructive port checks and unit tests
 
 .EXAMPLE
   .\scripts\setup-all.ps1 -Phase all -DryRun
@@ -306,7 +306,7 @@ function Invoke-VmPhase {
     }
 
     Invoke-Action "Run unattended Ubuntu 24.04.5 autoinstall via scripts/install-ubuntu.ps1" {
-        & (Join-Path $Root 'scripts\install-ubuntu.ps1') -IsoPath $isoPath
+        & (Join-Path $Root 'scripts\install-ubuntu.ps1') -IsoPath $isoPath -VmName $VmName
     }
 }
 

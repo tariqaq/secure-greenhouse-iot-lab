@@ -41,7 +41,7 @@ This canonical numbering (`A1–A12`) aligns with `docs/PROPOSAL_SMART_GREENHOUS
 
 | ID | Asset | Type | Location | C | I | A | Why it matters |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **A1** | CA & leaf X.509 certificates and private keys | Credential | Host `.local/pki/` (offline CA key); VM `/etc/greenhouse/pki/` (leaf keys only) | H | H | M | Theft or compromise lets an attacker impersonate any sensor, bridge, or platform service across MQTT `:8883` and HTTPS `:8443`. |
+| **A1** | CA & leaf X.509 certificates and private keys | Credential | Host `.local/pki/` (CA key encrypted, on the laptop only); VM `/etc/greenhouse/pki/` (leaf keys only) | H | H | M | Theft or compromise lets an attacker impersonate any sensor, bridge, or platform service across MQTT `:8883` and HTTPS `:8443`. |
 | **A2** | Greenhouse temperature & humidity telemetry | Data | MQTT `greenhouse/+/telemetry`, Mobius `/Mobius/*/telemetry`, MySQL, InfluxDB | L | H | M | Spoofed, tampered, or missing readings mislead growers on heat stress, condensation, or crop health. |
 | **A3** | Windows host, Ubuntu 24.04 VM & firewall rules | Device / Infra | Windows Host `192.168.56.1` & Ubuntu VM `192.168.56.10` (`2048 MB / 3 vCPU`) | M | H | H | Weak host/VM hardening or UFW rules expose internal services (`7579`, `3306`) and enable lateral movement. |
 | **A4** | Sensor simulator/firmware code & update signing keys | Software / Firmware | Host `src/simulator.py`, `src/updater.py`; ECDSA signing key in `.local/` | M | H | M | Malicious modification or version rollback lets an attacker inject false readings or disable security checks. |
@@ -74,7 +74,7 @@ This canonical numbering (`A1–A12`) aligns with `docs/PROPOSAL_SMART_GREENHOUS
 
 ## 5. Part E — Complete MTSFB Table 14 Control Selection (`1–29`)
 
-All 22 entries of **MTSFB TC GXXX:2026 Table 14** evaluated (`15` selected = **Yes**, `7` excluded/deferred = **No**):
+All 22 entries of **MTSFB TC GXXX:2026 Table 14** evaluated (`16` selected = **Yes**, `6` excluded = **No**):
 
 | No | Category | SSP Control | Applies? (Y/N) | Justification / Planned & Implemented Countermeasure |
 | --- | --- | --- | --- | --- |

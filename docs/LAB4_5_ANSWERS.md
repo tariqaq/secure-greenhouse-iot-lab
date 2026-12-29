@@ -187,7 +187,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
 
 ### 3.1 Monitor-Only Scope & Implemented Lab 5A Capabilities
 
-Per `docs/GREENHOUSE_DESIGN.md`, the Smart Greenhouse project is an **advisory temperature and humidity monitoring system** and intentionally **does not operate physical actuators** (irrigation valves, fans, heaters) to avoid safety hazards. Accordingly, the standalone classroom smart-bulb exercise (`bulb.py` and `IIB20804_Lab5A_oneM2M_DevGuide.postman_collection.json` in `mainfiles/vle_iot/Lab 5A files-20261215/`) was retained strictly as course reference material rather than deployed onto the greenhouse CSE.
+Per `docs/GREENHOUSE_DESIGN.md`, the Smart Greenhouse project is an **advisory temperature and humidity monitoring system** and intentionally **does not operate physical actuators** (irrigation valves, fans, heaters) to avoid safety hazards. Accordingly, the standalone classroom smart-bulb exercise (`bulb.py` and `IIB20804_Lab5A_oneM2M_DevGuide.postman_collection.json` in `mainfiles/vle_iot/Lab 5A files-20261215/`) was run on a separate throwaway VM on 30 December 2026 (section 3.1a) and never on the greenhouse CSE.
 
 At the same time, the core **oneM2M Application Developer Guide (TR-0025 / Lab 5A)** resource-management patterns are **live-implemented and verified** on the hardened greenhouse Mobius 3.0.1 IN-CSE (`deploy/platform/provision_resources.py`, `tests/test_provisioning.py`, `scripts/verify-platform.py`):
 
@@ -198,16 +198,35 @@ At the same time, the core **oneM2M Application Developer Guide (TR-0025 / Lab 5
 3. **ACP Protection on Groups and Containers:**  
    `/Mobius/grpLatest` and all telemetry containers enforce `/Mobius/telemetry-acp` (`Cdashboard` `acop=34`, `Cbridge` `acop=1`, `Cadmin` `acop=63`; unauthorized writes/deletes/ACP tampering return `403 / 4103`).
 
-The standalone bulb exercise (Parts A to E), the Postman/Newman run and the Part F before/after table were **not done**.
+### 3.1a Bulb exercise (Parts A to F, 30 December 2026)
 
-### 3.1a Part F Questions (answered for the design, not from a bulb run)
+Run on a throwaway VM with an open Mobius 3.0.1 on MySQL. Difference from the sheet: both `bulb.py` programs ran on the VM, not on a laptop. Evidence: `.local/evidence/lab5a-2026-12-30/`.
 
-1. **Why must the bulb, not the user application, create and attach this ACP?** The containers belong to the bulb, and only their creator may attach an ACP to them. The originator in `pvs` controls the policy. If that were the user application, it could give itself more rights or lock the bulb out of its own containers.
-2. **Which `acop` lets a dashboard read the status but never send a command?** 2 (RETRIEVE), or 34 (RETRIEVE 2 + DISCOVER 32) when it also has to find the bulb. Without CREATE (1) it cannot write a command.
-3. **The request that protects bulb1** (written, not run), both steps as `X-M2M-Origin: Cbulb1`:
+| Checkpoint | Result | File |
+| --- | --- | --- |
+| B | Both bulbs registered, five `2001` each | `B_two_bulbs.png` |
+| C | 2.1 returns both status containers, 2.2 both control containers, 3.1 `off` | `C_discovery.png` |
+| D | One request returns both containers (5.1) and both latest states (5.2) | `D_fanout.png` |
+| E | Single and group commands switch the bulbs, `2001` for each member | `E1_switch_commands.png`, `E2_bulbs_on_off.png` |
+| Newman | 28 requests, 32 of 32 assertions, two complete runs | `Newman_result.png`, `newman1.json`, `newman2.json` |
+
+**Part F, own results:**
+
+| Request | Before the ACP | After the ACP |
+| --- | --- | --- |
+| 7.1 / 8.1 `Cintruder` creates a command in `bulb2/control` | `201 / 2001`, the light switched | `403 / 4103` |
+| 7.2 / 8.2 `Cintruder` discovers containers | Both containers of both bulbs, and two sensor containers left from Lab 1 | `bulb2` hidden, the other four visible |
+| 8.3 `CuserApp` group command | `2001` for each member | `2001` for each member |
+
+### 3.1b Part F Questions
+
+1. **Why must the bulb, not the user application, create and attach this ACP?** The containers belong to the bulb, and the originator in `pvs` controls the policy. If that were the user application, it could give itself more rights or lock the bulb out of its own containers. Tested: with `acpiAttachPolicy open`, the default of Mobius, `CuserApp` could create an ACP inside `bulb1` and attach one to `bulb1/status` (`2001`, `2004`). The project uses `creator`, so only the owner of a container can attach an ACP.
+2. **Which `acop` lets a dashboard read the status but never send a command?** 2 (RETRIEVE), or 34 (RETRIEVE 2 + DISCOVER 32) when it also has to find the bulb. Without CREATE (1) it cannot write a command. Tested with 34: read `2000`, command `4103`.
+3. **The request that protects bulb1**, both steps as `X-M2M-Origin: Cbulb1`:
    - `POST /Mobius/bulb1` with `Content-Type: application/json;ty=1` and `{"m2m:acp":{"rn":"acp-bulb1","pv":{"acr":[{"acor":["Cbulb1"],"acop":63},{"acor":["CuserApp"],"acop":35}]},"pvs":{"acr":[{"acor":["Cbulb1"],"acop":63}]}}}`
    - `PUT /Mobius/bulb1/control` and `PUT /Mobius/bulb1/status` with `{"m2m:cnt":{"acpi":["Mobius/bulb1/acp-bulb1"]}}`
-4. **What stops an attacker who sends `X-M2M-Origin: CuserApp`?** Mutual TLS: nginx binds the certificate name to the originator and refuses a mismatch with 403.
+   - Tested: `Cintruder` got `2001` before and `4103` after, `CuserApp` still `2001` (`F_question3_bulb1_acp.png`). The tested ACP also had a rule for the dashboard of question 2.
+4. **What stops an attacker who sends `X-M2M-Origin: CuserApp`?** Mutual TLS: nginx binds the certificate name to the originator and refuses a mismatch with 403. On the open test server nothing stopped it: the same client got `4103` as `Cintruder` and `2001` as `CuserApp`.
 
 ### 3.2 Blueprint for Future Greenhouse Actuator Extension (Lab 5A Part G)
 

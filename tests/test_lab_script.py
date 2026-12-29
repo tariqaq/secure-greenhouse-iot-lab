@@ -586,12 +586,15 @@ class SetupAllTests(Base):
 
         # An interrupted download is not used
         iso = self.tmp / "downloads" / "ubuntu-24.04.5-live-server-amd64.iso"
-        mocks = (f"$DryRun=$false;$LocalDir='{self.tmp}';$VBoxManage='Z:/none';$UbuntuIsoUrl='u';function Get-HostOnlyName{{throw 'create vm'}};"
+        mocks = (f"$DryRun=$false;$LocalDir='{self.tmp}';$VBoxManage='Z:/none';$UbuntuIsoUrl='u';function Get-HostOnlyName{{'a'}};function Invoke-VBox{{}};$Root='{self.tmp}';$VmName='test-vm';"
                  "function Invoke-WebRequest($Uri,$OutFile,[switch]$UseBasicParsing){Set-Content -LiteralPath $OutFile 'part';%s};"
                  "try{Invoke-VmPhase}catch{'STOP '+$_.Exception.Message}")
         self.assertIn("STOP connection lost", functions(mocks % "throw 'connection lost'", SETUP_ALL)[1])
         self.assertFalse(iso.exists())
-        self.assertIn("STOP create vm", functions(mocks % "", SETUP_ALL)[1])
+        # The autoinstall gets the VM that was asked for, not the one of the lab
+        (self.tmp / "scripts").mkdir(exist_ok=True)
+        (self.tmp / "scripts" / "install-ubuntu.ps1").write_text("param($IsoPath, $VmName) Write-Host \"INSTALL $VmName\"")
+        self.assertIn("INSTALL test-vm", functions(mocks % "", SETUP_ALL)[1])
         self.assertTrue(iso.exists())
 
 

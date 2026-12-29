@@ -1,6 +1,6 @@
 # Resume Runbook — Current Verified Checkpoint
 
-**STATUS: Labs 1–7 are built and run, since 30 December 2026 with a real ESP32-S3. Some sheet items are only partly met, and the Lab 5A bulb exercise is not done: `docs/LAB_AUDIT_REPORT.md`.**  
+**STATUS: Labs 1–7 are built and run, since 30 December 2026 with a real ESP32-S3. Some sheet items are only partly met: `docs/LAB_AUDIT_REPORT.md`. If the VM hangs: `docs/VM_RECOVERY.md`.**  
 Updated: 30 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
 
 ---

@@ -146,7 +146,7 @@
                   "status": "Open",
                   "severity": "High",
                   "type": "Tampering",
-                  "description": "A person with the board flashes own firmware. No signature or rollback check runs on the ESP32 (MTSFB T-Sec-2; 3x5=15 High). Likelihood and impact: proposed, to be agreed by the team.",
+                  "description": "A person with the board flashes own firmware with esptool over USB, which goes around the signature and rollback check of the board updates (MTSFB T-Sec-2; 3x5=15 High). Likelihood and impact: proposed, to be agreed by the team.",
                   "mitigation": "Reduce: signed updates with rollback check on the board (30 December 2026). Planned: Secure Boot V2 and flash encryption, both off. Owner: Dasuki. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
@@ -171,7 +171,7 @@
                   "status": "Open",
                   "severity": "High",
                   "type": "Information disclosure",
-                  "description": "Extraction of sensor02 private key from stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
+                  "description": "Extraction of the device private key from a stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
                   "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead)."
                 }
               ]
@@ -398,12 +398,12 @@
                 },
                 {
                   "id": "G21",
-                  "title": "Silent sensor raises no alert",
+                  "title": "Silent sensor is not noticed",
                   "status": "Open",
                   "severity": "Low",
                   "type": "Denial of service",
-                  "description": "The board or a sensor stops and no alert is raised; the web app only shows awaiting after 30 s (SR-13; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce (planned): a stale-reading alert rule in Node-RED. Owner: Fadhil. Treatment and owner: proposed, to be agreed by the team."
+                  "description": "The board or a sensor stops and nobody notices; the web app shows the board as awaiting after 30 s (SR-13; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
+                  "mitigation": "Reduce: sensor-stale after two minutes without readings, sensor-mismatch when the second sensor does not answer (30 December 2026). Owner: Fadhil. Treatment and owner: proposed, to be agreed by the team."
                 }
               ]
             }

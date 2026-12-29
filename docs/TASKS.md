@@ -73,7 +73,9 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Revocation drill with the board certificate, readings back after 8 s (30 December 2026).
 - [x] Signed firmware updates with rollback check on the board (`scripts/update_esp32.py`, 30 December 2026).
 - [x] Other Windows services blocked for the two lab networks (30 December 2026).
-- [ ] Lab 5A: bulb exercise, Newman run and Part F table on a separate, permissive Mobius. Never loosen the project Mobius for it.
+- [x] Lab 5A: bulb exercise, Newman run and Part F table on a throwaway VM (30 December 2026). Never loosen the project Mobius for it.
+- [x] Lab 1: missing screenshots, Wireshark capture and full scans recreated on the throwaway VM (30 December 2026).
+- [ ] Web app: mark zone B everywhere as virtual simulator data, bold "ESP32", 3D view with the DHT11 as cross-check of the DHT22 instead of as the zone B sensor.
 - [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`), opens the JSON in Threat Dragon and exports the Lab 6 PDF.
 - [ ] Scan the laptop from a second device on the hotspot.
 - [ ] Presentation PDF: export again, `SCRIPT.md` and `deck.html` now describe the ESP32.

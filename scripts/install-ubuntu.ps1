@@ -1,4 +1,4 @@
-param([string]$IsoPath)
+param([string]$IsoPath, [string]$VmName = 'iot_ubuntu_server')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $privateDir = Join-Path $root '.local'
@@ -57,5 +57,5 @@ autoinstall:
 $templatePath = Join-Path $privateDir 'autoinstall-template.yaml'
 [IO.File]::WriteAllText($templatePath, $template.Replace('PUBLIC_KEY_PLACEHOLDER', $pub))
 $ErrorActionPreference = 'Continue'  # VBoxManage reports progress on stderr, which PowerShell 5.1 would treat as an error
-& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install iot_ubuntu_server "--iso=$IsoPath" '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended24-" '--start-vm=gui' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
+& 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe' unattended install $VmName "--iso=$IsoPath" '--user=labadmin' "--user-password-file=$passwordFile" '--hostname=greenhouse.lab' '--locale=en_US' '--country=MY' '--time-zone=Asia/Kuala_Lumpur' '--no-install-additions' "--script-template=$templatePath" "--auxiliary-base-path=$privateDir\unattended24-" '--start-vm=gui' 2>&1 | ForEach-Object { if ($_ -match '(?i)password\s*=') { '[credential line redacted]' } else { $_ } }
 if ($LASTEXITCODE) { throw 'VirtualBox unattended install failed' }
