@@ -227,4 +227,80 @@ assert(queryOf('Access denials by identity').includes('group(columns: ["identity
 assert(queryOf('Device inventory (last seen)').includes('r.source != "unknown"'));
 for (const type of ['acl_denied', 'cse_denied', 'tls_cert_rejected']) assert(queryOf('Auth failures/min by type').includes(`r.type == "${type}"`));
 
+// 13. sensor-mismatch: DHT22 (temperature, hum) against DHT11 (temp2, hum2)
+const gap = +code.match(/^const HUM_GAP = ([\d.]+);$/m)[1];
+const dht = { temperature: 24.3, hum: 48.5 };
+const good = { ...dht, temp2: 24.3, hum2: 48.5 - gap };
+const bad = { ...good, temp2: 28.1 };
+const read = (payload, device = 'sensor01') => run(payload, { topic: `greenhouse/${device}/telemetry` }).payload;
+const mismatch = (payload, device) => {
+  const match = read(payload, device).match(/^alerts,rule=sensor-mismatch,.*$/m);
+  return match ? match[0] : null;
+};
+const reads = (n, payload, device) => Array.from({ length: n }, () => Boolean(mismatch(payload, device)));
+const line = detail => `alerts,rule=sensor-mismatch,severity=warning,source=sensor01 count=1i,detail="${detail}"`;
+const third = [false, false, true];
+// Third bad reading in a row, then once
+state = {}; now = 0;
+assert.deepStrictEqual([mismatch(bad), mismatch(bad)], [null, null]);
+const first = read(bad);
+assert(first.includes(line('temperature 24.3/28.1 C')));
+assert(first.includes('security_alert,rule=sensor_mismatch,source=sensor01 count=1i'));
+assert(!reads(20, bad).includes(true));
+// Armed again after three good readings, not after two
+assert(!reads(2, good).includes(true));
+assert(!reads(3, bad).includes(true));
+assert(!reads(3, good).includes(true));
+assert.deepStrictEqual(reads(3, bad), third);
+// Or one hour later
+now += 3599999;
+assert(!mismatch(bad));
+now += 1;
+assert(mismatch(bad));
+assert(!mismatch(bad));
+// A good reading breaks the row
+state = {};
+assert(![bad, bad, good, bad, bad].some(p => mismatch(p)));
+// Missing or not finite second sensor: no alert, the row starts again
+for (const broken of [dht, { ...bad, temp2: undefined }, { ...bad, hum2: undefined }, { ...bad, temp2: NaN }, { ...bad, hum2: Infinity }, { ...bad, temp2: null }, { ...bad, hum2: '20' }]) {
+  state = {};
+  assert(!reads(2, bad).includes(true));
+  assert(!reads(5, broken).includes(true));
+  assert.deepStrictEqual(reads(3, bad), third);
+}
+// A dropout does not arm the rule again
+reads(5, dht);
+assert(!reads(3, bad).includes(true));
+// State per device, source from the topic
+state = {};
+reads(2, bad);
+assert(!reads(2, { ...bad, device: 'sensor01' }, 'sensor02').includes(true));
+assert(mismatch(bad));
+assert(mismatch(bad, 'sensor02').includes('source=sensor02 '));
+// Limits: 2.0 C and 10 % RH from the gap are still good
+for (const [pair, expected] of [
+  [{ temperature: 24.1, temp2: 22.1 }, false], [{ temperature: 22.1, temp2: 24.1 }, false],
+  [{ temperature: 24.2, temp2: 22.1 }, true], [{ temperature: 22.1, temp2: 24.2 }, true],
+  [{ hum: 48.3, hum2: 48.3 - gap - 10 }, false], [{ hum: 48.3, hum2: 48.3 - gap + 10 }, false],
+  [{ hum: 48.3, hum2: 48.3 - gap - 10.1 }, true], [{ hum: 48.3, hum2: 48.3 - gap + 10.1 }, true]
+]) {
+  state = {};
+  assert.strictEqual(reads(3, { ...good, ...pair })[2], expected, JSON.stringify(pair));
+}
+state = {};
+reads(2, { ...good, hum2: 20 - 10 });
+assert(read({ ...good, hum2: 20 - 10 }).includes(line(`humidity 48.5/10.0 %`)));
+// Defense Check reading of 99.9 C has no temp2: implausible-value only
+state = {};
+for (let i = 0; i < 3; i++) {
+  const out = read({ device: 'sensor01', temperature: 99.9, hum: 55 });
+  assert(out.includes('rule=implausible-value') && !out.includes('sensor-mismatch'));
+}
+// Without temp2 the lines are those of the stored event alone
+state = {};
+assert.deepStrictEqual(read({ device: 'sensor01', ...dht }).split('\n'), [
+  'secevents,type=telemetry,source=sensor01,identity=sensor01,layer=device count=1i,detail="temp=24.3 hum=48.5"',
+  'security_event,type=telemetry,source=sensor01,layer=device count=1i'
+]);
+
 console.log('Monitoring function checks passed');
