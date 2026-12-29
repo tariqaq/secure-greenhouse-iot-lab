@@ -494,6 +494,17 @@ body.panel-offline:not([data-tab="live"]) .nav-off {
   text-overflow: ellipsis;
 }
 
+/* "Virtual sim offline" stays on one line in the narrow hero cards */
+@media (max-width: 430px) {
+  .bm-head { gap: 6px; }
+  .bm-head .bm-sub { font-size: 10.5px; }
+}
+
+/* The word ESP32 in a label */
+.hw {
+  font-weight: 700;
+}
+
 .bm-sub.ok {
   color: var(--ok);
 }

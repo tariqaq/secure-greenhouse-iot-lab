@@ -88,10 +88,10 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 | `bridge` | Bridge output, already read by the panel | `forwarded` | `rejected or failed`, with its reason. `denied` if nginx or Mobius answered `400`, `403` or `429`, otherwise `failed` |
 | `platform` | New lines of nginx `onem2m.json`, over the open SSH session | `201` with RSC `2001` | `400` without certificate or with a refused one, `403` origin mismatch, `429` rate limit, RSC `4103` |
 | `host` | MQTT topic `secmon/greenhouse/events` | none | SSH failure, UFW block, fail2ban ban |
-| `alert` | `docker logs -f` of Node-RED, over the same SSH session | none | `brute-force`, `acp-changed`, `implausible-value`, `rate-anomaly`, `disk-full` |
+| `alert` | `docker logs -f` of Node-RED, over the same SSH session | none | `brute-force`, `acp-changed`, `implausible-value`, `rate-anomaly`, `disk-full`, `sensor-mismatch`, `sensor-stale` |
 
 - The panel subscribes to MQTT with the existing `dashboard` certificate and its own client ID. The ACL already allows it.
-- The same subscription reads `greenhouse/+/telemetry`, so in ESP32 mode the panel can show real readings. This part of `SR-13` stays unverified until the board is connected.
+- The same subscription reads `greenhouse/+/telemetry`, so in ESP32 mode the panel can show real readings. Tested with the board on 30 December 2026.
 - One TLS failure writes several log lines. It counts once. The address comes from the matching `disconnected` line.
 - The log is read from its end at start, and the reader survives truncation and rotation.
 - If a source is down, its stage reports `offline`. Nothing is invented to fill the gap.

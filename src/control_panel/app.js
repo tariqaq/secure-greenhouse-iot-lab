@@ -152,6 +152,12 @@
     if (el) el.textContent = text;
   }
 
+  // Writes a label with the word ESP32 in bold, only when it changed
+  function setHw(el, text) {
+    const html = esc(text).replace(/ESP32/g, '<b class="hw">ESP32</b>');
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function setDot(id, tone) {
     const el = document.getElementById(id);
     if (el) el.className = `dot ${tone}`;
@@ -883,7 +889,7 @@
       document.getElementById(`hero-${short}-hum`).innerHTML = `--.-% <span class="bm-unit">RH</span>`;
       setTxt(`val-${short}`, "--.-°C · --.-%");
       const sub = document.getElementById(`hero-${short}-sub`);
-      sub.textContent = "offline";
+      sub.textContent = short === "s02b" ? "Virtual sim offline" : "offline";
       sub.className = "bm-sub";
     }
     setTxt("val-bridge", "--");
@@ -891,7 +897,7 @@
       document.getElementById(`row-${short}`).classList.add("is-offline");
       setDot(`dot-${short}`, "down");
       const badge = document.getElementById(`badge-${short}`);
-      badge.textContent = "offline";
+      badge.textContent = short === "s02b" ? "Virtual sim offline" : "offline";
       badge.className = "row-state";
       const sw = document.getElementById(`sw-${short}`);
       sw.checked = false;
@@ -920,6 +926,7 @@
       brokerUp: false,
       vmOnline: false,
       nginxUp: false,
+      sensor01: { check: null },
       pipelineStatus: "panel_offline",
     });
   }
@@ -941,7 +948,7 @@
     const subText = document.getElementById("sub-text");
     if (hl) hl.textContent = st.headline;
     if (subDot) subDot.className = `dot ${st.tone}`;
-    if (subText) subText.textContent = st.sub;
+    if (subText) setHw(subText, st.sub);
 
     // Hero per-sensor metrics (plain understated monospace live/offline text)
     const heroSpecs = [
@@ -967,14 +974,11 @@
       }
       if (subEl) {
         if (spec.isHw) {
-          subEl.textContent = spec.active ? "ESP32 live" : "ESP32 awaiting";
+          setHw(subEl, spec.active ? "ESP32 live" : "ESP32 awaiting");
           subEl.className = `bm-sub ${spec.active ? "ok" : "lag"}`;
-        } else if (spec.active) {
-          subEl.textContent = "live";
-          subEl.className = "bm-sub ok";
         } else {
-          subEl.textContent = "offline";
-          subEl.className = "bm-sub";
+          setHw(subEl, spec.active ? "Virtual sim live" : "Virtual sim offline");
+          subEl.className = spec.active ? "bm-sub ok" : "bm-sub";
         }
       }
     }
@@ -1070,14 +1074,14 @@
         if (val) val.textContent = brCounts;
       } else {
         let tone = item.active ? "ok" : "down";
-        let label = item.active ? "live" : "offline";
+        let label = item.active ? "Virtual sim live" : "Virtual sim offline";
         if (item.hwLocked) {
           tone = item.active ? "ok" : "lag";
           label = item.active ? "ESP32 live" : "ESP32 awaiting";
         }
         if (dot) dot.className = `dot ${tone}`;
         if (badge) {
-          badge.textContent = label;
+          setHw(badge, label);
           badge.className = `row-state${item.active ? " ok" : (item.hwLocked ? " lag" : "")}`;
         }
         if (val) {
@@ -1086,6 +1090,11 @@
             ? `${Number(t.temperature).toFixed(1)}°C · ${Number(t.hum).toFixed(1)}%`
             : "--.-°C · --.-%";
         }
+      }
+
+      if (item.key === "sensor01") {
+        const zone = rowEl?.querySelector(".row-s");
+        if (zone) setHw(zone, item.hwLocked ? "Zone A · DHT22, checked by DHT11" : "Zone A");
       }
 
       if (sw) {
@@ -1186,6 +1195,7 @@
       nginxUp: st.nginxUp && !st.undelivered,
       mode: d.mode || "virtual",
       telemetry: d.telemetry || {},
+      sensor01: { check: d.telemetry?.sensor01?.check || null },
       pipelineStatus: st.pipelineStatus,
       bridge: br,
       processes: procs,

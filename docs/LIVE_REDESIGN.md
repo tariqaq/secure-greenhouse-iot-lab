@@ -133,19 +133,20 @@ Published: smaller heading, Events 14 px from the edge, Defense Checks below the
 
 - LAN viewing and the viewer mode are removed.
 
-### Sensors in the model (user, 24 December 2026)
+### Sensors in the model (user, 24 December 2026; changed 30 December 2026)
 
-The data starts at the real sensors of the cardboard model. There are no other sensor devices in the greenhouse.
+Zone A starts at the real sensor of the cardboard model. Zone B has no hardware: it starts at a drawn outline of a virtual sensor that floats above the floor. The DHT11 is the backup check of the DHT22 and has no lane.
 
 | Lane | Source in the 3D view |
 |---|---|
 | `sensor01`, Zone A | DHT22 (white) in the floor hole |
-| `sensor02b`, Zone B | DHT11 (blue) in the floor hole |
+| `sensor02b`, Zone B | Virtual sensor, drawn beside the floor hole |
+| none (backup check) | DHT11 (blue) in the floor hole, dashed link to the DHT22 |
 
-- Status lights, pulses, labels, arcs and the Zone A / Zone B cameras use the positions of these two sensors (`anchors.dht22`, `anchors.dht11`).
+- Status lights, pulses, labels, arcs and the Zone A / Zone B cameras use the DHT22 (`anchors.dht22`) and the virtual sensor. The DHT11 label shows only while the board runs.
 - Each arc rises straight up from its sensor. The floating posts above the planters are gone. A thin line leads from each Zone label to its sensor, and no label covers the sign "Smart Greenhouse".
 - The board stands 0.6 cm higher than before in the model, so that both sensors show above the floor.
-- The mapping is one table in `scene3d.js`, so it can change together with the hardware plan. Today both lanes carry simulated readings. The plan for `SR-13` lets the ESP32 with both sensors replace `sensor01` only.
+- The mapping is one table in `scene3d.js`, so it can change together with the hardware plan. Since 30 December 2026 the ESP32 with both sensors can replace `sensor01`; `sensor02b` stays a simulator.
 
 ## 3. Interface between the parts
 
@@ -189,7 +190,6 @@ Measured in headless Chrome on the RTX 4060 at 1600x830.
 ## 6. Not tested
 
 - Integrated GPUs (the laptop runs in NVIDIA-only mode)
-- The board in ESP32 mode with real readings
 - A real touch screen
 - Brave in a visible window
 - Reduced motion for collapsing Events

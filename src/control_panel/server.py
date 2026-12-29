@@ -313,7 +313,7 @@ class ProcessManager:
         }
         self._log("system", "Control panel initialized")
 
-    def _log(self, source: str, message: str):
+    def _log(self, source: str, message: str, data_source: str = "virtual"):
         now_ts = time.time()
         entry = f"{local_now_hms()} [{source}] {message}"
         self.logs.append(entry)
@@ -324,9 +324,10 @@ class ProcessManager:
                 "source": source,
                 "message": message,
                 "raw": entry,
+                "data_source": data_source,
             })
 
-    def _record_telemetry_locked(self, target: str, parsed: dict) -> dict:
+    def _record_telemetry_locked(self, target: str, parsed: dict, source: str = "virtual") -> dict:
         now_ts = time.time()
         raw_ts = parsed.get("ts")
         try:
@@ -344,6 +345,7 @@ class ProcessManager:
             "hum": parsed.get("hum"),
             "unit": parsed.get("unit", "C"),
             "bridge_running": bridge_running,
+            "source": source,
         }
         self.telemetry[target] = {
             "temperature": reading["temperature"],
@@ -353,6 +355,8 @@ class ProcessManager:
             "zone": zone,
             "last_seen_ts": now_ts,
         }
+        if target == "sensor01":
+            self.telemetry[target]["check"] = parsed.get("check")
         self.last_seen_ts[target] = now_ts
         self.telemetry_history.append(reading)
         return reading
@@ -369,14 +373,19 @@ class ProcessManager:
             src_dir = str(REPO_ROOT / "src")
             if src_dir not in sys.path:
                 sys.path.append(src_dir)
-            from bridge import validate_payload
+            from bridge import is_number, validate_payload
             data = validate_payload(topic, payload, {"sensor01"})
         except (ImportError, ValueError):
             return
+        # validate_payload drops the DHT11 values, so read them from the raw message
+        extra = json.loads(payload)
+        temp2, hum2 = extra.get("temp2"), extra.get("hum2")
+        if is_number(temp2) and is_number(hum2) and -40 <= temp2 <= 80 and 0 <= hum2 <= 100:
+            data["check"] = {"temperature": temp2, "hum": hum2}
         with self.lock:
             if self.mode == "esp32":
-                self._record_telemetry_locked("sensor01", data)
-                self._log("sensor01", f"T={data['temperature']}C H={data['hum']}%")
+                self._record_telemetry_locked("sensor01", data, "esp32")
+                self._log("sensor01", f"T={data['temperature']}C H={data['hum']}%", "esp32")
 
     def clear_logs(self, stream: str = "all"):
         with self.lock:
@@ -441,6 +450,8 @@ class ProcessManager:
             if not line:
                 continue
             with self.lock:
+                if target == "sensor01" and self.mode == "esp32":
+                    continue  # last lines of a simulator that is being stopped
                 if target in ("sensor01", "sensor02b"):
                     try:
                         parsed = json.loads(line)

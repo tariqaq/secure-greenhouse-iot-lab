@@ -54,7 +54,7 @@ REPORT_STREAM_TITLES = {
     "docker_monitoring": "Node-RED detection",
     "bridge": "MQTT to oneM2M bridge",
     "sensor01": "Zone A sensor",
-    "sensor02b": "Zone B sensor",
+    "sensor02b": "Zone B virtual sim",
 }
 
 REPORT_SECTIONS = (
@@ -109,7 +109,7 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 2",
         "Context, Assets & Security RTM",
-        "Harmonized assets A1-A12, MTSFB Table 14 controls 1-29, Design Methodology Steps 1-10, M1-M12 & SR-01..SR-12 traced (SR-13 HW deferred).",
+        "Harmonized assets A1-A12, MTSFB Table 14 controls 1-29, Design Methodology Steps 1-10, M1-M12 & SR-01..SR-12 traced.",
         "PASS",
         "18 Dec 2026",
     ),
@@ -151,9 +151,9 @@ LAB_COMPLIANCE_ROWS = (
     (
         "SR-13",
         "Physical ESP32-S3 + DHT22 + DHT11",
-        "Two Python simulators (sensor01, sensor02b) active in current testbed; Control Panel ESP32 switch ready pending integration.",
-        "DEFERRED-HW",
-        "",
+        "ESP32-S3 runs as sensor01 (DHT22, DHT11 for redundancy); sensor02b is a virtual sim. Disturbed real sensor not tested.",
+        "PARTIAL",
+        "30 Dec 2026",
     ),
 )
 
@@ -164,6 +164,19 @@ def sanitize_text(value: Any) -> str:
     for pattern, repl in _SECRET_PATTERNS:
         text = pattern.sub(repl, text)
     return text
+
+
+def zone_label(device: str, source: Any) -> str:
+    """Zone name with its data source; only sensor01 can be the real board."""
+    zone = DEVICE_ZONES.get(device)
+    if not zone:
+        return device
+    real = device == "sensor01" and source == "esp32"
+    return f"{zone} ({'ESP32 DHT22' if real else 'virtual sim'})"
+
+
+def _bold_hw(escaped: str) -> str:
+    return escaped.replace("ESP32", "<b>ESP32</b>")
 
 
 def detect_pdf_browser() -> tuple[str | None, Path | None]:
@@ -508,7 +521,7 @@ def _build_system_snapshot_rows(context: dict[str, Any], ts_fmt: str) -> list[di
                 "reading",
                 f"{reading.get('temperature')}C / {reading.get('hum')}%",
                 "ok",
-                f"zone={DEVICE_ZONES.get(dev, dev)} last_seen={format_timestamp(last_seen.get(dev) or reading.get('ts'), ts_fmt)}",
+                f"zone={zone_label(dev, context.get('mode'))} last_seen={format_timestamp(last_seen.get(dev) or reading.get('ts'), ts_fmt)}",
             )
 
     return rows
@@ -542,7 +555,7 @@ def _get_dataset_table(
         for r in raw_rows:
             ts_str = format_timestamp(r.get("ts"), ts_fmt)
             dev = sanitize_text(r.get("device", ""))
-            zone = sanitize_text(r.get("zone") or DEVICE_ZONES.get(dev, dev))
+            zone = sanitize_text(zone_label(dev, r.get("source") or context.get("mode")))
             temp = "" if r.get("temperature") is None else str(r.get("temperature"))
             hum = "" if r.get("hum") is None else str(r.get("hum"))
             unit = sanitize_text(r.get("unit", "C"))
@@ -595,13 +608,15 @@ def _get_dataset_table(
         for dev in ("sensor01", "sensor02b"):
             for item in _extract_stream_entries(context, dev):
                 p = _parse_generic_log_entry(item, dev, ts_fmt)
+                origin = item.get("data_source") if isinstance(item, dict) else None
+                p["zone"] = zone_label(p["source"], origin or context.get("mode"))
                 sort_ts = parse_epoch(item.get("ts")) if isinstance(item, dict) else parse_epoch(p["timestamp"])
                 combined.append((sort_ts or 0.0, p))
         combined.sort(key=lambda pair: pair[0])
         sliced = _slice_tail([p for _, p in combined], max_rows)
         ind_rows = [[p["timestamp"], p["source"], p["level"], p["message"]] for p in sliced]
         uni_rows = [
-            ["sensors_proc", p["timestamp"], p["source"], DEVICE_ZONES.get(p["source"], ""), "", "", "", p["level"], p["message"]]
+            ["sensors_proc", p["timestamp"], p["source"], p["zone"], "", "", "", p["level"], p["message"]]
             for p in sliced
         ]
         return headers, ind_rows, uni_rows
@@ -788,7 +803,7 @@ def _compute_pipeline_summary(context: dict[str, Any]) -> tuple[str, str, str]:
     if started and time.time() - max(started, delivered) > 30 and (seen is None or seen > delivered + 5):
         return "Not Delivering", "No reading reached Mobius for 30 s.", "warn"
     if active_sensors == 1:
-        active_label = "Zone A (sensor01)" if s1 else "Zone B (sensor02b)"
+        active_label = zone_label("sensor01" if s1 else "sensor02b", context.get("mode"))
         return "Partial Telemetry", f"{active_label} active; secondary zone stopped.", "warn"
     return "Telemetry Streaming", "All systems nominal — mTLS :8883 -> Bridge -> Mobius :8443 active.", "ok"
 
@@ -1045,13 +1060,16 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
             value = f"{_fmt_num(last.get('temperature'), ' °C')}, {_fmt_num(last.get('hum'), '% RH')}" if last else "No reading"
             return value if running[dev] else f'{value} <span class="bad">stopped</span>'
 
+        # Label the source of the shown value: history keeps readings from before a mode switch
+        s1_source = (stats["sensor01"]["latest"] or {}).get("source") or context.get("mode")
+
         section(
             "executive-summary", "Summary",
             facts([
                 ("Pipeline", _state(state, tone == "ok")),
-                ("Sensor source", "ESP32 and simulator" if esp32 else "Two simulators"),
-                ("Zone A, sensor01", reading("sensor01")),
-                ("Zone B, sensor02b", reading("sensor02b")),
+                ("Sensor source", _bold_hw("ESP32 and virtual sim") if esp32 else "Two virtual sims"),
+                (_bold_hw(f"{zone_label('sensor01', s1_source)}, sensor01"), reading("sensor01")),
+                (f"{zone_label('sensor02b', None)}, sensor02b", reading("sensor02b")),
                 ("Forwarded", f"{fwd:,}"),
                 ("Denied", _state(f"{rej:,}", not rej)),
                 ("Not delivered", _state(f"{failed:,}", not failed)),
@@ -1061,14 +1079,19 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         )
 
     if sections["telemetry_charts"]:
+        def sources(dev: str) -> str:
+            found = {r.get("source") or context.get("mode") for r in rows if r.get("device") == dev} or {context.get("mode")}
+            labels = sorted({zone_label(dev, source) for source in found})
+            return labels[0] if len(labels) == 1 else f"{DEVICE_ZONES[dev]} (ESP32 DHT22 and virtual sim)"
+
         ranges = _table(
             ("Sensor", "Readings", "Temp. min", "Temp. mean", "Temp. max", "Hum. min", "Hum. mean", "Hum. max"),
-            [(f"{name}, {dev}", f"{s['count']:,}", *(_fmt_num(s[k], " °C") for k in ("temp_min", "temp_avg", "temp_max")), *(_fmt_num(s[k], "%") for k in ("hum_min", "hum_avg", "hum_max")))
-             for dev, name, _ in SERIES for s in (stats[dev],)],
+            [(_bold_hw(f"{sources(dev)}, {dev}"), f"{s['count']:,}", *(_fmt_num(s[k], " °C") for k in ("temp_min", "temp_avg", "temp_max")), *(_fmt_num(s[k], "%") for k in ("hum_min", "hum_avg", "hum_max")))
+             for dev, _, _ in SERIES for s in (stats[dev],)],
             ("k",) + ("n",) * 7,
         )
         latest = [
-            (datetime.fromtimestamp(parse_epoch(r.get("ts")) or 0).strftime("%H:%M:%S"), esc(str(r.get("zone"))), _fmt_num(r.get("temperature"), " °C"), _fmt_num(r.get("hum"), "%"))
+            (datetime.fromtimestamp(parse_epoch(r.get("ts")) or 0).strftime("%H:%M:%S"), _bold_hw(esc(zone_label(str(r.get("device")), r.get("source") or context.get("mode")))), _fmt_num(r.get("temperature"), " °C"), _fmt_num(r.get("hum"), "%"))
             for r in reversed(rows[-12:])
         ]
         heads, kinds = ("Time", "Zone", "Temperature", "Humidity"), ("m", "k", "n", "n")
@@ -1146,7 +1169,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
         )
 
     if sections["lab_compliance"]:
-        lab_rows = [(esc(scope), esc(domain), esc(text), _state({"PASS": "Pass"}.get(status, "Deferred"), status == "PASS") + (f"<br>{date}" if date else ""))
+        lab_rows = [(esc(scope), _bold_hw(esc(domain)), _bold_hw(esc(text)), _state({"PASS": "Pass", "PARTIAL": "Partial"}.get(status, "Deferred"), status == "PASS") + (f"<br>{date}" if date else ""))
                     for scope, domain, text, status, date in LAB_COMPLIANCE_ROWS]
         section("lab-compliance", "Lab compliance", _table(("Lab", "Focus", "Evidence", "Recorded result"), lab_rows, ("k",), widths=("9%", "21%", "57%", "13%")))
 

@@ -342,7 +342,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertEqual(doc.count("<svg "), 2)
         self.assertIn("<polyline ", doc)
         self.assertIn("2048 MB RAM / 3 vCPU", doc)
-        self.assertIn("Deferred", doc)
+        self.assertIn("Partial</span><br>30 Dec 2026", doc)
         self.assertIn("monitoring-grafana-1", doc)
 
         for text in ("Recorded result", "Recorded lab controls", "Pass<br>18 Dec 2026", "4 alert rules &lt;60s on 18 Dec",
@@ -404,6 +404,36 @@ class ReportExportTests(unittest.TestCase):
         self.assertEqual(after_tmp - before_tmp, set(), "Temp HTML/PDF files should be cleaned up")
 
 class LiveStateTests(unittest.TestCase):
+    def test_second_sensor_values_and_zone_sources(self):
+        manager = server.ProcessManager()
+        manager.mode = "esp32"
+        reading = {"device": "sensor01", "temperature": 25.5, "hum": 60, "unit": "C", "ts": 1798040000}
+        for extra, check in (
+            ({"temp2": 25.4, "hum2": 44}, {"temperature": 25.4, "hum": 44}),
+            ({}, None),
+            ({"temp2": 25.4, "hum2": 101}, None),
+            ({"temp2": 81, "hum2": 44}, None),
+            ({"temp2": True, "hum2": 44}, None),
+            ({"temp2": "25", "hum2": 44}, None),
+            ({"temp2": float("nan"), "hum2": 44}, None),
+        ):
+            manager.record_hardware("greenhouse/sensor01/telemetry", json.dumps({**reading, **extra}).encode())
+            self.assertEqual(manager.telemetry["sensor01"]["check"], check, extra)
+        history = manager.telemetry_history
+        rows = exporters._get_dataset_table("telemetry", {"telemetry_history": list(history)}, "iso_utc", None)[1]
+        self.assertEqual(rows[-1][2], "Zone A (ESP32 DHT22)")
+        self.assertEqual(exporters.zone_label("sensor02b", "esp32"), "Zone B (virtual sim)")
+
+    def test_zone_source_survives_a_mode_switch(self):
+        manager = server.ProcessManager()
+        manager.record_telemetry("sensor01", {"temperature": 24, "hum": 50, "ts": 1798040000})
+        manager._log("sensor01", "simulator line")
+        manager.set_mode("esp32")
+        context = manager.export_snapshot()
+        rows = exporters._get_dataset_table("sensors_proc", context, "iso_utc", None)[2]
+        self.assertEqual(rows[0][3], "Zone A (virtual sim)")
+        self.assertIn("Zone A (virtual sim), sensor01", exporters.render_report_html(context))
+
     def test_pipeline_state_and_failed_deliveries(self):
         ctx = _sample_context()
         ctx["mode"] = "esp32"  # not live until the board sends a reading

@@ -1,7 +1,7 @@
 /**
  * Smart Greenhouse 3D Digital Twin: the cardboard greenhouse of the build guide on a farm at dusk.
  * This file joins the place (greenhouse_model, farm_fields, farm_buildings) with the lab devices
- * (DHT22/ESP32 sensor nodes, broker and bridge pole, Mobius cabinet, external client),
+ * (ESP32 with DHT22 and DHT11 backup, virtual sensor of Zone B, broker and bridge pole, Mobius cabinet, external client),
  * the message lanes, the camera and the 3D-projected callouts.
  */
 
@@ -24,9 +24,14 @@ const LANES = ['sensor01', 'sensor02b'];
 const SENSORS = {
   // Zone A: out to the left of the other sensor, through the front window, above the cameras of the close views
   sensor01: { part: 'dht22', side: -1, route: [[-0.17, 1.9, 0.06], [-0.48, 2.42, 0.5], [-0.72, 2.85, 1.45], [-0.3, 3.05, 2.2], [0.65, 3.1, 2.45], [1.9, 3.05, 1.9], [2.65, 2.98, 0.5]], rise: 3.5, over: 3.6, bow: -0.8 },
-  sensor02b: { part: 'dht11', side: 1, route: [[0.18, 1.88, 0.04], [0.45, 2.3, 0.25], [1.05, 2.75, 0.6], [2.25, 2.9, 0.6]], rise: 1.6, over: 2.4, bow: 0.8 }, // right side window
+  // Zone B is a simulator: its own drawn sensor, floating right of the real ones, and out through the right side window
+  sensor02b: { part: 'virtual', side: 1, route: [[0.64, 2.18, 0.52], [0.9, 2.55, 0.6], [1.35, 2.82, 0.62], [2.25, 2.9, 0.6]], rise: 1.6, over: 2.4, bow: 0.8 },
 };
 const RISE = 0.35; // each arc leaves its sensor straight up
+// The virtual sensor of Zone B: centre and size, clear of the floor hole, the planter and the flowers
+const HOLO_AT = [0.55, 1.38, 0.46];
+const HOLO_SIZE = [0.16, 0.3, 0.11];
+const BACKUP = 'backup'; // the DHT11: no lane of its own, its values travel in the board's message
 // Data arcs keep about one width on screen: at most this many CSS pixels, however close the camera is
 const ARC_PIXELS = { world: 8, minimal: 6 };
 const PACKET_PIXELS = 26;
@@ -41,6 +46,37 @@ function arcGeometry(curve, segments, radius, sides) {
     axis.setXYZ(i, position.getX(i) - normal.getX(i) * radius, position.getY(i) - normal.getY(i) * radius, position.getZ(i) - normal.getZ(i) * radius);
   }
   geometry.setAttribute('arcAxis', axis);
+  return geometry;
+}
+
+/** The body of a sensor that does not exist: its edges and grille as thin bars, so both views draw them. */
+function holoGeometry([w, h, d], bar = 0.011) {
+  const bars = [];
+  const add = (sx, sy, sz, x, y, z) => bars.push(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
+  for (const a of [-1, 1]) {
+    for (const b of [-1, 1]) {
+      add(w + bar, bar, bar, 0, (a * h) / 2, (b * d) / 2);
+      add(bar, h, bar, (a * w) / 2, 0, (b * d) / 2);
+      add(bar, bar, d, (a * w) / 2, (b * h) / 2, 0);
+    }
+  }
+  for (const k of [-0.22, 0, 0.22]) add(w * 0.6, bar * 0.7, bar * 0.7, 0, k * h, d / 2);
+  const geometry = mergeGeometries(bars);
+  bars.forEach((g) => g.dispose());
+  return geometry;
+}
+
+/** A dashed arch from the top of one sensor to the top of the other. */
+function linkGeometry(from, to) {
+  const via = from.clone().lerp(to, 0.5);
+  via.y = Math.max(from.y, to.y) + 0.12;
+  const curve = new THREE.QuadraticBezierCurve3(from, via, to);
+  const dashes = [0, 1, 2, 3, 4].map((i) => {
+    const [a, b] = [i / 5 + 0.035, i / 5 + 0.165].map((t) => curve.getPoint(t));
+    return new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.006, 5);
+  });
+  const geometry = mergeGeometries(dashes);
+  dashes.forEach((g) => g.dispose());
   return geometry;
 }
 
@@ -80,8 +116,8 @@ const SMALL_GPU = /intel|uhd|iris|radeon(\(tm\))? graphics|vega|mali|adreno|appl
 const GPU_KEY = 'gh_gpu_step';
 // The sign "Smart Greenhouse" over the front window: labels keep off it while the front faces the camera
 const SIGN_CORNERS = [-0.84, 0.84].flatMap((x) => [3.37, 3.63].map((y) => new THREE.Vector3(x, y, 1.6)));
-// The two sensors in the floor hole, kept free of labels in the overview
-const HOLE_CORNERS = [-0.22, 0.24].flatMap((x) => [1.06, 1.24].map((y) => new THREE.Vector3(x, y, 0)));
+// The two sensors in the floor hole and the virtual one beside them, kept free of labels in the overview
+const HOLE_CORNERS = [-0.22, HOLO_AT[0] + 0.09].flatMap((x) => [1.06, 1.52].map((y) => new THREE.Vector3(x, y, 0)));
 const FRAME_TWEEN = 0.4; // seconds
 const FLIGHT = 0.9; // seconds of a camera flight; one round half of the greenhouse takes FLIGHT_TURN more
 const FLIGHT_TURN = 0.6;
@@ -584,7 +620,7 @@ class GreenhouseScene {
       vmOnline: true,
       nginxUp: true,
       pipelineStatus: 'standby',
-      sensor01: { running: false, temp: null, hum: null, ts: null, fresh: false },
+      sensor01: { running: false, temp: null, hum: null, check: null, ts: null, fresh: false },
       sensor02b: { running: false, temp: null, hum: null, ts: null, fresh: false },
       bridge: { running: false, forwarded: null, rejected: null },
     };
@@ -938,12 +974,14 @@ class GreenhouseScene {
     }
   }
 
-  /** The lab's sensors are those of the model: here are only their status, pulse ring, label and close view. */
+  /** The real sensors are those of the model, the virtual one is drawn here; then status, pulse ring and close view. */
   _buildSensorNodes() {
     this.presets = { ...CAMERA_PRESETS };
     const status = this.parts[0].status;
+    const holo = this._buildVirtualSensor();
     for (const [id, { part, side }] of Object.entries(SENSORS)) {
-      const anchorWorld = this.anchors[part];
+      const virtual = part === 'virtual';
+      const anchorWorld = virtual ? holo.anchor : this.anchors[part];
       const beaconRingMat = new THREE.MeshBasicMaterial({
         color: COLORS.emerald,
         transparent: true,
@@ -951,19 +989,22 @@ class GreenhouseScene {
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      // On the floor round the hole, one half for each sensor, on its own side
+      // On the floor: half a ring round the hole for the real sensor, a small one under the virtual sensor
       const beaconRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.6, 48, 1, (side < 0 ? Math.PI / 2 : -Math.PI / 2) + 0.1, Math.PI - 0.2),
+        virtual
+          ? new THREE.RingGeometry(0.13, 0.155, 40)
+          : new THREE.RingGeometry(0.56, 0.6, 48, 1, Math.PI / 2 + 0.1, Math.PI - 0.2),
         beaconRingMat
       );
       beaconRing.rotation.x = -Math.PI / 2;
-      beaconRing.position.set(0, 1.085, 0);
+      beaconRing.position.set(virtual ? HOLO_AT[0] : 0, 1.085, virtual ? HOLO_AT[2] : 0);
       beaconRing.userData.role = ROLE.signal;
       this.scene.add(beaconRing);
       this.sensorNodes[id] = {
         side,
         anchorWorld,
-        statusMat: status[part].material,
+        statusMat: virtual ? holo.frameMat : status[part].material,
+        holo: virtual ? holo : null,
         beaconRing,
         beaconRingMat,
         running: false,
@@ -973,9 +1014,33 @@ class GreenhouseScene {
         phaseOffset: 0,
       };
       // Close view: from the front above through the front window, a little from the sensor's own side
-      const target = [anchorWorld.x + side * 0.18, anchorWorld.y - 0.12, anchorWorld.z];
-      this.presets[id] = { pos: [target[0] + side * 0.75, target[1] + 1.95, target[2] + 2.55], target, zoom: 2 };
+      // The virtual one is already off to the right: look a little past it towards the real sensors
+      const target = [anchorWorld.x + (virtual ? -0.1 : side * 0.18), anchorWorld.y - 0.12, anchorWorld.z];
+      // (and a little lower, so Zone A's arc stays above it)
+      const [across, up] = virtual ? [0.3, 1.65] : [side * 0.75, 1.95];
+      this.presets[id] = { pos: [target[0] + across, target[1] + up, target[2] + 2.55], target, zoom: 2 };
     }
+
+    // The DHT11 backs up the DHT22: a dashed link between their tops, lit like its status frame
+    const linkMat = new THREE.MeshBasicMaterial({ color: STATUS_DIM });
+    const link = new THREE.Mesh(linkGeometry(this.anchors.dht22, this.anchors.dht11), linkMat);
+    link.userData.role = ROLE.signal;
+    this.scene.add(link);
+    this.backup = { statusMat: status.dht11.material, linkMat, targetColor: new THREE.Color(STATUS_DIM) };
+  }
+
+  /** Zone B has no hardware: a see-through outline of a sensor that floats above the floor. */
+  _buildVirtualSensor() {
+    const frameMat = new THREE.MeshBasicMaterial({ color: STATUS_DIM, transparent: true });
+    const fillMat = new THREE.MeshBasicMaterial({ color: STATUS_DIM, transparent: true, opacity: 0.08, depthWrite: false });
+    for (const [geometry, material] of [[holoGeometry(HOLO_SIZE), frameMat], [new THREE.BoxGeometry(...HOLO_SIZE), fillMat]]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...HOLO_AT);
+      mesh.userData.role = ROLE.signal;
+      this.scene.add(mesh);
+    }
+    const anchor = new THREE.Vector3(HOLO_AT[0], HOLO_AT[1] + HOLO_SIZE[1] / 2, HOLO_AT[2]);
+    return { frameMat, fillMat, anchor };
   }
 
   _buildPoleGateway() {
@@ -1469,7 +1534,8 @@ class GreenhouseScene {
 
     const defs = [
       { id: 'sensor01', title: 'Zone A', cam: 'sensor01', initVal: 'offline' },
-      { id: 'sensor02b', title: 'Zone B', cam: 'sensor02b', initVal: 'offline' },
+      { id: 'sensor02b', title: 'Zone B · Virtual sim', cam: 'sensor02b', initVal: 'offline' },
+      { id: BACKUP, title: 'DHT11 · Backup check', cam: 'sensor01', initVal: 'no reading' },
       { id: 'gateway', title: 'Broker & Bridge', cam: 'gateway', initVal: 'standby' },
       { id: 'platform', title: 'Mobius', cam: 'platform', initVal: 'standby' },
       { id: 'external', title: 'External Client', cam: 'external', initVal: '' },
@@ -1501,9 +1567,10 @@ class GreenhouseScene {
         fade: 0,
       };
       // Room for the usual texts, so a change of state does not change the width
-      this.calloutEls[d.id].val.style.minWidth = SENSORS[d.id] ? '17ch' : '14ch';
+      const atSensor = SENSORS[d.id] || d.id === BACKUP;
+      this.calloutEls[d.id].val.style.minWidth = atSensor ? '17ch' : '14ch';
       // A sensor's label stands off to its side, with a line to the sensor itself
-      if (SENSORS[d.id]) {
+      if (atSensor) {
         const leader = document.createElement('div');
         leader.className = 'callout-leader';
         el.appendChild(leader);
@@ -1520,7 +1587,8 @@ class GreenhouseScene {
       dotColor = '#ff453a';
       muted = true;
     }
-    if (ui.title && title != null && ui.title.textContent !== title) ui.title.textContent = title;
+    // Titles are fixed texts of this file; one of them marks the board name bold
+    if (ui.title && title != null && ui.titleText !== title) ui.title.innerHTML = ui.titleText = title;
     if (ui.val && ui.val.textContent !== val) ui.val.textContent = val;
     if (ui.dot && ui.dot.style.background !== dotColor) ui.dot.style.background = dotColor;
     if (ui.root) {
@@ -1559,10 +1627,10 @@ class GreenhouseScene {
 
       const isEspNode = id === 'sensor01' && isEsp;
       const title = isEspNode
-        ? 'Zone A · ESP32'
+        ? 'Zone A · <b class="hw">ESP32</b> DHT22'
         : id === 'sensor01'
-          ? 'Zone A'
-          : 'Zone B';
+          ? 'Zone A · Virtual sim'
+          : 'Zone B · Virtual sim';
       const hasReading = info.temp != null && info.hum != null;
       const readingText = hasReading ? `${info.temp.toFixed(1)}°C · ${info.hum.toFixed(1)}% RH` : null;
 
@@ -1604,6 +1672,20 @@ class GreenhouseScene {
           muted: true,
         });
       }
+    }
+
+    // The DHT11 has a label only while the board runs
+    const backupUi = this.calloutEls[BACKUP];
+    const showBackup = isEsp && this.state.sensor01.running;
+    if (backupUi && showBackup) {
+      const check = this.state.sensor01.check;
+      this._setCalloutStyle(backupUi, {
+        title: 'DHT11 · Backup check',
+        val: check ? `${check.temperature.toFixed(1)}°C · ${check.hum.toFixed(1)}% RH` : 'no reading',
+        dotColor: check ? '#8fbf8a' : '#ff8a3d',
+      });
+      const color = check || this.state.pipelineStatus === 'panel_offline' ? '' : '#ff8a3d';
+      if (backupUi.color !== color) backupUi.val.style.color = backupUi.color = color;
     }
 
     // Broker & Bridge callout
@@ -1732,6 +1814,8 @@ class GreenhouseScene {
     const entries = [
       // In a close view only that zone's sensor has a label
       ...LANES.map((id) => ({ id, world: this.sensorNodes[id].anchorWorld, show: !closeView || this._activePreset === id, side: SENSORS[id].side })),
+      // Zone A's close view shows it too; elsewhere it goes where there is room left
+      { id: BACKUP, world: this.anchors.dht11, show: showBackup && (!closeView || this._activePreset === 'sensor01'), side: 1, below: !closeView },
       { id: 'gateway', world: this.gatewayLabelWorld, show: true },
       { id: 'platform', world: this.platformLabelWorld, show: this._lastW >= 520 },
       { id: 'external', world: this.externalLabelWorld, show: this._lastW >= 520 && client.level > 0 },
@@ -1763,7 +1847,8 @@ class GreenhouseScene {
       const far = off[item.id] ? construct * THREE.MathUtils.smoothstep(this.camera.position.distanceTo(item.world), 3, 7) : 0;
       const narrow = Math.min(1, free.w / 900);
       const rawX = px + (item.side ? item.side * (w / 2 + (closeView ? 170 : 90) * narrow) : far ? off[item.id][0] * far : 0);
-      const rawY = py + (item.side ? (closeView ? h / 2 : 120 * narrow) : far ? off[item.id][1] * far : 0);
+      // In the overview the backup label hangs under the floor, below the two zone labels
+      const rawY = py + (item.side ? (closeView ? h / 2 : item.below ? 150 * narrow + h : 120 * narrow) : far ? off[item.id][1] * far : 0);
       const minX = free.x + w * 0.5 + 8;
       const maxX = Math.max(minX, free.x + free.w - w * 0.5 - 8);
       const minY = free.y + h + 10;
@@ -1786,14 +1871,21 @@ class GreenhouseScene {
         minY,
         maxY,
         weight: 1,
+        optional: item.id === BACKUP && !closeView,
       };
       drawn.push(label);
       // A close view hides what has no place in it, so nothing piles up at the edges or races along them in a flight
       const outside = (closeView || this._flight) && !item.side && (px < free.x || px > free.x + free.w || py < free.y || py > free.y + free.h);
-      if (item.show && !outside) placed.push(label);
+      if (item.show && !outside && !label.optional) placed.push(label);
     }
 
     this._separate(placed);
+    // An optional label moves no other one: it shows only if its place is free. Once shown, it needs less room
+    for (const p of drawn) {
+      const room = p.ui.fade ? 2 : 10;
+      if (p.optional && showBackup && !placed.some((q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 + room
+        && Math.abs(p.y - p.h / 2 - q.y + q.h / 2) < (p.h + q.h) / 2 + room)) placed.push(p);
+    }
 
     // In a low strip (phones) the labels that do not fit are left out rather than stacked
     const low = free.h < 200;
@@ -2231,6 +2323,11 @@ class GreenhouseScene {
       ? state.sensor02bRunning
       : Boolean(procs.sensor02b?.running);
 
+    // The DHT11 reading next to the DHT22's, or null
+    const check = state.sensor01?.check ?? s1?.check;
+    const checkTemp = parseFiniteNum(check?.temperature);
+    const checkHum = parseFiniteNum(check?.hum);
+
     const br = state.bridge || {};
     const bridgeRunning = typeof state.bridgeRunning === 'boolean'
       ? state.bridgeRunning
@@ -2252,6 +2349,7 @@ class GreenhouseScene {
       running: sensor01Running,
       temp: sensor01Running ? (t1 ?? this.state.sensor01.temp) : null,
       hum: sensor01Running ? (h1 ?? this.state.sensor01.hum) : null,
+      check: sensor01Running && checkTemp != null && checkHum != null ? { temperature: checkTemp, hum: checkHum } : null,
       ts: s1?.ts ?? null,
       fresh: s1Fresh,
     };
@@ -2353,6 +2451,9 @@ class GreenhouseScene {
         }
       }
     }
+
+    // The DHT11 is lit while the board sends; amber when its own reading is missing
+    this.backup.targetColor.setHex(isEsp && s1Run ? (this.state.sensor01.check ? COLORS.emeraldBright : COLORS.amber) : STATUS_DIM);
 
     // Broker and bridge -> Mobius Uplink conduit visuals
     const gw = this.gatewayVisuals;
@@ -2934,7 +3035,17 @@ class GreenhouseScene {
       if (node.beaconMode !== 'offline') node.beaconRingMat.opacity = 0.25 + 0.75 * node.beaconRingMat.opacity;
       // Close to the sensor the ring is large on screen: keep it faint
       if (SENSORS[this._activePreset]) node.beaconRingMat.opacity *= 0.3;
+      // The virtual sensor breathes while its simulator sends and stays faint while it is off
+      if (node.holo) {
+        const still = this.minimal?.reduced?.matches;
+        const level = !node.running ? 0.6 : still ? 1 : 0.82 + 0.18 * Math.sin(this._elapsed * 2);
+        node.holo.frameMat.opacity = level;
+        node.holo.fillMat.opacity = level * 0.28;
+        node.holo.fillMat.color.copy(node.statusMat.color);
+      }
     }
+    this.backup.statusMat.color.lerp(this.backup.targetColor, smooth);
+    this.backup.linkMat.color.copy(this.backup.statusMat.color);
 
     // Smooth gateway visuals
     const gw = this.gatewayVisuals;

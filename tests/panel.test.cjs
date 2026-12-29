@@ -14,7 +14,7 @@ const page = vm.createContext({
 });
 vm.runInContext([
   source('const REPO_FILES', ';\n'), source('const FIRST_SEEN', ';\n'), source('let PATH_SINCE', ';\n'),
-  ...['esc', 'parseTimestampMs', 'isFreshTelemetry', 'isSensorLive', 'isUndelivered', 'computePipelineState',
+  ...['esc', 'setHw', 'parseTimestampMs', 'isFreshTelemetry', 'isSensorLive', 'isUndelivered', 'computePipelineState',
     'readableLine', 'formatLogLine', 'renderLink', 'renderInline', 'renderMarkdown'].map(name => source(`function ${name}(`)),
 ].join('\n'), page);
 // A text that never ends the loop fails here instead of hanging
@@ -63,6 +63,13 @@ assert.strictEqual(status(lab({ last: 60, vm_stats: { online: false } })), 'degr
 assert.strictEqual(status(lab({ last: 60 })), 'streaming');
 now += 21000;
 assert.strictEqual(status(lab({ last: 81 })), 'undelivered');
+
+// A label gets the bold word, is escaped and is written only when it changed
+let writes = 0, html = '';
+const label = { get innerHTML() { return html; }, set innerHTML(v) { writes += 1; html = v; } };
+page.setHw(label, 'ESP32 live <x>');
+page.setHw(label, 'ESP32 live <x>');
+assert.deepStrictEqual([html, writes], ['<b class="hw">ESP32</b> live &lt;x&gt;', 1]);
 
 // 2. Markdown
 assert.strictEqual(md('a\n\n<!-- live-checkpoint -->\nChecked.\n<!-- /live-checkpoint -->'), '<p>a</p>\n<p>Checked. </p>');
