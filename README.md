@@ -15,7 +15,7 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
   <img src="docs/img/architecture-light.svg" alt="Sensors, Mosquitto and the bridge on the Windows laptop, nginx and Mobius on the Ubuntu VM, with Node-RED and Grafana for monitoring" width="100%">
 </picture>
 
-1. Two simulated sensors publish readings to **Mosquitto** over mutual TLS. An ACL limits each sensor to its own topic.
+1. Two sensors publish readings to **Mosquitto** over mutual TLS. Both are Python simulators, and a real ESP32-S3 (DHT22 and DHT11) can replace `sensor01` with the `ESP32` switch. It connects over the laptop hotspot through a relay that does not decrypt. An ACL limits each sensor to its own topic.
 2. The **bridge** validates every JSON payload and forwards it over HTTPS with its own certificate.
 3. **nginx** checks that the certificate matches the oneM2M origin, then passes the request to **Mobius**, which stores it in MySQL.
 4. **Node-RED** reads the security events and raises alerts. **Grafana** and the **Control Panel** show them.
@@ -54,7 +54,7 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 | Tab | Shows |
 |---|---|
 | Live | Full-page 3D greenhouse with accepted and denied packets, Zone A and Zone B readings, an Events panel with totals, service metrics, summary cards and the Defense Checks at the end |
-| Sensors | On and off switches, latest readings |
+| Sensors | On and off switches, `ESP32` mode, latest readings |
 | Logs | Mosquitto, nginx, SSH, Docker, bridge and sensor logs |
 | System | VM and laptop load, services, containers, ports |
 | Grafana, Node-RED | The real tools, embedded, with their own logins |
@@ -108,9 +108,9 @@ node tests/panel.test.cjs
 
 | Folder | Contents |
 |---|---|
-| `src/` | Sensor simulator, bridge, signed updater, log shipper, key encryption, backup tool, Control Panel |
+| `src/` | Sensor simulator, ESP32 relay, bridge, signed updater, log shipper, key encryption, backup tool, Control Panel |
 | `deploy/` | Mosquitto, nginx, Mobius, Node-RED and Grafana configuration |
-| `scripts/` | Certificates and CRL, setup, live verification |
+| `scripts/` | Certificates and CRL, setup, ESP32 board setup, live verification |
 | `launcher/` | Source of `Greenhouse.exe` and the lab script behind it |
 | `share/` | Setup guide for a second laptop |
 | `tests/` | Offline tests |

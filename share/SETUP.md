@@ -74,6 +74,16 @@ Make it once, after the first **Start**, on a USB stick. In the `iotproject` fol
 
 The file holds the password as text. Keep the stick away from the laptop. To use it, run the same command with `recover` in place of `recovery`.
 
+## ESP32 board (optional)
+
+A real ESP32-S3 with a DHT22 (GPIO 4) and a DHT11 (GPIO 5) can replace the simulated `sensor01`. It is set up only on the original laptop: the certificate is signed with the CA key, which is not in the shared package, and the board firmware is not in this repository.
+
+1. Turn on the Windows mobile hotspot, band 2.4 GHz. It needs internet access, because the board gets its time from NTP.
+2. Connect the board over USB. Install the serial library once with `.\.local\Scripts\python.exe -m pip install pyserial`, then run `.\.local\Scripts\python.exe scripts\provision_esp32.py setup` in the `iotproject` folder. Other commands: `status`, `wifi`, `cert`, `monitor`.
+3. Click **Start**, then turn on the `ESP32` switch in the Control Panel.
+
+The launcher runs the relay `src\relay.py` only on a laptop with `.local\pki\sensor01-esp32.crt`. The relay listens only while the `ESP32` switch is on and does not decrypt. If the board is lost, revoke it with `.\.local\Scripts\python.exe scripts\manage_crl.py --revoke sensor01-esp32` and click **Start**. The board has no flash encryption, so a person with the board can read its key and the hotspot password.
+
 ## Every setting
 
 Your laptop can have a different network adapter name, firewall or Mosquitto version. This is what has to be true, and how to set it by hand if a script cannot.
@@ -134,6 +144,23 @@ New-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly -DisplayName "Greenhouse L
 
 If you use another firewall, such as one from an antivirus program, add the same rule there.
 
+With an ESP32 board there is a second rule:
+
+| Setting | Value |
+|---|---|
+| Rule name | `GreenhouseLab-ESP32-Hotspot` |
+| Direction, action | Inbound, allow |
+| Protocol, port | TCP 18883 |
+| Local address | `192.168.137.1` |
+| Remote address | `192.168.137.0/24` |
+| Profile | Any |
+
+```powershell
+New-NetFirewallRule -Name GreenhouseLab-ESP32-Hotspot -DisplayName "Greenhouse Lab ESP32 relay (hotspot only)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 18883 -LocalAddress 192.168.137.1 -RemoteAddress 192.168.137.0/24 -Profile Any
+```
+
+A Windows rule that blocks `python.exe` on public networks overrides this allow rule. On the original laptop that block rule now leaves out TCP port 18883.
+
 ### Mosquitto
 
 | Setting | Value |
@@ -153,6 +180,7 @@ Already have Mosquitto? Your configuration is saved first as `mosquitto.conf.bef
 | Port | Where | Service |
 |---|---|---|
 | 8883 | Laptop, `192.168.56.1` | Mosquitto |
+| 18883 | Laptop, `192.168.137.1` | ESP32 relay, only in `ESP32` mode |
 | 8788 | Laptop, `127.0.0.1` | Control Panel |
 | 3000, 1880 | Laptop, `127.0.0.1` | SSH tunnel to Grafana and Node-RED |
 | 22, 8443 | VM, only from `192.168.56.1` | SSH and nginx |
@@ -163,6 +191,7 @@ Already have Mosquitto? Your configuration is saved first as `mosquitto.conf.bef
 
 - SSH tunnel for ports 3000 and 1880, with the key `.local\lab-admin`
 - Log shipper `src\logshipper.py`, which sends Mosquitto security events
+- ESP32 relay `src\relay.py`, only on a laptop with the board certificate
 - Control Panel `src\control_panel\server.py`, which starts `sensor01`, `sensor02b` and the bridge
 
 ### Without the window
@@ -207,5 +236,5 @@ Click **Check** first.
 
 1. Click **Stop**, then exit the launcher from the tray.
 2. In VirtualBox, remove `iot_ubuntu_server` and choose *Delete all files*.
-3. In an administrator PowerShell: `Remove-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly`
+3. In an administrator PowerShell: `Remove-NetFirewallRule -Name GreenhouseLab-MQTT-HostOnly` (with a board also `Remove-NetFirewallRule -Name GreenhouseLab-ESP32-Hotspot`)
 4. Delete the `gw.greenhouse.lab` line from `hosts`, uninstall Mosquitto, and delete `C:\ProgramData\greenhouse-lab` and your folder.

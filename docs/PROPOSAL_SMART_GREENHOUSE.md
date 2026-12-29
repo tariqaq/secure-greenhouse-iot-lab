@@ -97,7 +97,7 @@ flowchart LR
 
 ### 3.2 Sensor Deployment Strategy (Simulators Now → Physical Hardware Next)
 - **Current Verified Setup:** Two Python random-data sensor simulators (`sensor01` and `sensor02b`, replacing revoked `sensor02`) publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates.
-- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32` switch that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects.
+- **Planned Physical Hardware Integration (`SR-13`, `DEFERRED-HW`):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32` switch that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects. **Update 30 December 2026:** the board is integrated as `sensor01` and was tested live; current state in `STATE.md`.
 
 ---
 
@@ -246,4 +246,4 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **Lab 5 & 5A** | oneM2M Platform Security | nginx `:8443` mTLS + CN-to-origin binding + structured `onem2m.json`; Mobius ACPs (`verify-platform.py` **12/12 PASS**); secure E2E verified. |
 | **Lab 6** | Threat Modelling | Greenhouse DFD, 14 rated STRIDE threats (`G01`–`G14`), `G01` attack tree, and 6 measured before/after comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md). |
 | **Lab 7** | Monitoring & Incident Response | Node-RED 5 / InfluxDB 2.7 (`30d`) / Grafana 11.4.0 (RBAC verified); Wave 3 all 4 alert rules fired `< 60 s`: **A5 `acp-changed` `0.243 s`**, **A2 `brute-force` `0.552 s`**, **A6 `implausible-value` `< 1 s`**, **A4 `brute-force` `2.035 s`** (`+ cse_denied 4103` `0.999 s`), **A3 Welford `rate-anomaly` `58.001 s`** (`n=11`), plus **A1 `tls_failure` `0.383 s`** & **A7 `fail2ban_ban` `0.277 s`**; 10 high-res screenshots captured; layered `sensor02` → `sensor02b` revocation & recovery verified across broker (`6.35 s`, `sensor01` uninterrupted) and platform (nginx CRL `HTTP 400`, Mobius `201/2001`). |
-| **Hardware** | Physical Node Integration | Physical ESP32-S3 + DHT22 + DHT11 wired, not yet integrated (`SR-13`, `DEFERRED-HW`); Control Panel `ESP32` switch not tested with a board. |
+| **Hardware** | Physical Node Integration | Physical ESP32-S3 + DHT22 + DHT11 integrated as `sensor01` and tested live with the Control Panel `ESP32` switch on 30 December 2026 (`SR-13`; current state in `STATE.md`). |

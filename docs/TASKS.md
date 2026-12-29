@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
+Updated: 30 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -64,10 +64,14 @@ Updated: 25 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - Skipped by the user (25 December 2026): moving the setup package with the unencrypted keys off the laptop. `G01` stays at 8.
 - [x] MySQL maintenance account in the VM repaired, `logrotate.service` runs (25 December 2026, see `STATE.md`).
 - [ ] Build the cardboard greenhouse enclosure for the demo (guide: `docs/enclosure/README.md`; measure the wired board first).
-- [ ] Physical **ESP32-S3 + DHT22 + DHT11** integration (`SR-13` — hardware on hand and wired, not integrated; the panel reads MQTT readings in `ESP32` mode, untested without a board).
-- [ ] Decide how the ESP32 reaches the broker: Mosquitto listens only on the host-only address `192.168.56.1`, which a board on Wi-Fi cannot reach. A second listener needs a firewall rule, a certificate name and a review of `G03`, `G07` and `G09`.
+- [x] Physical **ESP32-S3 + DHT22 + DHT11** integration as `sensor01`, tested live (30 December 2026, see `STATE.md`).
+- [x] Path from the board to the broker: laptop hotspot and `src/relay.py` on `192.168.137.1:18883`. The Mosquitto listener and ACL did not change (30 December 2026).
+- [x] `SR-13` disagreement rule `sensor-mismatch`: deployed, normal humidity gap measured (16 % RH), tested live with crafted readings (30 December 2026).
+- [ ] `SR-13`: test the rule by heating or cooling one real sensor.
+- [ ] Test on the real board: hotspot turned off and on during operation.
+- [ ] Risk owners review `G03`, `G04`, `G13` and `G14` now that the hardware runs. Review `G07` and `G09` for the relay on the hotspot.
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
-Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026, ESP32 path on 30 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->

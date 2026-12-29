@@ -17,8 +17,8 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 |---|---|---:|---:|---|
 | **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** mTLS `:8883`, `:1883` closed, per-device ACLs, CRL. Laptop keys are encrypted (PKCS#8, AES-256, DPAPI), except `broker.key`. The setup package still holds unencrypted copies; 1×4 = 4 once they are gone. A program running as the same user can use the keys. No hardware secure element. |
 | **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** UFW blocks `:7579`. nginx `:8443` binds CN to `X-M2M-Origin` (`403` mismatch, `400` no certificate). |
-| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** TLS on `:8883` and `:8443`, bridge validation, `implausible-value` alert. A compromised authorised sensor can send plausible values; the two-sensor comparison (`SR-13`) is not in use. |
-| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot until the ESP32 is in use. |
+| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** TLS on `:8883` and `:8443`, bridge validation, `implausible-value` alert. A compromised authorised sensor can send plausible values; the two-sensor comparison (`SR-13`) runs since 30 December 2026, tested live with crafted readings. The hardware now runs; the risk owners still have to review these values. |
+| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot. The ESP32 hardware now runs, without Secure Boot; the risk owners still have to review these values. |
 | **G05** | Repudiation of admin changes | 3×3 = 9 | 1×3 = 3 (Very Low) | **Mitigated / Accepted.** Named accounts, key-only SSH, `admin_command` events, hash-chained event archive on the laptop. A person with full laptop access could rewrite the chain; it records only while the Control Panel runs. |
 | **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** `acp-changed` alert (**0.243 s**, `A5`) and authenticated CN in the nginx log. |
 | **G07** | Plaintext traffic disclosure | 4×3 = 12 | 1×3 = 3 (Very Low) | **Mitigated / Accepted.** MQTT and oneM2M are TLS only. The web pages listen on `127.0.0.1` only; Grafana and Node-RED are reached through an SSH tunnel. |
@@ -27,18 +27,19 @@ Following implementation and live verification of Labs 1–7 controls on the loc
 | **G10** | VM storage exhaustion | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** 30-day retention, daily backups, `disk-full` alert from 80 % (critical from 90 %). Log rotation failed on 24 and 25 December, repaired on 25 December. |
 | **G11** | Bridge privilege escalation | 3×5 = 15 | 1×5 = 5 (Low) | **Reduced. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** `Cbridge` cannot delete or change ACPs (`403/4103`). On Windows the bridge runs with normal user rights. |
 | **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** Grafana RBAC, Node-RED login, Mobius default deny. All web pages are on loopback. The panel refuses requests with a foreign `Host` or `Origin` (`403`). |
-| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 (Low) | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C` or `>10% RH`) is deferred until the board is connected; the Control Panel `ESP32` switch is implemented, not yet tested with a board. |
-| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** No physical node yet; keys are files. Revocation (6.35 s recovery) limits damage, not extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. |
+| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 (Low) | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C`, or `>10% RH` away from the measured normal gap of 16 % RH) is deployed and was tested live with crafted readings. The board and the Control Panel `ESP32` switch were tested live on 30 December 2026. The risk owners still have to review these values. |
+| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** The physical node runs since 30 December 2026; its key was made on the board and flash encryption is off. The risk owners still have to review these values. Revocation (6.35 s recovery) limits damage, not extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. |
 
 Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G13`), 7 Very Low (`G02`, `G05`, `G06`, `G07`, `G08`, `G10`, `G12`). `G04`, `G11` and `G14`: Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). `G09`: Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 
 **Explicitly Retained Lab Architectural Limitations:**
-1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). Production deployments must use on-device key generation with CSR signing.
+1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). The exception is the ESP32 board, whose key was made on the board (30 December 2026). Production deployments must use on-device key generation with CSR signing.
 2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
 3. **Host-vs-VM clock offset:** about 0.75 s was observed in `A6` (`implausible-value` `<1 s`). The VM clock is now synchronized by NTP. The offset has not been measured again here.
 4. **Backup limits:** backups are encrypted and copied to the laptop at Start and Stop. A restore over live data was not tested. The VM disk is not encrypted.
 5. **Key limits:** `broker.key` is not encrypted; only SYSTEM, administrators and the user can read it. The setup package holds unencrypted key copies. A program running as the same user can use the keys. Without a recovery file (`python src/keystore.py recovery FILE`) a reset Windows password locks all keys.
 6. **Log archive limits:** a person with full laptop access could rewrite the chain. It records only while the Control Panel runs.
+7. **ESP32 board limits:** flash encryption is off, so a person with the board can read its key and the hotspot password. Readings need NTP time from the internet through the hotspot. A hotspot turned off and on during operation is not tested with the board. The bridge and Mobius store only the DHT22 values.
 
 ---
 
@@ -58,7 +59,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 | **M10** (Controls 15, 17) | Multi-layer monitoring (≥2 layers, ≥3 rules incl. statistical, TTD <60 s) | **Compliant** | `deploy/monitoring/`, `docs/LAB7_ANSWERS.md`, `.local/evidence/lab7-monitoring/attacks-a1-a7.json`, 10 screenshots |
 | **M11** (Controls 2, 20) | Incident playbook & rehearsed layered revocation | **Compliant** | `docs/INCIDENT_PLAYBOOK.md`, `revocation-drill.json`, `platform-revocation-recovery.json`, `08_revocation_and_recovery.png` |
 | **M12** (Control 7) | Privacy minimisation & retention policy | **Compliant** | `docs/PROPOSAL_SMART_GREENHOUSE.md` (§4), InfluxDB `720h0m0s` (30d), `docs/LAB2_RTM.md` |
-| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Deferred (HW)** | Physical ESP32-S3 + DHT22 + DHT11 on hand, integration pending; `ESP32` switch implemented in Control Panel |
+| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Partly in place** | Physical ESP32-S3 + DHT22 + DHT11 integrated and tested live (30 December 2026); disagreement rule deployed; no flash encryption or enclosure |
 | **Controls 22–29** | Functional safety (actuators / control loops) | **N/A (Out of Scope)** | Advisory monitoring only; no irrigation, HVAC, or relay actuators controlled |
 
 ---
@@ -67,7 +68,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 
 | Priority | Horizon | Action Item | Threat / Control Addressed |
 |---|---|---|---|
-| **P0** | Pre-Demo (Week 12–13) | Integrate physical **ESP32-S3 + DHT22 + DHT11** (`sensor01`) with disagreement check (`>2 °C` / `>10% RH`) and turn on the Control Panel `ESP32` switch | `SR-13`, `G13`, Brief §3 minimum physical node |
+| **P0** | Pre-Demo (Week 12–13) | Test with a disturbed real sensor the disagreement check of the integrated **ESP32-S3 + DHT22 + DHT11** (`sensor01`): `>2 °C`, or `>10% RH` away from the normal gap of the sensor pair | `SR-13`, `G13`, Brief §3 minimum physical node |
 | **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (slides and showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
 | **P1** | Near-Term Hardening | Measure the host-vs-VM time offset again (VM uses NTP) and keep the Windows clock synchronized | `G05`, `M10` forensic accuracy |
 | **P1** | Near-Term Hardening | Remove the unencrypted keys from the setup package | `G01` |
@@ -101,10 +102,10 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 
 **Academic Integrity & Secrets Confirmation:**
 - No test results, timestamps, packet captures, or screenshots were fabricated.
-- Deferred items (physical ESP32-S3 + DHT22 + DHT11 hardware under `SR-13`) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
+- Open items (test of the `SR-13` disagreement rule with a disturbed real sensor) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
 - All testing was strictly confined to the group's isolated local VirtualBox host-only network (`192.168.56.0/24`).
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 
 <!-- live-checkpoint -->
-Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026, ESP32 status updated on 30 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

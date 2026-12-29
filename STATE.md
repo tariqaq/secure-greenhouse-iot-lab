@@ -1,6 +1,6 @@
 # Project Operational State
 
-Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/archive/STATE_HISTORY.md](docs/archive/STATE_HISTORY.md).
+Updated: 30 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/archive/STATE_HISTORY.md](docs/archive/STATE_HISTORY.md).
 
 ## Current Verified State (Labs 1–7, Lab 5A, Wave 3 & 22 Dec Compliance Remediation)
 
@@ -27,8 +27,21 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
   - Pipeline-accurate Live dashboard state machine (`computePipelineState`) and upgraded **3D Digital Twin (`scene3d.js`)** with an Ubuntu VM / Mobius CSE (`:8443`) relay mast, bridge→Mobius optical uplink conduit, immediate particle purge & visual state sync on sensor stop / bridge stopped / sensors off / broker or VM/Nginx fault, and 2D callout overlap solver.
   - **World / Minimal switch on the 3D twin** (`minimal.js`): Minimal shows the devices, sensors, wires, message paths and packets with a light line drawing of the farm; the cardboard greenhouse model is not drawn; the choice persists in the browser and reduced motion is respected.
   - Auto-scrolling Logs (pins to latest on open/tab switch; `Jump to latest ↓` only on manual upward scroll `>32px`).
+- **Tests with the ESP32 relay and board setup files (30 December 2026):** 235 Python tests, `tests/monitoring.test.cjs` and `tests/panel.test.cjs` passed. With the board connected, the Defense Checks passed `10/10` and the launcher **Check** reported "Everything matches".
 - **Offline & Automated Tests:** Python `unittest` suite (`tests/`, incl. export and PDF tests in `tests/test_control_panel_export.py`) **201 tests PASS** (25 Dec); `node tests/monitoring.test.cjs` and `node tests/panel.test.cjs` (pipeline state, documents, log lines) PASS; `node --check` PASS on `app.js` & `scene3d.js`.
 - **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
+
+## ESP32 board (checked 30 Dec 2026, 01:26 to 01:47 +08:00)
+
+- A real ESP32-S3 with a DHT22 (GPIO 4) and a DHT11 (GPIO 5) runs as `sensor01`, firmware version `greenhouse-1`. The firmware is adapted from another group's project. It is kept only on the laptop, outside git (user decision).
+- Path: the board joins the 2.4 GHz Windows mobile hotspot of the laptop and connects to `192.168.137.1:18883`. `src/relay.py` passes the still encrypted bytes to Mosquitto on `192.168.56.1:8883`. Mutual TLS 1.2 runs from the board to Mosquitto, and the board checks the name `gw.greenhouse.lab`. The Mosquitto listener and ACL did not change.
+- The relay listens only while the web app is in `ESP32` mode. It needs a TLS first byte, allows 4 connections in total and 2 per address, and holds no keys. `launcher/greenhouse.ps1` starts, stops, checks and updates it, only on a laptop with `.local/pki/sensor01-esp32.crt`.
+- Firewall rule `GreenhouseLab-ESP32-Hotspot`: TCP 18883 inbound on `192.168.137.1`, only from `192.168.137.0/24`. On this laptop a Windows rule that blocks `python.exe` on public networks now leaves out TCP port 18883.
+- The private key was made on the board and does not leave it. Certificate: `.local/pki/sensor01-esp32.crt` (CN `sensor01`, until 27 June 2027), made with `scripts/provision_esp32.py` over USB (commands `status`, `wifi`, `cert`, `setup`, `monitor`). The simulator certificate of `sensor01` stays valid. A lost board is revoked with `scripts/manage_crl.py --revoke sensor01-esp32`.
+- Live test: 24.0 °C and 48 % RH from the DHT22 went through Mosquitto, the bridge and Mobius to the web app, 0 rejected. Zone A showed "ESP32 live" and the 3D view moved packets for the real readings. Zone B stayed on the Python simulator `sensor02b`.
+- Switch off: the relay closed and the readings stopped. Switch on: readings returned within 10 s. After switching off, the simulator `sensor01` has to be started with its own switch or **Start all**. No web app code was changed.
+- Disagreement check (`SR-13`): the board sends both sensors in one message. The Node-RED rule `sensor-mismatch` raises an alert on more than 2 °C, or a humidity difference more than 10 % RH away from the normal gap of this sensor pair, for 3 readings. The DHT11 of this board reads lower than its DHT22, therefore the correction `HUM_GAP` = 16 % RH: 120 readings in 10 minutes gave a mean of 16.0, from 14.9 to 17.8. The temperatures differed by at most 0.3 °C. The rule is deployed. Live test at 02:00: three crafted `sensor01` readings with 24.2 °C and 29.2 °C raised `sensor-mismatch`; the normal readings raised no alert. Three readings with the same humidity on both sensors raised it too (16 % away from the normal gap). Not tested: heating or cooling one real sensor. The gap was measured at one place and one evening, so another climate can need a new value.
+- Stale readings are not covered by an alert. The web app shows the board as awaiting after 30 s.
 
 ## Running State (checked 25 Dec 2026, 19:13 +08:00)
 
@@ -93,11 +106,14 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 - `rate-anomaly` never accepts a higher message rate by itself: it alerts once an hour. After an intended faster interval, restart Node-RED.
 - Two full Defense Check runs within 45 s give a `brute-force` alert for the source `unknown`, because Mosquitto writes no address for a failed TLS handshake.
 - `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level.
-- ESP32 mode of the Control Panel reads real readings from MQTT. It is not tested without a board.
+- ESP32 board: flash encryption is off, so a person with the board can read its key and the hotspot password.
+- ESP32 board: readings need NTP time from the internet through the hotspot. If NTP is blocked, the board sends nothing.
+- ESP32 board: a hotspot turned off and on during operation is not tested with the real board. The bridge and Mobius store only the DHT22 values.
+- ESP32 board: demo attacks are sent from the board by USB command only. Tested live on 30 December: `fake` (three 99.9 °C readings) raised `implausible-value`; `topic` (writes to the topic of `sensor02b`) was denied by the ACL five times and raised `brute-force`. `flood` (20 messages per second for 30 s) raised `rate-anomaly` with 612 messages per minute, 48 s after the start; the bridge dropped most of them and `sensor02b` was not affected.
 - Not tested: a restore over the live data, a missed backup run after boot, the phases `host`, `vm` and `platform` of `scripts/setup-all.ps1` on a new machine, booting the VM from the package ZIP file, an administrator account that is not the signed-in user, a run of a whole day with 2048 MB, integrated GPUs, 60 Hz screens, a real touch screen, screen readers, Grafana and Node-RED after login, a click on the buttons of the new `Greenhouse.exe` (their actions were run from the script), a renewed revocation list on the running system.
 
 ## Remaining Deferred / Upcoming Items
-- **Hardware (`SR-13` — `DEFERRED-HW`):** Physical **ESP32-S3 + DHT22 + DHT11** node is on hand and wired, but not integrated (two Python simulators active now; Control Panel `ESP32` switch ready). Earlier documents planned an ESP32-2432S028R with two DHT22 sensors. Before testing the disagreement check, review its `2 °C` limit: the DHT11 alone is specified at about `±2 °C`, so normal readings could trigger it.
+- **Hardware (`SR-13`):** the **ESP32-S3 + DHT22 + DHT11** node is integrated (see "ESP32 board" above). Open: a test of the disagreement rule with a disturbed real sensor, and a review of the `G03`, `G04`, `G13` and `G14` values by their risk owners. Earlier documents planned an ESP32-2432S028R with two DHT22 sensors.
 - **Demo enclosure:** cardboard greenhouse, 30 × 24 × 42.6 cm, with the ESP32-S3 in a compartment under the floor. The design and a 20-step 3D build guide are finished: `docs/enclosure/` (`index.html` is the guide, `README.md` the cut list and steps), served by GitHub Pages from `main`, folder `/docs`, at https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/. The model is not built yet. Sizes come from photos, so measure the wired board first.
 - **Showcase videos (25 December 2026, third version):** 1920x1080 at 30 fps, outside git in `D:\iot_secure_gh\showcase`: `Smart_Greenhouse_English.mp4` (1:43) and `Smart_Greenhouse_Bahasa_Melayu.mp4` (1:51), with captions. They show recordings of the current Control Panel with recorded live data, one real run of all ten Defense Checks (10/10), the first version without security, the secured path, the measured detection times, the revocation drill and the exported PDF report. Voices from ElevenLabs. The version of 23 December is kept in `showcase\old_2026-12-23`.
 - **Week 12–14 Packaging:** Final formatted Mini Project Report PDF, Week 13 rehearsal (slides and both showcase videos are ready; the Malay video awaits a check by Malay speakers), and individual Week 14 peer evaluation forms.
@@ -107,5 +123,5 @@ Updated: 25 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 - Publish only authored implementation, tests, and sanitized docs; keep `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, and raw captures local and git-ignored.
 
 <!-- live-checkpoint -->
-Checked against the running system on 25 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
+Checked against the running system on 25 December 2026, ESP32 path on 30 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.
 <!-- /live-checkpoint -->
