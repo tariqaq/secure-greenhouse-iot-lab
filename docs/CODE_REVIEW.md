@@ -172,7 +172,7 @@ Fixed:
 | `scripts/configure-secure-broker.ps1` | A missing firewall rule left Mosquitto stopped | The rule is looked up before the stop |
 | `scripts/configure-baseline-broker.ps1` | An existing firewall rule stayed on port 8883 | Moved to 1883 |
 | Code | Unused CSS rules and variables, page attributes, one pattern in `logshipper.py` | Removed |
-| Documents, slides | 11 wrong or old statements | Corrected |
+| Documents, slides | 13 wrong or old statements, for example the advice to change a frozen VM to `hyperv`, which did not help in the tests | Corrected |
 
 The two broker scripts were changed without a run on the lab, because they stop the broker.
 

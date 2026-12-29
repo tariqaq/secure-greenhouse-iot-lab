@@ -216,7 +216,7 @@ Click **Check** first.
 | The VM hangs at `Loading essential drivers` | Start restarts it by itself, at most twice. After one good start the fix is installed in the VM |
 | Stop says that the VM is not off | Look at the VM window. Shut Ubuntu down there, then click Stop again |
 | `No SSH login` | Wait until the VM window shows `login:`, then click Start again |
-| Kernel `soft lockup` messages in the VM window | Shut down, then `VBoxManage modifyvm iot_ubuntu_server --paravirtprovider hyperv` |
+| Kernel `soft lockup` messages in the VM window | Click **Stop**, then **Start**. Keep the VM window open or behind other windows. If it comes back: [VM_RECOVERY.md](../docs/VM_RECOVERY.md) |
 | Mosquitto is not listening after a restart | Click Start. The service can start before the adapter has its address |
 | Update says that files were changed | Run `git status` in `iotproject` and undo or commit your changes |
 | Another network uses `192.168.56.x` | Disconnect it, often another VM tool or a VPN |

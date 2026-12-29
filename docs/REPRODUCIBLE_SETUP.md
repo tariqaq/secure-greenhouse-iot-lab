@@ -9,7 +9,7 @@ If you have the shared VM and its keys, use `Greenhouse.exe` instead: `share/SET
 ## 1. Prerequisites
 
 - **Host OS**: Windows 11 (64-bit), Administrator PowerShell session for the host broker and firewall steps. Windows PowerShell 5.1 and PowerShell 7 both work.
-- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **2048 MB RAM and 3 vCPUs** (`paravirtprovider=default`). If a first install shows kernel soft lockups, power the VM off and try `--paravirtprovider hyperv`.
+- **Host Hardware**: 16 GB RAM recommended (8 GB minimum); the Ubuntu Server VM is fixed at **2048 MB RAM and 3 vCPUs** (`paravirtprovider=default`). If the VM hangs or shows soft lockups: [VM_RECOVERY.md](VM_RECOVERY.md).
 - **Software**:
   - [Oracle VirtualBox](https://www.virtualbox.org/) (`VBoxManage.exe` at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe`) with a Host-Only Ethernet Adapter configured at `192.168.56.1/24`.
   - [Python 3.11+](https://www.python.org/) on `PATH`.
