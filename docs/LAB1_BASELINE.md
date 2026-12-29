@@ -4,7 +4,7 @@
 **Baseline Execution Date:** 16 December 2026 (isolated host-only testbed prior to Lab 3–7 hardening)  
 **Testbed:** Windows 11 Host (`192.168.56.1`, Mosquitto 2.1.4 at the 16 Dec 2026 baseline run; the current host runs 2.1.2) + Ubuntu 24.04.5 Server VM (`192.168.56.10`, `3072 MB RAM / 4 vCPU` at that run; 2048 MB / 3 vCPU since 24 December 2026, Mobius 3.0.1 + MySQL 8)
 
-> **Scope & Honesty Note:** Per project rules, two Python random-data sensor simulators (`sensor01`, `sensor02`) represent the device tier during the software rebuild (physical ESP32 + DHT22 + DHT11 hardware is tracked under `SR-13` as `DEFERRED-HW`). All baseline evidence was captured on the isolated VirtualBox host-only network (`192.168.56.0/24`) under git-ignored `.local/evidence/lab1-baseline/`. Structured JSON logs and `nmap` pre-hardening scans document every baseline flow and attack; raw pre-hardening Wireshark `.pcapng` captures, terminal PNG screenshots (A1/B1/C1/C2/`A_sub_all.png`), and a pre-hardening gateway `-p-` / server `-p 1-10000` `nmap` scan were not captured before the testbed was hardened in Labs 3–7 and are noted honestly below rather than fabricated.
+> **Scope & Honesty Note:** Per project rules, two Python random-data sensor simulators (`sensor01`, `sensor02`) represent the device tier during the software rebuild (the physical ESP32-S3 + DHT22 + DHT11 node has run as `sensor01` since 30 December 2026, after this baseline). All baseline evidence was captured on the isolated VirtualBox host-only network (`192.168.56.0/24`) under git-ignored `.local/evidence/lab1-baseline/`. Structured JSON logs and `nmap` pre-hardening scans document every baseline flow and attack; raw pre-hardening Wireshark `.pcapng` captures, terminal PNG screenshots (A1/B1/C1/C2/`A_sub_all.png`), and a pre-hardening gateway `-p-` / server `-p 1-10000` `nmap` scan were not captured before the testbed was hardened in Labs 3–7 and are noted honestly below rather than fabricated.
 
 ---
 
@@ -49,6 +49,24 @@ flowchart LR
 
 ---
 
+### Deviations and later checks
+
+- The gateway is the Windows 11 laptop (Mosquitto), not a Raspberry Pi or Ubuntu gateway: the project runs on one laptop with one server VM.
+- The evidence stays in the git-ignored `.local/evidence/` folder. This repository has no `/evidence/lab1/` folder.
+
+**Check of the hardened system, 30 December 2026** (`ESP32` mode, `.local/evidence/esp32-2026-12-30/`):
+
+| Check | Result |
+| --- | --- |
+| TCP 1883 on `192.168.56.1` and `192.168.137.1` | Closed |
+| Mobius 7579 from the laptop | Not reachable |
+| Plain MQTT `CONNECT` to the hotspot relay | Closed without an answer |
+| Scan of the laptop from the VM | 135, 445 and 8787 (another program of the owner) answer; 1883, 1880, 3000, 7579, 8788 and 18883 filtered |
+| Windows firewall | On for the Public profile, off for the Domain and Private profiles |
+| Ports reachable from a second hotspot device | Not tested |
+
+---
+
 ## 2. Section 8 — Baseline Findings Table (F1–F7)
 
 Every finding maps to **MCMC MTSFB TC GXXX:2026** Clause 5 Threat Categories (`T-Sec-*`) and Risk/Weakness Categories (`R-Sec-*`).
@@ -68,7 +86,7 @@ Every finding maps to **MCMC MTSFB TC GXXX:2026** Clause 5 Threat Categories (`T
 ## 3. Part D.6 — Credential Hunting Assessment (F6)
 
 1. **Source code audit (`src/simulator.py`, `src/baseline_bridge.py`, `scripts/`):** No passwords, Wi-Fi PSKs, API tokens, or private keys are hardcoded in any tracked Python, PowerShell, or configuration file. `src/simulator.py` reads `MQTT_CA`, `MQTT_CERT`, and `MQTT_KEY` from environment variables in secure mode and uses unauthenticated host-only `1883` strictly when `LAB1_BASELINE=1` and `MQTT_HOST == 192.168.56.1`.
-2. **Comparison to physical ESP32 track (`SR-13`):** The Lab 1 Arduino baseline template hardcodes `WIFI_SSID` and `WIFI_PASS` in plaintext flash/source (`esp32_baseline.ino`). When the physical ESP32-S3 is integrated later, credentials and unique EC P-256 client certificates must remain in git-ignored local headers/NVS (never committed to Git or shared in team chat).
+2. **Comparison to physical ESP32 track (`SR-13`):** The Lab 1 Arduino baseline template hardcodes `WIFI_SSID` and `WIFI_PASS` in plaintext flash/source (`esp32_baseline.ino`). The integrated firmware (30 December 2026) has no hotspot password or device key in source code. Both are stored in board flash (NVS), and flash encryption is off, so a person with the board can read them.
 3. **Repository & secret storage boundary:** All generated secrets, PKI private keys (`.local/pki/`), SSH keys (`.local/lab-admin`), and VM credentials (`/etc/greenhouse/mobius-secret.json`, Docker `.env`) are excluded via `.gitignore` and protected with restricted OS permissions (Windows ACL inheritance disabled on `.local/`; `0600`/`0640` on Ubuntu VM).
 
 ---

@@ -1,6 +1,6 @@
 # Resume Runbook — Current Verified Checkpoint
 
-**STATUS: Labs 1–7, Lab 5A, Wave 3 & 22 Dec 2026 Compliance Audit COMPLETE & VERIFIED.**  
+**STATUS: Labs 1–7 are built and run, since 30 December 2026 with a real ESP32-S3. Some sheet items are only partly met, and the Lab 5A bulb exercise is not done: `docs/LAB_AUDIT_REPORT.md`.**  
 Updated: 30 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes have been retired so this file reflects live operational truth only.
 
 ---
@@ -13,7 +13,7 @@ Updated: 30 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 - **Use Case:** Advisory Smart Greenhouse Temperature & Humidity Monitoring System (no actuators).
 - **VM Allocation (Fixed):** `iot_ubuntu_server` **2048 MB RAM and 3 vCPUs** since 24 Dec 2026 (user), before that 3072 MB and 4 vCPUs (`paravirtprovider=default`, set by the user on 23 Dec 2026; IOAPIC/x2APIC/HPET on). Do not alter allocation.
-- **Sensor Hardware (`SR-13`):** Since 30 December 2026 a real ESP32-S3 with DHT22 (GPIO 4) and DHT11 (GPIO 5) can run as `sensor01` (firmware `greenhouse-1`, kept only on the laptop, outside git). `sensor02b` stays a Python simulator. The disagreement rule `sensor-mismatch` is deployed and was tested live with crafted readings.
+- **Sensor Hardware (`SR-13`):** Since 30 December 2026 a real ESP32-S3 with DHT22 (GPIO 4) and DHT11 (GPIO 5) can run as `sensor01` (firmware `greenhouse-2`, kept only on the laptop, outside git). `sensor02b` stays a Python simulator. The disagreement rule `sensor-mismatch` is deployed and was tested live with crafted readings.
 - **Publication Boundary:** Public repo `https://github.com/tariqaq/secure-greenhouse-iot-lab` (`main`). Publish only authored code, tests, and sanitized docs. Never stage `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, `*.zip`, or raw captures. Never print passwords, private keys, or API tokens.
 
 ---
@@ -89,7 +89,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 5. Next Operational Steps
 
-1. **ESP32 board (`SR-13`):** The board runs and its readings were tested live on 30 December 2026. Open: test `sensor-mismatch` by heating or cooling one real sensor, test a hotspot turned off and on, and let the risk owners review `G03`, `G04`, `G13` and `G14`. To use the board: turn on the laptop hotspot (2.4 GHz), start the lab and turn on the `ESP32` switch. The hotspot needs internet access for NTP time. After switching off, start the simulator `sensor01` with its own switch or **Start all**.
+1. **ESP32 board (`SR-13`):** The board runs and its readings were tested live on 30 December 2026. Open: rehearse the revocation of the board certificate (`docs/INCIDENT_PLAYBOOK.md`, needs one administrator prompt), test `sensor-mismatch` by heating or cooling one real sensor, test a hotspot turned off and on, and let the risk owners review `G03`, `G04`, `G13` and `G14`. To use the board: turn on the laptop hotspot (2.4 GHz), start the lab and turn on the `ESP32` switch. The hotspot needs internet access for NTP time. After switching off, start the simulator `sensor01` with its own switch or **Start all**.
 2. **Demo Enclosure:** Measure the wired board, then build the cardboard greenhouse with https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/ (cut list: `docs/enclosure/README.md`).
 3. **Week 12–14 Final Deliverables:** Assemble the formatted 15–25 page Mini Project Report PDF from `docs/`, rehearse the 15-minute Week 13 live demo (slides and showcase videos are ready), and submit individual confidential Week 14 peer evaluation forms.
 

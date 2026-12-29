@@ -66,7 +66,7 @@ Thank you, Tariq. I am Amjad, and I built the testbed and connected the componen
 
 The system runs on two machines, on an isolated host-only network. On the left is the Windows 11 host. On the right is an Ubuntu Server virtual machine.
 
-On Windows we have two Python simulators, one for each zone. Each one publishes a reading every five seconds. Mosquitto is the MQTT broker, and it receives them on port 8883.
+On Windows we have two sensors, one for each zone. Both can be Python simulators, and a real ESP32-S3 can replace sensor 01. Each one publishes a reading every five seconds. Mosquitto is the MQTT broker, and it receives them on port 8883.
 
 Next is the bridge. It subscribes to the sensor topics and checks each message. The JSON must be valid, the device name must match the topic, and humidity must be between 0 and 100 percent. Only then does it send the reading to Mobius over HTTPS. The log shipper sends security events from the broker log to Node-RED.
 
@@ -91,7 +91,7 @@ Now Dasuki will explain how we secured this data path.
 ### If someone asks Amjad
 
 - **Why use simulators and not real sensors?**
-  The ESP32 hardware is still pending. The simulators use the same topics, message format and certificates, so all the security controls are tested in the same way.
+  The ESP32-S3 now runs as sensor 01. The simulators use the same topics, message format and kind of certificate, so the second zone and most tests use them.
 - **Why do you need the bridge?**
   The sensors use MQTT and Mobius stores oneM2M resources over HTTPS. The bridge converts between them and rejects invalid messages before they reach the platform.
 - **Can someone reach Mobius directly?**
@@ -127,7 +127,7 @@ SR-08 is server hardening. We used the firewall, SSH keys only, and fail2ban. Th
 
 SR-09 covers software updates. The updater checks an ECDSA signature and the version number, so it rejects a modified file or an older version.
 
-SR-12 is revocation, which Fadhil will show in the drill. SR-13 is not finished, because it needs the physical ESP32.
+SR-12 is revocation, which Fadhil will show in the drill. SR-13 is partly verified. The ESP32 runs, but we have not disturbed a real sensor yet.
 
 Fadhil will now show what happened when we attacked the secured system.
 
@@ -170,7 +170,7 @@ Step one, we revoked its certificate by adding it to the CRL. Step two, we confi
 
 On the broker, it took 6.35 seconds from the revocation until the replacement sensor was sending data. Our recovery target was 10 minutes.
 
-To conclude, Labs 1 to 7 are complete, and we tested them with simulated sensors. The next step is a physical ESP32-S3 with a DHT22 and a DHT11 sensor. With two sensors in the same place, we can compare their readings and detect a faulty sensor or one that was moved.
+To conclude, Labs 1 to 7 are built and tested, and some items are only partly met. A physical ESP32-S3 with a DHT22 and a DHT11 sensor runs as sensor 01. With two sensors in the same place, we can compare their readings and detect a faulty sensor or one that was moved.
 
 That is the end of our presentation. Thank you for listening. We are ready for your questions.
 
@@ -181,6 +181,6 @@ That is the end of our presentation. Thank you for listening. We are ready for y
 - **Why does the flood take 58 seconds?**
   The rule checks once every 60 seconds, after each full window. It alerts when the count is above the average plus three standard deviations. A fixed limit over a shorter window would be faster.
 - **Which attack could you miss?**
-  A stolen sensor that sends false but realistic values at the normal rate. The ESP32 will help here, because its two sensors let us compare two readings.
+  A stolen sensor that sends false but realistic values at the normal rate. The ESP32 helps here, because its two sensors let us compare two readings.
 - **Is 6.35 seconds the full recovery time?**
   No. It covers the broker only. The CRL on nginx and the new Mobius resources were completed about four and a half minutes after the revocation. We did not time one full end-to-end recovery.

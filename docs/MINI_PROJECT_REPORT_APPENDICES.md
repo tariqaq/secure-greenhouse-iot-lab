@@ -39,7 +39,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 4. **Backup limits:** backups are encrypted and copied to the laptop at Start and Stop. A restore over live data was not tested. The VM disk is not encrypted.
 5. **Key limits:** `broker.key` is not encrypted; only SYSTEM, administrators and the user can read it. The setup package holds unencrypted key copies. A program running as the same user can use the keys. Without a recovery file (`python src/keystore.py recovery FILE`) a reset Windows password locks all keys.
 6. **Log archive limits:** a person with full laptop access could rewrite the chain. It records only while the Control Panel runs.
-7. **ESP32 board limits:** flash encryption is off, so a person with the board can read its key and the hotspot password. Readings need NTP time from the internet through the hotspot. A hotspot turned off and on during operation is not tested with the board. The bridge and Mobius store only the DHT22 values.
+7. **ESP32 board limits:** flash encryption is off, so a person with the board can read its key and the hotspot password. Readings need NTP time from the internet through the hotspot. A hotspot turned off and on during operation is not tested with the board. The bridge and Mobius store only the DHT22 values. Board firmware has no signed update and the USB serial commands need no login. Firmware before `greenhouse-2` did not check certificate dates.
 
 ---
 
@@ -47,12 +47,12 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 
 | Baseline / MTSFB Control | Control Objective | Compliance Status | Verified Evidence Pointer |
 |---|---|---|---|
-| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Compliant** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md` |
+| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Partly** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md`; simulator and board both valid as `sensor01` |
 | **M2** (Controls 4, 6) | MQTT mTLS `:8883`; plaintext `:1883` closed | **Compliant** | `deploy/broker/secure.conf`, `.local/evidence/lab3-broker/verify-mqtt.json`, `lab3_tls.pcapng`, `nmap-gateway.txt` |
 | **M3** (Controls 1, 3) | Per-device least-privilege broker ACLs & validation | **Compliant** | `deploy/broker/acl`, `verify-mqtt.json`, `src/bridge.py`, `tests/test_bridge.py` |
-| **M4** (Control 9) | Signed updates & persistent anti-rollback | **Compliant** | `src/updater.py`, `.local/evidence/lab3-broker/updater-live.json`, `tests/test_updater.py` |
-| **M5** (Controls 8, 14, 16) | Gateway hardening (before/after) & firewall segmentation | **Compliant** | `.local/evidence/lab4-pre-hardening/` vs `lab4-post-hardening/`, `docs/LAB4_5_ANSWERS.md` |
-| **M6** (Control 3) | Named human/service RBAC; no shared accounts | **Compliant** | VM `secadmin`/`operator`/`auditor`, Grafana RBAC (`06_grafana_users_roles.png`), Node-RED `adminAuth` (`02a_nodered_auth_login.png`) |
+| **M4** (Control 9) | Signed updates & persistent anti-rollback | **Partly** | `src/updater.py`, `.local/evidence/lab3-broker/updater-live.json`, `tests/test_updater.py`; host updater only, board firmware unsigned |
+| **M5** (Controls 8, 14, 16) | Gateway hardening (before/after) & firewall segmentation | **Partly** | `.local/evidence/lab4-pre-hardening/` vs `lab4-post-hardening/`, `docs/LAB4_5_ANSWERS.md`; VM only, Windows gateway not hardened |
+| **M6** (Control 3) | Named human/service RBAC; no shared accounts | **Partly** | VM `secadmin`/`operator`/`auditor`, Grafana RBAC (`06_grafana_users_roles.png`), Node-RED `adminAuth` (`02a_nodered_auth_login.png`); VM role accounts are locked, `labadmin` is the only admin login |
 | **M7** (Controls 1, 3) | oneM2M ACPs on every AE/container; default deny `4103` | **Compliant** | `deploy/platform/provision_resources.py`, `.local/evidence/lab5-platform/verify-platform.json` |
 | **M8** (Controls 1, 4) | CSE TLS `:8443` + cert CN bound to `X-M2M-Origin` | **Compliant** | `deploy/platform/nginx.conf`, `.local/evidence/lab5-platform/verify-platform.json`, `onem2m-nginx.json` |
 | **M9** (Clause 8.1–8.3) | STRIDE DFD, ≥12 rated threats, attack tree, validation | **Compliant** | `threatmodel/greenhouse-threat-model.json`, `threatmodel/greenhouse-dfd.png`, `docs/LAB6_THREAT_MODEL.md` |

@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 30 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIANCE REMEDIATION COMPLETE**
+Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S3; open sheet items below and in `docs/LAB_AUDIT_REPORT.md`**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -67,6 +67,14 @@ Updated: 30 December 2026 — **LABS 1–7, LAB 5A, WAVE 3 & FULL RUBRIC COMPLIA
 - [x] Physical **ESP32-S3 + DHT22 + DHT11** integration as `sensor01`, tested live (30 December 2026, see `STATE.md`).
 - [x] Path from the board to the broker: laptop hotspot and `src/relay.py` on `192.168.137.1:18883`. The Mosquitto listener and ACL did not change (30 December 2026).
 - [x] `SR-13` disagreement rule `sensor-mismatch`: deployed, normal humidity gap measured (16 % RH), tested live with crafted readings (30 December 2026).
+- [x] `SR-13` silent sensors: `sensor-stale` deployed and tested live (30 December 2026).
+- [x] Check of all lab sheets against the system with the ESP32, live tests repeated (30 December 2026, see `STATE.md`).
+- [x] Board firmware checks certificate dates (`greenhouse-2`, 30 December 2026).
+- [ ] Rehearse the revocation of the board certificate (one administrator prompt).
+- [ ] Lab 5A: bulb exercise, Newman run and Part F table on a separate, permissive Mobius. Never loosen the project Mobius for it.
+- [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`), opens the JSON in Threat Dragon and exports the Lab 6 PDF.
+- [ ] Scan the laptop from a second device on the hotspot; decide about the Windows firewall on the Private profile.
+- [ ] Presentation PDF: export again, `SCRIPT.md` and `deck.html` now describe the ESP32.
 - [ ] `SR-13`: test the rule by heating or cooling one real sensor.
 - [ ] Test on the real board: hotspot turned off and on during operation.
 - [ ] Risk owners review `G03`, `G04`, `G13` and `G14` now that the hardware runs. Review `G07` and `G09` for the relay on the hotspot.

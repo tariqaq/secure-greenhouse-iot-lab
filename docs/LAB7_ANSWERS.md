@@ -1,6 +1,6 @@
 # Lab 7 Reflection Answers & Attack Table — Smart Greenhouse Project
 
-Updated 22 December 2026 from measured Wave 3 Lab 7 testbed results (`.local/evidence/lab7-monitoring/attacks-a1-a7.json`, `revocation-drill.json`, `platform-revocation-recovery.json`, `fail2ban-a7.txt`, `influx-alerts.json`).
+Updated 30 December 2026. The A1–A7 table of 18 December used simulators (`.local/evidence/lab7-monitoring/`); the run with the ESP32 board follows it.
 
 ## Measured Attack Table (A1–A7, 18 December 2026)
 
@@ -15,6 +15,28 @@ Updated 22 December 2026 from measured Wave 3 Lab 7 testbed results (`.local/evi
 | **A7** | SSH failed auth (`attacker_lab7@192.168.56.10`, 5×) | `08:14:23.637Z` | `fail2ban` sshd jail banned `192.168.56.1`; `fail2ban_ban` ingested in **0.277 s** (`08:14:23.914Z`); unbanned after 18 s | `brute-force` (`ssh_auth_failure`) alert **`< 1 s`** (`08:14:23.599Z` in `influx-alerts.json`; ~0.04 s host-vs-VM clock offset noted) |
 
 All four alert rules of that run (`brute-force` on A2/A4/A7, Welford statistical `rate-anomaly` on A3, critical `acp-changed` on A5, and `implausible-value` on A6) fired cleanly under the 60-second rubric target, alongside `tls_failure` (A1) and `fail2ban_ban` (A7) event ingestion.
+
+## Run with the ESP32 Board (30 December 2026)
+
+Seconds from the start of the attack to the alert on the Control Panel, measured with one clock (`.local/evidence/esp32-2026-12-30/lab7-attacks.json`).
+
+| ID | Attack | Result |
+|---|---|---|
+| A1 | No client certificate | 0.5 s |
+| A2 | The board writes to the topic of `sensor02b` | 0.38 s |
+| A3 | Message flood from the board (20 per second for 30 s) | `rate-anomaly` in 28 s (567 messages/min; an earlier run: 48 s, 612 messages/min). The rule runs once a minute |
+| A4 | oneM2M origin mismatch | 1.7 s |
+| A5 | ACP change | 0.49 s |
+| A6 | The board sends 99.9 °C | 0.06 s (also raises `sensor-mismatch`) |
+| A7 | SSH failed logins | Not repeated: fail2ban would block the laptop |
+
+Defense Checks passed 10 of 10 with the board connected.
+
+Node-RED now has seven alert rules: `brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`, `disk-full`, `sensor-mismatch` and `sensor-stale`.
+
+- `sensor-stale`: no readings for two minute ticks in a row. It is also raised when a simulator is stopped on purpose. Live test: raised once at 02:37:37, 2 min 9 s after the board was switched off (30 December 2026).
+- `sensor-mismatch` also warns "second sensor not answering".
+- Board revocation drill: not done yet. It was prepared on 30 December 2026, but the administrator prompt that deploys the revocation list was not confirmed, so nothing was revoked.
 
 ## Reflection Questions (Section 10)
 
@@ -31,9 +53,10 @@ All four alert rules of that run (`brute-force` on A2/A4/A7, Welford statistical
    - **Critical** (`acp-changed`, confirmed cert/origin spoofing): immediate page/push to `secadmin` (Incident Lead).
    - **High** (`brute-force` on A1/A2/A4/A7, `fail2ban_ban`, `implausible-value`): real-time alert to security operator (`secadmin`/`operator`) for triage and potential CRL revocation.
    - **Medium** (sustained `rate-anomaly` on A3): route to greenhouse `operator` to verify sensor health/wiring before revocation.
+   - **Warning** (`sensor-mismatch`, `sensor-stale`): `operator` checks the sensor, wiring and power.
    - **Disk (`disk-full`):** warning from 80 %, critical from 90 %: `operator` frees space before ingestion stops.
    - **Informational** (single denied probe, normal `tls_connect`, or routine service restart): logged to InfluxDB/Grafana dashboard without paging to avoid alert fatigue.
 
 <!-- live-checkpoint -->
-Checked on 25 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 25 December 2026, ESP32 path on 30 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

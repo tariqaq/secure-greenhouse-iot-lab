@@ -29,7 +29,7 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 | Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs |
 | Server | UFW allows only 22 and 8443 from the laptop, SSH keys only, fail2ban |
 | Overload | Limits in Mosquitto, the bridge, nginx and the containers |
-| Monitoring | Five alert rules in Node-RED, 30-day retention, Grafana roles |
+| Monitoring | Seven alert rules in Node-RED, 30-day retention, Grafana roles |
 | Stored data | Encrypted key files (except the broker key), encrypted daily VM backups, hash-chained log copy on the laptop |
 | Updates | Signed updates, verified before they are read |
 
@@ -134,6 +134,6 @@ node tests/panel.test.cjs
 
 ## Status
 
-Labs 1 to 7 are complete with two simulated sensors. The physical ESP32-S3 with a DHT22 and a DHT11 sensor is the remaining step (`SR-13`). Its cardboard enclosure is designed but not built yet.
+Labs 1 to 7 are built; some lab sheet items are only partly met ([lab audit](docs/LAB_AUDIT_REPORT.md)). The ESP32-S3 with a DHT22 and a DHT11 sensor runs as `sensor01` since 30 December 2026. Open: a test with a disturbed real sensor (`SR-13`), and the cardboard enclosure is not built yet.
 
 Private keys, passwords, course material and raw captures are not in this repository.

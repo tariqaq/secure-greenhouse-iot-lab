@@ -3,6 +3,7 @@
 **Project:** Smart Greenhouse Temperature & Humidity Monitoring System  
 **Testbed:** Windows 11 Host Gateway (`192.168.56.1`) + VirtualBox Ubuntu 24.04.5 LTS Platform VM (`192.168.56.10`, **3072 MB RAM / 4 vCPUs** when tested (2048 MB / 3 vCPU since 24 December 2026), Hyper-V paravirtualization when tested; `Default` since 23 December 2026)  
 **Verified Date:** 22 December 2026  
+**ESP32:** the tables below were measured with simulators. Checks of 30 December 2026 are in Part 4.  
 
 ---
 
@@ -14,7 +15,7 @@ Baseline finding **F5** (unhardened platform host, exposed services, default acc
 
 | Measure | Before Hardening (16 Dec 2026) | After Hardening (22 Dec 2026) | Explanation of the Change |
 | --- | --- | --- | --- |
-| **Open TCP ports (`nmap`)** | `22/tcp` (ssh), `80/tcp` (nginx default HTTP), `7579/tcp` (Mobius plain HTTP allowed from `192.168.56.1` during baseline) | **Only 2 open ports across all 65,535 TCP ports** (`nmap -sV -Pn -p-` from `192.168.56.1`): `22/tcp` (ssh) & `8443/tcp` (nginx mTLS); **65,533 ports filtered** (`80/tcp` removed, `7579/tcp` denied externally) | Removed unused `/etc/nginx/sites-enabled/default` (`*:80`), enforced UFW default-deny incoming (`22`/`8443` from `192.168.56.1` only, explicit `DENY` on `7579/tcp`), bound MySQL `3306`, Grafana `3000`, and Node-RED `1880` to `127.0.0.1` only. Evidence: `.local/evidence/lab4-pre-hardening/nmap-pre.txt` vs `.local/evidence/lab4-post-hardening/nmap-post.txt`, `ports_after.txt`. |
+| **Open TCP ports (`nmap`)** | `22/tcp` (ssh), `80/tcp` (nginx default HTTP) in the saved top-1000 scan; `7579/tcp` was allowed by the baseline UFW rule but not scanned | **Only 2 open ports across all 65,535 TCP ports** (`nmap -sV -Pn -p-` from `192.168.56.1`): `22/tcp` (ssh) & `8443/tcp` (nginx mTLS); **65,533 ports filtered** (`80/tcp` removed, `7579/tcp` denied externally) | Removed unused `/etc/nginx/sites-enabled/default` (`*:80`), enforced UFW default-deny incoming (`22`/`8443` from `192.168.56.1` only, explicit `DENY` on `7579/tcp`), bound MySQL `3306`, Grafana `3000`, and Node-RED `1880` to `127.0.0.1` only. Evidence: `.local/evidence/lab4-pre-hardening/nmap-pre.txt` vs `.local/evidence/lab4-post-hardening/nmap-post.txt`, `ports_after.txt`. |
 | **Lynis hardening index** | **59** (1 warning `PKGS-7392`, 50 suggestions) | **63** (+4 improvement; 51 suggestions; 82 OS packages upgraded; remaining 1 `PKGS-7392` warning from Ubuntu ESM/phased holds) | Applied SSH hardening (`MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`, `PermitRootLogin no`, `PasswordAuthentication no`), `fail2ban` `sshd` jail (`30m` ban), UFW default-deny + logging, `nginx` `:80` removal, named RBAC accounts, and `apt-get upgrade` (82 packages upgraded). Evidence: `.local/evidence/lab4-pre-hardening/lynis-pre.txt` vs `.local/evidence/lab4-post-hardening/lynis-post.txt`. |
 | **Accounts with a login shell** | `root`, `labadmin` (admin only; no named operational/audit separation) | `root` (SSH login disabled), `labadmin` (`sudo`), `secadmin` (`sudo`), `operator` (scoped `systemctl` sudo only), `auditor` (`adm,systemd-journal`, sudo denied) | Eliminated shared/default accounts (`pi`/`ubuntu` absent). Named human roles separate administration (`secadmin`), operations (`operator`), and read-only log audit (`auditor`). SSH restricted via `AllowGroups sudo`. Evidence: `.local/evidence/lab4-post-hardening/controls-post.txt`. |
 | **Password SSH login possible?** | Key-based cloud-init (`PasswordAuthentication no`), but `MaxAuthTries 6`, `LoginGraceTime 120`, `X11Forwarding yes`, no `AllowGroups` | **No (refused)** — `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password labadmin@192.168.56.10` returns `Permission denied (publickey)` | Enforced `/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf` (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`) plus `fail2ban` (`maxretry=5`, `findtime=10m`, `bantime=30m`). Evidence: `.local/evidence/lab4-post-hardening/ssh-password-refused.txt`. |
@@ -25,7 +26,7 @@ Baseline finding **F5** (unhardened platform host, exposed services, default acc
 ```mermaid
 flowchart LR
     subgraph Z1["Zone 1: Sensor / Device Zone (Host-Only 192.168.56.1)"]
-        S1["sensor01 (EC P-256 cert CN=sensor01)"]
+        S1["sensor01: simulator, or ESP32-S3 via hotspot and relay :18883 (CN=sensor01)"]
         S2["sensor02b (EC P-256 cert CN=sensor02b)"]
     end
 
@@ -74,7 +75,7 @@ flowchart LR
 | **Log Shipper** (`logshipper`) | EC P-256 X.509 cert (`CN=logshipper`) | Dedicated unprivileged Linux user `logshipper` (`/usr/sbin/nologin`) via `greenhouse-logshipper.service` | `topic write secmon/+/events` | No CSE access | Feeds Node-RED -> InfluxDB |
 | **Dashboard Service** (`dashboard`) | EC P-256 X.509 cert (`CN=dashboard`) | No OS login | `topic read greenhouse/+/telemetry`, `topic read secmon/#` | `Cdashboard`: `acop=34` (RETRIEVE + DISCOVER) on telemetry containers & `/Mobius/grpLatest` | Reads telemetry & security streams |
 | **Operator** (`operator`) | Named Linux & Grafana user (`operator`) | Scoped sudo only (`/usr/bin/systemctl status mobius, status nginx, restart mobius`); excluded from SSH `AllowGroups sudo` | None | Indirect read-only via Dashboard | Grafana **Viewer** (`200` read, `403` edit) |
-| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users + Ed25519 SSH key; EC P-256 `CN=admin` cert | `sudo` group (`AllowGroups sudo` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
+| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users; only `labadmin` has an SSH key and can log in; EC P-256 `CN=admin` cert | `sudo` group (`AllowGroups sudo` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
 | **Auditor** (`auditor`) | Named Linux & Grafana user (`auditor`) | Groups `adm,systemd-journal` (read logs only); `sudo -l` **explicitly refused**; excluded from SSH `AllowGroups sudo` | None | Reviews ACPs via admin/audit exports | Grafana **Viewer** (security panels) |
 
 ### 1.4 Minimised / Disabled Services & SBOM (Part D)
@@ -93,9 +94,9 @@ flowchart LR
 ### 1.5 Lab 4 Reflection Questions (Section 10)
 
 1. **Which single hardening step reduced the attack surface most? Use your measurements as evidence.**  
-   Enforcing **default-deny UFW host-firewall segmentation combined with disabling unused plaintext listeners** reduced external attack surface the most: external full-port `nmap -sV -Pn -p-` dropped from exposed plaintext `80/tcp` and `7579/tcp` (plus open baseline `1883/tcp` on the broker) down to **only 2 filtered-source TCP ports (`22/tcp` SSH and `8443/tcp` nginx mTLS, both restricted strictly to `192.168.56.1`) with 65,533 TCP ports filtered**, while `verify-platform.py` confirmed direct external access to Mobius `:7579` fails with `TimeoutError`.
+   Enforcing **default-deny UFW host-firewall segmentation combined with disabling unused plaintext listeners** reduced external attack surface the most: external full-port `nmap -sV -Pn -p-` dropped from exposed plaintext `80/tcp` (and `7579/tcp`, allowed by the baseline rule) (plus open baseline `1883/tcp` on the broker) down to **only 2 filtered-source TCP ports (`22/tcp` SSH and `8443/tcp` nginx mTLS, both restricted strictly to `192.168.56.1`) with 65,533 TCP ports filtered**, while `verify-platform.py` confirmed direct external access to Mobius `:7579` fails with `TimeoutError`.
 2. **Why should the bridge not run as root, even though it only forwards data?**  
-   Because `src/bridge.py` parses untrusted network input (JSON MQTT payloads) and holds client TLS credentials (`bridge.key`) for both Mosquitto and Mobius. If a vulnerability in Python, `paho-mqtt`, `requests`, or payload parsing leads to code execution, running as `root` would allow full host compromise (modifying firewall rules, SSH keys, Mobius `conf.json`, or `mobius-secret.json`). Running unprivileged (as `greenhouse-bridge` in `deploy/platform/install-bridge.sh` with `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, or as a non-elevated host user) confines blast radius to the bridge's least-privilege identity. Met on the Windows host since 25 December 2026: the bridge runs with the normal rights of the signed-in user (`G11`).
+   Because `src/bridge.py` parses untrusted network input (JSON MQTT payloads) and holds client TLS credentials (`bridge.key`) for both Mosquitto and Mobius. If a vulnerability in Python, `paho-mqtt`, `requests`, or payload parsing leads to code execution, running as `root` would allow full host compromise (modifying firewall rules, SSH keys, Mobius `conf.json`, or `mobius-secret.json`). Running unprivileged (as `greenhouse-bridge` in `deploy/platform/install-bridge.sh` with `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, or as a non-elevated host user) confines blast radius to the bridge's least-privilege identity. Partly met on the Windows host since 25 December 2026: the bridge runs with the normal rights of the signed-in user (`G11`), not as a dedicated service user.
 3. **Host-firewall micro-segmentation versus VLANs: recommend one for a campus deployment of 300 sensors and justify it.**  
    Recommend **802.1Q VLANs (enforced on managed switches/APs with L3 firewall ACLs between VLANs) as the primary architecture, complemented by host firewalls on gateways/servers**. At 300 sensors across a campus, host firewalls alone cannot stop Layer-2 attacks (ARP spoofing, DHCP starvation, broadcast storms) within a flat subnet and do not protect constrained MCU nodes (ESP32) that lack stateful host firewalls. VLANs isolate sensor, gateway, platform, and management broadcast domains at the network edge while host firewalls provide defense-in-depth on Linux servers.
 4. **Which items in your gateway SBOM would you monitor for CVEs, and how?**  
@@ -146,7 +147,7 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
 | **S4** | *(none)* | — | Direct TCP connect `192.168.56.10:7579` | Refused / Timeout | `TimeoutError` (UFW `DENY`) | **PASS** |
 | **CRL** | `sensor02` (revoked) | `Csensor02` | `GET /sensor01/telemetry` after CRL reload | `400` (revoked) | `400` (nginx `ssl_crl`, `nextUpdate=2027-03-22`) | **PASS** |
 
-- **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). Telemetry data-rate anomaly monitoring (Welford `A3`) is performed directly in Node-RED on the live MQTT stream (`58.001 s`, `n=11`).
+- **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). The Welford rate alert (`A3`) uses the live MQTT stream (`58.001 s`, `n=11`). Since 30 December 2026, `provision_resources.py` also creates these subscriptions and a `net: [3]` subscription `telemetry-rate-sub` on the `sensor01` and `sensor02b` telemetry containers (Part F.4).
 - **Rate Limits (25 December 2026):** nginx allows 10 requests per second (burst 40) and 10 connections for each client certificate, then answers `429`.
 - **Structured Audit Logging:** `/var/log/nginx/onem2m.json` records JSON lines (`ts`, `src`, `cn`, `origin`, `method`, `uri`, `status`, `rsc`, `ssl_client_verify`) for every request; sample captured in `.local/evidence/lab5-platform/onem2m-nginx.json`.
 
@@ -191,11 +192,22 @@ Per `docs/GREENHOUSE_DESIGN.md`, the Smart Greenhouse project is an **advisory t
 At the same time, the core **oneM2M Application Developer Guide (TR-0025 / Lab 5A)** resource-management patterns are **live-implemented and verified** on the hardened greenhouse Mobius 3.0.1 IN-CSE (`deploy/platform/provision_resources.py`, `tests/test_provisioning.py`, `scripts/verify-platform.py`):
 
 1. **Label-Based Resource Discovery (`lbl` + `fu=1&ty=3&lbl=...`):**  
-   Every sensor telemetry container (`/Mobius/sensor01/telemetry`, `/Mobius/sensor02/telemetry`, `/Mobius/sensor02b/telemetry`) carries `lbl: ["telemetry", "greenhouse"]`. Dashboards discover active telemetry containers dynamically via `GET /Mobius?fu=1&ty=3&lbl=telemetry` (`HTTP 200 / RSC 2000`, verified in `.local/evidence/lab5-platform/lab5a-discovery-fanout.json`) instead of hard-coding container paths.
+   Every sensor telemetry container carries `lbl: ["telemetry", "greenhouse"]`. `GET /Mobius?fu=1&ty=3&lbl=telemetry` returns three containers (`/Mobius/sensor01/telemetry`, `/Mobius/sensor02b/telemetry` and the retired `/Mobius/sensor02/telemetry`; `HTTP 200 / RSC 2000`). This is shown by script only: the web app reads MQTT.
 2. **Group & Fan-Out Retrieval (`/Mobius/grpLatest/fopt`):**  
    Following Mobius 3.0.1's `mt: 0` pattern (Lab 5A Part D caution: Mobius 3.0.1 does not accept `/fopt/la`), `provision_resources.py` provisions `/Mobius/grpLatest` (`ty=9`, `mt: 0`, `mnm: 10`, `mid: ["Mobius/sensor01/telemetry/la", "Mobius/sensor02b/telemetry/la"]`) protected by `/Mobius/telemetry-acp`. A single `GET /Mobius/grpLatest/fopt` by `Cdashboard` returns an aggregated `m2m:agr` payload containing the latest readings of both active sensors (`HTTP 200 / RSC 2000`, `0.187 s`).
 3. **ACP Protection on Groups and Containers:**  
    `/Mobius/grpLatest` and all telemetry containers enforce `/Mobius/telemetry-acp` (`Cdashboard` `acop=34`, `Cbridge` `acop=1`, `Cadmin` `acop=63`; unauthorized writes/deletes/ACP tampering return `403 / 4103`).
+
+The standalone bulb exercise (Parts A to E), the Postman/Newman run and the Part F before/after table were **not done**.
+
+### 3.1a Part F Questions (answered for the design, not from a bulb run)
+
+1. **Why must the bulb, not the user application, create and attach this ACP?** The containers belong to the bulb, and only their creator may attach an ACP to them. The originator in `pvs` controls the policy. If that were the user application, it could give itself more rights or lock the bulb out of its own containers.
+2. **Which `acop` lets a dashboard read the status but never send a command?** 2 (RETRIEVE), or 34 (RETRIEVE 2 + DISCOVER 32) when it also has to find the bulb. Without CREATE (1) it cannot write a command.
+3. **The request that protects bulb1** (written, not run), both steps as `X-M2M-Origin: Cbulb1`:
+   - `POST /Mobius/bulb1` with `Content-Type: application/json;ty=1` and `{"m2m:acp":{"rn":"acp-bulb1","pv":{"acr":[{"acor":["Cbulb1"],"acop":63},{"acor":["CuserApp"],"acop":35}]},"pvs":{"acr":[{"acor":["Cbulb1"],"acop":63}]}}}`
+   - `PUT /Mobius/bulb1/control` and `PUT /Mobius/bulb1/status` with `{"m2m:cnt":{"acpi":["Mobius/bulb1/acp-bulb1"]}}`
+4. **What stops an attacker who sends `X-M2M-Origin: CuserApp`?** Mutual TLS: nginx binds the certificate name to the originator and refuses a mismatch with 403.
 
 ### 3.2 Blueprint for Future Greenhouse Actuator Extension (Lab 5A Part G)
 
@@ -210,5 +222,26 @@ Mobius <CSEBase>
 └── grpActuatorControl <GRP> mt:3, mid:["Mobius/fan01/control", ...], acpi:[/Mobius/actuator-ctrl-acp]
 ```
 
-- **Actuator ACP (`actuator-ctrl-acp`):** Grants `CoperatorApp` `acop = 35` (`CREATE 1 + RETRIEVE 2 + DISCOVER 32`), `Cfan01` `acop = 2` (`RETRIEVE`), `Cadmin` `acop = 63` (and `pvs = 63`), and **`0` (4103 Access Denied)** to `Cbridge`, `Cdashboard`, sensors, and any unknown originator — bound to client certificates at nginx `:8443`.
+- **Actuator ACP (`actuator-ctrl-acp`):** Grants `CoperatorApp` `acop = 35` (`CREATE 1 + RETRIEVE 2 + DISCOVER 32`), `Cfan01` `acop = 3` (`CREATE` for its own subscription, `RETRIEVE`), `Cadmin` `acop = 63` (and `pvs = 63`), and **`0` (4103 Access Denied)** to `Cbridge`, `Cdashboard`, sensors, and any unknown originator — bound to client certificates at nginx `:8443`.
+- **Status ACP (`actuator-status-acp`):** `Cfan01` `acop = 3` (writes its status), `CoperatorApp` and `Cdashboard` `acop = 34`, `Cadmin` 63. nginx needs a certificate mapping for `operatorapp` and `fan01`.
 - **RTM Requirement (Future Actuator Scope):** *"Only `CoperatorApp` (authenticated via mTLS client certificate `CN=operatorapp`) SHALL create command `<contentInstance>` resources in any greenhouse actuator `control` container or `grpActuatorControl/fopt`; any other originator SHALL receive `HTTP 403 / X-M2M-RSC 4103`."*
+
+---
+
+## Part 4 — Checks of 30 December 2026
+
+Evidence: `.local/evidence/esp32-2026-12-30/` (`lab4-vm-state.txt` for the VM).
+
+**Lab 4 (VM).** An all-port scan shows only 22 and 8443. UFW denies by default, `fail2ban` runs, password login is refused (`publickey`), `MaxAuthTries 3`, root login is off, `auditor` may not use sudo, time is synchronised and 5 package updates are waiting. Lynis was not run again.
+
+**Lab 4 gaps.**
+- `secadmin`, `operator` and `auditor` are locked accounts without an SSH key: `labadmin` is the only working admin login.
+- `platform.key` is `640 root:www-data`; the sheet asks for `600`.
+- The bridge does not run as a dedicated service user, and no Mobius identity exists for operator or auditor.
+- The Windows laptop, which is the gateway, has no before and after hardening record. Its Domain and Private firewall profiles are off.
+
+**Lab 5.** `verify-platform.py` 12 of 12. N3 and N4, recorded for the first time: `Chacker`, `Csensor02` and `Csensor02b` reading `sensor01/telemetry/la` get `403 / 4103`. N3 used telemetry because no config container exists. The `telemetry-rate-sub` subscriptions deliver 12 to 13 notifications a minute for each sensor (`platform_rate`).
+
+Mobius refuses a change of `telemetry-acp` by `Cadmin` (`4103`, on 18 and 30 December) although `pvs` names `Cadmin`. Only the sealed superuser can change it.
+
+**Lab 5A.** Label discovery returns three telemetry containers (one is the old `sensor02`). Group read returns the board reading, 4 s old, and `sensor02b`. `grpLatest` does not check how old a reading is; compare `ts`.
