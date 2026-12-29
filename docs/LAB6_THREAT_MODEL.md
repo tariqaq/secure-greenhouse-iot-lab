@@ -2,7 +2,7 @@
 
 **Scope:** Advisory smart greenhouse temperature and humidity monitoring (`sensor01`, `sensor02b` Python simulators; since 30 December 2026 a physical ESP32-S3 + DHT22 + DHT11 can replace `sensor01`, `SR-13`). No actuators or safety-critical control loops are in scope.  
 **Methodology:** OWASP Threat Dragon v2 DFD + STRIDE per element + MCMC MTSFB TC GXXX:2026 (`Clause 5` threat catalogue, `Table 13` 5×5 likelihood × impact matrix, `Clause 8.3` risk treatments).  
-**Model artifacts:** [threatmodel/greenhouse-threat-model.json](../threatmodel/greenhouse-threat-model.json) (OWASP Threat Dragon v2 JSON) and [threatmodel/greenhouse-dfd.png](../threatmodel/greenhouse-dfd.png) (PNG rendered from `greenhouse-dfd.svg`; the JSON has not yet been opened in Threat Dragon).
+**Model artifacts:** [threatmodel/greenhouse-threat-model.json](../threatmodel/greenhouse-threat-model.json) (OWASP Threat Dragon v2 JSON) and [threatmodel/greenhouse-dfd.png](../threatmodel/greenhouse-dfd.png) (PNG rendered from `greenhouse-dfd.svg`; the JSON was opened in Threat Dragon 2.6.2 on 30 December 2026, missing labels were added, risk values did not change).
 
 ---
 

@@ -83,7 +83,7 @@ Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 I
 2. **Lab 2:** Context classification, harmonized `A1–A12` assets, Table 14 controls `1–29`, and formal `SHALL` RTM (`SR-01`–`SR-13`) in [LAB2_RTM.md](LAB2_RTM.md) & [PROPOSAL_SMART_GREENHOUSE.md](PROPOSAL_SMART_GREENHOUSE.md).
 3. **Lab 3:** EC P-256 PKI, Mosquitto mTLS `:8883` + ACL + CRL (`verify-mqtt.py` `9/9`), PSK `:8884` comparison, and `updater.py` (`5/5`) in `.local/evidence/lab3-broker/`.
 4. **Lab 4:** Pre/post VM `nmap` & Lynis (`59 → 63`), SSH key-only, `fail2ban`, UFW segmentation, and named RBAC in `.local/evidence/lab4-pre-hardening/` & `lab4-post-hardening/`.
-5. **Lab 5 & 5A:** nginx `:8443` mTLS CN-to-origin binding, explicit Mobius ACPs (`verify-platform.py` `14/14`), structured `onem2m.json`, and secure E2E telemetry in `.local/evidence/lab5-platform/`.
+5. **Lab 5 & 5A:** nginx `:8443` mTLS CN-to-origin binding, explicit Mobius ACPs (`verify-platform.py` `14/14`, `.local/evidence/lab5-config-2026-12-30/`), structured `onem2m.json`, and secure E2E telemetry in `.local/evidence/lab5-platform/`.
 6. **Lab 6:** DFD, 14 rated STRIDE risks, `G01` attack tree, and 6 measured baseline-vs-current comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).
 7. **Lab 7:** 4-layer security monitoring, 4 alert rules all firing `< 60 s` in Wave 3 (`A5` `0.243 s`, `A2` `0.552 s`, `A6` `< 1 s`, `A4` `2.035 s` + `4103` `0.999 s`, `A3` Welford `58.001 s` `n=11`), 10 high-res screenshots, and layered `sensor02` → `sensor02b` revocation/recovery (`6.35 s` broker + nginx CRL + Mobius) in [LAB7_ANSWERS.md](LAB7_ANSWERS.md), [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md), & `.local/evidence/lab7-monitoring/`.
 

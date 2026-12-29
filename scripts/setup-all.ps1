@@ -330,7 +330,7 @@ function Invoke-PlatformPhase {
         Copy-VmKeys @('platform', 'logshipper') $sshBase "labadmin@${VmIp}:~/pki/"
     }
 
-    Invoke-Action "Install /etc/greenhouse/pki (0640 root:www-data), run bootstrap.sh install + secure, provision Mobius ACPs, and enable greenhouse-logshipper.service" {
+    Invoke-Action "Install /etc/greenhouse/pki (keys 0600), run bootstrap.sh install + secure, provision Mobius ACPs, and enable greenhouse-logshipper.service" {
         $remoteCmd = @(
             "set -e",
             "sudo install -d -m 0755 /etc/greenhouse /etc/greenhouse/pki /opt/greenhouse-logshipper",

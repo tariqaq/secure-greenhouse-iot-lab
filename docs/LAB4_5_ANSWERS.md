@@ -143,13 +143,15 @@ Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:84
 | **N1 / S5** | `dashboard` | `Cdashboard` | `POST` `<cin>` in `/sensor01/telemetry` | `4103` | `403 / 4103` | **PASS** |
 | **N2** | `bridge` | `Cbridge` | `DELETE /sensor01/telemetry` | `4103` | `403 / 4103` | **PASS** |
 | **N5** | `dashboard` | `Cdashboard` | `PUT /telemetry-acp` (self-escalate `acop:63`) | `4103` | `403 / 4103` | **PASS** |
+| **Config-Admin** | `admin` | `Cadmin` | `GET /sensor01/config/la` | `2000` | `200 / 2000` | **PASS** |
+| **Config-Deny** | `dashboard` | `Cdashboard` | `GET /sensor01/config/la` | `4103` | `403 / 4103` | **PASS** |
 | **Orphan** | `dashboard` | `Cdashboard` | `GET /greenhouse` (removed baseline AE) | `4004` | `404 / 4004` | **PASS** |
 | **S2** | *(none)* | `Cdashboard` | `GET /sensor01/telemetry` without client cert | `400` / TLS fail | `400` (nginx) | **PASS** |
 | **S3** | `dashboard` | `Cbridge` | Spoofed originator mismatch | `403` (nginx) | `403` (nginx, blocked pre-Mobius) | **PASS** |
 | **S4** | *(none)* | — | Direct TCP connect `192.168.56.10:7579` | Refused / Timeout | `TimeoutError` (UFW `DENY`) | **PASS** |
 | **CRL** | `sensor02` (revoked) | `Csensor02` | `GET /sensor01/telemetry` after CRL reload | `400` (revoked) | `400` (nginx `ssl_crl`, `nextUpdate=2027-03-22`) | **PASS** |
 
-- **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). The Welford rate alert (`A3`) uses the live MQTT stream (`58.001 s`, `n=11`). Since 30 December 2026, `provision_resources.py` also creates these subscriptions and a `net: [3]` subscription `telemetry-rate-sub` on the `sensor01` and `sensor02b` telemetry containers (Part F.4).
+- **Security Subscriptions (Part F):** Live `<sub: acp-change-sub>` attached to both `/Mobius/telemetry-acp` and `/Mobius/admin-acp` (`enc.net: [1,2,3,4]`, `nu: ["http://127.0.0.1:1880/onem2m/notify"]`), captured in `.local/evidence/lab5-platform/acp-subscription.json` (with `superUser` redacted) and live-verified in Lab 7 Wave 3 A5 (`acp-changed` alert TTD **0.243 s**). The Welford rate alert (`A3`) uses the live MQTT stream (`58.001 s`, `n=11`). Since 30 December 2026, `provision_resources.py` also creates these subscriptions and a `net: [3]` subscription `telemetry-rate-sub` on the `sensor01` and `sensor02b` telemetry containers (Part F.4). `acp-sensor01` and `acp-sensor02b` have an `acp-change-sub` as well; an alert from these two was not triggered as a test.
 - **Rate Limits (25 December 2026):** nginx allows 10 requests per second (burst 40) and 10 connections for each client certificate, then answers `429`.
 - **Structured Audit Logging:** `/var/log/nginx/onem2m.json` records JSON lines (`ts`, `src`, `cn`, `origin`, `method`, `uri`, `status`, `rsc`, `ssl_client_verify`) for every request; sample captured in `.local/evidence/lab5-platform/onem2m-nginx.json`.
 

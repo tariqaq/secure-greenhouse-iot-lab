@@ -1254,6 +1254,7 @@ body.panel-offline:not([data-tab="live"]) .nav-off {
 }
 
 .ev-seg {
+  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
