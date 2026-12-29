@@ -657,7 +657,7 @@
       const active = PREFS.activeStream === s.id ? " active" : "";
       return `<button class="seg-btn${active}" type="button" role="tab" data-stream="${s.id}">${esc(s.label)}<span class="seg-cnt">${cnt}</span></button>`;
     }).join(""));
-    if (STREAM_SHOWN !== PREFS.activeStream) {
+    if (seg.clientWidth && STREAM_SHOWN !== PREFS.activeStream) {
       STREAM_SHOWN = PREFS.activeStream;
       showActive(seg, seg.querySelector(".active"));
     }

@@ -1582,6 +1582,9 @@ body.panel-offline:not([data-tab="live"]) .nav-off {
 
 /* On narrow windows the buttons stay on one line that scrolls, like the tabs */
 @media (max-width: 920px) {
+  .ev-head-l {
+    max-width: 100%;
+  }
   .ev-seg {
     flex-wrap: nowrap;
     max-width: 100%;
