@@ -250,6 +250,13 @@ class ServerTests(unittest.TestCase):
         manager.record_hardware(topic, self.READING)
         self.assertEqual(len(manager.telemetry_history), 1)
         self.assertEqual(len(manager.structured_stream_logs["sensor01"]), 1)
+        # The spike of a running Defense Check is no reading of the board; the same value from the board is one
+        spike = json.dumps({**json.loads(self.READING), "temperature": 99.9}).encode()
+        with mock.patch.object(server.CHECKS, "running_id", "implausible"):
+            manager.record_hardware(topic, spike)
+        self.assertEqual(len(manager.telemetry_history), 1)
+        manager.record_hardware(topic, spike)
+        self.assertEqual(len(manager.telemetry_history), 2)
 
     def test_every_security_message_is_archived(self):
         archived, hub = [], events.EventHub()

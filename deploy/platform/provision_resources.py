@@ -64,25 +64,35 @@ def main(argv=None):
         return resource
     admin_rules = {'acr':[{'acor':[origin, 'Cadmin'], 'acop':63}]}
     shared_rules = {'acr':[{'acor':['Cbridge'], 'acop':1}, {'acor':['Cdashboard'], 'acop':34}, {'acor':[origin, 'Cadmin'], 'acop':63}]}
-    acps = {}
     acp_paths = {}
-    for name, rules in [('admin-acp',admin_rules), ('telemetry-acp',shared_rules)]:
+    def create_acp(name, rules):
         acp = create(BASE, name, 1, {'m2m:acp':{'rn':name,'pv':rules,'pvs':admin_rules}})
         if acp.get('pv') != rules or acp.get('pvs') != admin_rules:
             raise RuntimeError(f'ACP rule drift: {name}')
         if not acp.get('ri'): raise RuntimeError(f'Missing ACP resource ID: {name}')
-        acps[name] = acp['ri']
         acp_paths[acp['ri']] = '/Mobius/' + name
-    admin = acps['admin-acp']
-    shared = acps['telemetry-acp']
+        return acp['ri']
+    admin = create_acp('admin-acp', admin_rules)
+    shared = create_acp('telemetry-acp', shared_rules)
     telemetry_lbl = ['telemetry', 'greenhouse']
     for device in ('sensor01','sensor02','sensor02b','bridge','dashboard'):
         create(BASE, device, 2, {'m2m:ae':{'rn':device,'api':'N.greenhouse.'+device,'rr':False,'srv':['3'],'acpi':[admin]}}, request_origin='C'+device, expected_aei='C'+device, expected_acpi=[admin])
         if device.startswith('sensor'):
             create(BASE+'/'+device, 'telemetry', 3, {'m2m:cnt':{'rn':'telemetry','lbl':telemetry_lbl,'acpi':[shared]}}, expected_acpi=[shared], expected_lbl=telemetry_lbl)
+    # Settings of each active sensor: only the sensor itself and the administrator can read them (Lab 5 Part C)
+    for device in ('sensor01','sensor02b'):
+        rules = {'acr':[{'acor':['C'+device], 'acop':2}, {'acor':[origin, 'Cadmin'], 'acop':63}]}
+        acp = create_acp('acp-'+device, rules)
+        # Created as Cadmin: the sensor can read the creator, and the superuser name is a secret
+        create(BASE+'/'+device, 'config', 3, {'m2m:cnt':{'rn':'config','lbl':['config','greenhouse'],'acpi':[acp]}}, request_origin='Cadmin', expected_acpi=[acp], expected_lbl=['config','greenhouse'])
+        _, status = request('GET', BASE+'/'+device+'/config/la', headers=headers())
+        if status == 4004:
+            settings = {'device':device, 'interval_s':5, 'unit':'C'}
+            _, status = request('POST', BASE+'/'+device+'/config', headers=headers(4, 'Cadmin'), json={'m2m:cin':{'con':json.dumps(settings)}})
+        if status not in (2000, 2001): raise RuntimeError(f'Cannot write the settings of {device}: {status}')
     create(BASE, 'grpLatest', 9, {'m2m:grp':{'rn':'grpLatest','mt':0,'mnm':10,'mid':['Mobius/sensor01/telemetry/la','Mobius/sensor02b/telemetry/la'],'acpi':[shared]}}, expected_acpi=[shared])
     # ACP changes raise an alert, new readings are only counted (Lab 5 Part F)
-    subs = [(acp, 'acp-change-sub', [1,2,3,4], 'notify') for acp in ('telemetry-acp', 'admin-acp')]
+    subs = [(acp, 'acp-change-sub', [1,2,3,4], 'notify') for acp in ('telemetry-acp', 'admin-acp', 'acp-sensor01', 'acp-sensor02b')]
     subs += [(device+'/telemetry', 'telemetry-rate-sub', [3], 'telemetry') for device in ('sensor01','sensor02b')]
     for parent, name, net, path in subs:
         nu = [NODE_RED+path]

@@ -121,7 +121,7 @@ This slide shows how we prove that the controls work. We wrote 13 security requi
 
 SR-02 requires encrypted and authenticated traffic. All nine broker tests passed. They include connecting with no certificate, and with a certificate from the wrong CA. Both were rejected.
 
-SR-03 limits each sensor to its own topic. When sensor 01 tried another topic, Mosquitto denied it. SR-05 is least privilege on Mobius, and all 12 platform tests passed.
+SR-03 limits each sensor to its own topic. When sensor 01 tried another topic, Mosquitto denied it. SR-05 is least privilege on Mobius, and all 14 platform tests passed.
 
 SR-08 is server hardening. We used the firewall, SSH keys only, and fail2ban. The Lynis audit score went from 59 to 63.
 

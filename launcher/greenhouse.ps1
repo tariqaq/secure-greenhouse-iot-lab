@@ -423,6 +423,11 @@ function RuleRight([string]$Name, [int]$Port, [string]$Address, [string]$Remote)
     "$($rule.Enabled) $($rule.Direction) $($rule.Action) $($local.Protocol) $($local.LocalPort) $($addresses.LocalAddress)" -eq "True Inbound Allow TCP $Port $Address" -and "$($addresses.RemoteAddress)" -like "$Remote/*"
 }
 
+function BlockRule([string]$Name, [string]$Address) {
+    $rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    [bool]$rule -and "$($rule.Enabled) $($rule.Direction) $($rule.Action) $(($rule | Get-NetFirewallAddressFilter).LocalAddress)" -eq "True Inbound Block $Address"
+}
+
 # Everything that needs administrator rights. An empty list means nothing to change.
 function AdminNeeds {
     $needs = @()
@@ -1094,6 +1099,10 @@ function CheckLab {
     if (HasBoard) { $items += "Firewall rule $RelayRuleName" }
     foreach ($item in $items) {
         $rows += , @($item, 'right', "$(if ($needs -contains $item) { 'wrong' } else { 'right' })")
+    }
+    if (HasBoard) {
+        # Set by hand on the laptop with the board; Start does not create them
+        foreach ($side in @(@('HostOnly', $HostIp), @('Hotspot', $HotspotIp))) { $rows += , @("Other services blocked, $($side[0])", 'yes', "$(if (BlockRule "GreenhouseLab-Block-$($side[0])" $side[1]) { 'yes' } else { 'no' })") }
     }
     if (HasBoard) { $rows += , @('ESP32 relay', 'running', "$(if (Relay) { 'running' } else { 'stopped' })") }
     $rows += , @('Plain MQTT 1883', 'closed', "$(if (Listening $HostIp 1883) { 'open' } else { 'closed' })")

@@ -223,7 +223,7 @@ Click **Check** first.
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
 | Stop says that a program is still running | Close the program that the message names, then click Stop again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
-| Certificate errors | Check the Windows clock. Certificates end in June 2027 and the CRL on 22 March 2027. For a newer CRL, put the new `revoked.crl` in `iotproject\.local\pki` and click Start |
+| Certificate errors | Check the Windows clock. The certificates in the shared package end in June 2027, its CRL on 22 March 2027. For a newer CRL, put the new `revoked.crl` in `iotproject\.local\pki` and click Start |
 
 ## Good to know
 

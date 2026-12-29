@@ -1580,6 +1580,19 @@ body.panel-offline:not([data-tab="live"]) .nav-off {
   padding: 24px 28px;
 }
 
+/* On narrow windows the buttons stay on one line that scrolls, like the tabs */
+@media (max-width: 920px) {
+  .ev-seg {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ev-seg .seg-btn {
+    flex: none;
+  }
+}
+
 /* All documents on one line from 1366px on */
 #doc-seg .seg-btn {
   padding: 0 8px;

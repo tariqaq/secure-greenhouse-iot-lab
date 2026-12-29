@@ -124,12 +124,14 @@ oneM2M `acop` bitmask: **CREATE = 1**, **RETRIEVE = 2**, **UPDATE = 4**, **DELET
 | `/Mobius/sensor01`, `/Mobius/sensor02`, `/Mobius/sensor02b`, `/Mobius/bridge`, `/Mobius/dashboard` (`<AE>`) | `0` (Deny) | `0` (Deny) | `0` (Deny) | `63` (`1+2+4+8+16+32`) | `/Mobius/admin-acp` | `Cadmin` + `superUser`: `63` | `SR-04`, `SR-05` (`M6`, `M7`) |
 | `/Mobius/sensor01/telemetry`, `/Mobius/sensor02/telemetry`, `/Mobius/sensor02b/telemetry` (`<CNT>`, `lbl: ["telemetry","greenhouse"]`) | `1` (`C`) | `34` (`R 2 + Disc 32`) | `0` (Deny) | `63` (All) | `/Mobius/telemetry-acp` | `Cadmin` + `superUser`: `63` | `SR-03`, `SR-05` (`M3`, `M7`) |
 | `/Mobius/grpLatest` (`<GRP>`, `mt: 0`, `mid: [sensor01/telemetry/la, sensor02b/telemetry/la]`) | `1` (`C`) | `34` (`R 2 + Disc 32`) | `0` (Deny) | `63` (All) | `/Mobius/telemetry-acp` | `Cadmin` + `superUser`: `63` | `SR-05` (`M7`), Lab 5A Part G |
+| `/Mobius/sensor01/config` (`<CNT>`, one reading interval and unit) | `0` (Deny) | `0` (Deny) | `Csensor01`: `2` (`R`), other sensors: `0` | `63` (All) | `/Mobius/acp-sensor01` | `Cadmin` + `superUser`: `63` | `SR-05` (`M7`) |
+| `/Mobius/sensor02b/config` (`<CNT>`) | `0` (Deny) | `0` (Deny) | `Csensor02b`: `2` (`R`), other sensors: `0` | `63` (All) | `/Mobius/acp-sensor02b` | `Cadmin` + `superUser`: `63` | `SR-05` (`M7`) |
 
-*Scope note:* Because the greenhouse system is monitor-only with no remote configuration push over Mobius, `/sensor0x/config` containers are omitted and all sensor AEs are locked to `/Mobius/admin-acp` (`0` for non-admins); sensors authenticate exclusively to Mosquitto `:8883` and are blocked from reaching nginx `:8443` by the CN allow-list (`bridge`, `dashboard`, `admin` only).
+*Scope note:* The `config` containers exist since 30 December 2026. The sensors do not fetch them in normal operation: they send over Mosquitto `:8883` only, and nginx `:8443` does not accept their certificates (`bridge`, `dashboard` and `admin` only). The revoked `sensor02` has no `config` container.
 
 ### 2.3 Least-Privilege & mTLS Verification Results (`P1–P3`, `N1–N2`, `N5`, `S1–S5`, `5A`)
 
-Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:8443/Mobius` (**12/12 PASS**, saved in `.local/evidence/lab5-platform/verify-platform.json` and `lab5a-discovery-fanout.json`):
+Executed live via `scripts/verify-platform.py` against `https://192.168.56.10:8443/Mobius` (**14/14 PASS** on 30 December 2026, saved in `.local/evidence/lab5-config-2026-12-30/verify-platform.json`; the 12 tests of December 18 in `lab5-platform/`):
 
 | Test ID | Client Cert CN | `X-M2M-Origin` | Operation & Target | Expected | Observed (`HTTP / X-M2M-RSC`) | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -255,11 +257,11 @@ Evidence: `.local/evidence/esp32-2026-12-30/` (`lab4-vm-state.txt` for the VM).
 
 **Lab 4 gaps.**
 - `secadmin`, `operator` and `auditor` are locked accounts without an SSH key: `labadmin` is the only working admin login.
-- `platform.key` is `640 root:www-data`; the sheet asks for `600`.
+- `platform.key` was `640 root:www-data`; since 30 December 2026 it is `600 root:root`, as the sheet asks (`logshipper.key` is `600` as well).
 - The bridge does not run as a dedicated service user, and no Mobius identity exists for operator or auditor.
 - The Windows laptop, which is the gateway, was measured from the VM on 30 December 2026. Before: 135, 445 and 8787 answered. After the block rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot`: no answer on 135, 139, 445, 5040, 5357, 8787, 28252, 49664 and 49668. The rules cover only the two lab networks; the Private profile (home and campus network) stays off by decision of the owner. A scan from a second hotspot device is not done.
 
-**Lab 5.** `verify-platform.py` 12 of 12. N3 and N4, recorded for the first time: `Chacker`, `Csensor02` and `Csensor02b` reading `sensor01/telemetry/la` get `403 / 4103`. N3 used telemetry because no config container exists. The `telemetry-rate-sub` subscriptions deliver 12 to 13 notifications a minute for each sensor (`platform_rate`).
+**Lab 5.** `verify-platform.py` 14 of 14. N3: `Csensor02` reading `sensor01/config/la` gets `403 / 4103`, and so do `Csensor02b`, `Cdashboard`, `Cbridge` and `Chacker`; `Csensor01` gets `200 / 2000`. N4: `Chacker` reading `sensor01/telemetry/la` gets `403 / 4103`. nginx does not accept sensor certificates, so N3 and N4 were sent on the VM itself, to Mobius on `127.0.0.1:7579`. Evidence of N3: `.local/evidence/lab5-config-2026-12-30/`. The `telemetry-rate-sub` subscriptions deliver 12 to 13 notifications a minute for each sensor (`platform_rate`).
 
 Mobius refuses a change of `telemetry-acp` by `Cadmin` (`4103`, on 18 and 30 December) although `pvs` names `Cadmin`. Only the sealed superuser can change it.
 

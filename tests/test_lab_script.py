@@ -432,7 +432,8 @@ class RelayTests(Base):
                  "function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};function AdapterName{};"
                  "function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};function Listening{$true};"
                  "function PythonWorks{$true};function InVm{'active'};function KeysEncrypted{'yes'};function BackupAge{'none'};"
-                 "function ArchiveState{'intact'};function ListenAddresses{'127.0.0.1'};function Relay{};")
+                 "function ArchiveState{'intact'};function ListenAddresses{'127.0.0.1'};function Relay{};"
+                 "$HotspotIp='s';function BlockRule($Name,$Address){\"$Name $Address\" -eq 'GreenhouseLab-Block-Hotspot s'};")
         return self.run_code(mocks + extra + "CheckLab")
 
     def test_check_reports_what_differs_and_relay_rows_only_with_a_board(self):
@@ -451,7 +452,9 @@ class RelayTests(Base):
         rows = self.check()
         self.assertIn("Firewall rule hotspot: right", rows)
         self.assertIn("ESP32 relay: stopped, expected running", rows)
-        self.assertEqual(len(rows), len(without) + 2)
+        self.assertIn("Other services blocked, HostOnly: no, expected yes", rows)
+        self.assertIn("Other services blocked, Hotspot: yes", rows)
+        self.assertEqual(len(rows), len(without) + 4)
 
 
 class RevocationListTests(Base):

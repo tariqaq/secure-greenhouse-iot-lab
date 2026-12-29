@@ -51,14 +51,15 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - **Lab 1:** 1883 and external 7579 closed; a plain MQTT connection to the relay is closed without an answer.
 - **Lab 3:** T1 to T7 passed. A capture of the board shows TLS 1.2 with its client certificate and no readable values. Found and fixed: `greenhouse-1` accepted an expired broker certificate, because the TLS library of the board does not check dates. `greenhouse-2` refuses expired, not yet valid, wrong-name and foreign-CA certificates (tested on the board).
 - **Lab 4:** only 22 and 8443 open on the VM, password login refused, `fail2ban` and `ufw` active.
-- **Lab 5:** `verify-platform.py` 12/12; N3 and N4 denied with 403/4103. New: a `net [3]` subscription on both telemetry containers, Node-RED counts the notifications (`platform_rate`). `provision_resources.py` creates all four subscriptions.
+- **Lab 5:** `verify-platform.py` 14/14; N3 and N4 denied with 403/4103. `sensor01/config` and `sensor02b/config` exist with `acp-sensor01` and `acp-sensor02b`: each sensor reads only its own settings (tested on the VM; nginx does not accept sensor certificates). New: a `net [3]` subscription on both telemetry containers, Node-RED counts the notifications (`platform_rate`). `provision_resources.py` creates all six subscriptions (four on ACPs, two on telemetry).
 - **Lab 7:** alert after 0.5 s (A1), 0.38 s (A2, from the board), 28 s (A3, from the board), 1.7 s (A4), 0.49 s (A5), 0.06 s (A6, from the board). A7 was left out, because `fail2ban` would block the laptop.
 - **Throwaway VM (`greenhouse-throwaway`, `192.168.56.20`, 04:00 to 04:13):** missing Lab 1 captures recreated, Lab 5A bulb exercise and Newman run done. The project VM was not touched. It froze when idle; the project VM did not. If a VM hangs: `docs/VM_RECOVERY.md`.
 - **Not done:** scan of the laptop from a second hotspot device.
 - **Revocation drill with the board (02:54 to 02:59):** certificate revoked, broker refused the board, `sensor02b` kept sending, new key and certificate on the board, readings back 8 s after the start of the key change. This also tested the deployment of a renewed revocation list to Mosquitto and nginx.
 - **Signed board updates (03:02 to 03:13):** `scripts/update_esp32.py` sends a signed image over USB. The board (since `greenhouse-3`) checks the ECDSA P-256 signature, the version and the SHA-256 itself. Refused on the real board: changed manifest, other key, older version, same version, image with one changed bit. Accepted: version 4, now running. The signing key is encrypted in `.local/pki/fw_sign.key`. Flashing with esptool over USB is still possible, because Secure Boot is off.
 - **Windows gateway:** firewall rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot` block the other Windows services (TCP 135, 139, 445, 5040, 5357, 8787, 28252, 49664 to 49700) for the two lab networks. The VM gets no answer on them any more. The Private profile stays off by decision of the owner; the lab networks do not use it.
-- **Found, not changed:** on the VM, `secadmin`, `operator` and `auditor` are locked accounts without a key, and `platform.key` has mode 640 instead of 600. `ca.key` is on the gateway laptop (encrypted).
+- **Fixed at 04:54:** `platform.key` and `logshipper.key` on the VM have mode 600 (before: 640).
+- **Found, not changed:** on the VM, `secadmin`, `operator` and `auditor` are locked accounts without a key. `ca.key` is on the gateway laptop (encrypted).
 
 ## Running State (checked 25 Dec 2026, 19:13 +08:00)
 
@@ -101,7 +102,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 1 Medium (`G04`), 5 Low, 7 Very Low. The values of 22 December stay listed in the Lab 6 document.
 - `G04`, `G11` and `G14` are accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December, agreement reported by the user).
 - `G01` stays at 8, because the setup package with unencrypted keys stays on the laptop (user decision, 25 December).
-- The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. The JSON file was checked for structure, not opened in Threat Dragon.
+- The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. On 30 December the JSON was opened in Threat Dragon 2.6.2. It loaded, but every element had the default name, because the display labels were missing. Labels, line routes and threat numbers were added; risk values did not change. The diagram and the report show all 21 threats (`.local/evidence/lab6-threat-dragon-2026-12-30/`).
 
 ### VM settings (user instruction, 23 Dec 2026)
 

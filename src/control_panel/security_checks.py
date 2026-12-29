@@ -20,6 +20,7 @@ UFW_PROBE_PORT = 7579
 UFW_PROBE_TIMEOUT = 4.0
 UFW_CONTROL_PORT = 8443
 EVENT_TIMEOUT_S = 8.0
+SPIKE_C = 99.9
 BURST_COUNT = 25
 BURST_DURATION_S = 1.5
 SEQUENCE_PAUSE_S = 2.2
@@ -395,7 +396,7 @@ class SecurityCheckRunner:
         payload = json.dumps(
             {
                 "device": "sensor01",
-                "temperature": 99.9,
+                "temperature": SPIKE_C,
                 "hum": 55.0,
                 "unit": "C",
                 "ts": int(time.time()),

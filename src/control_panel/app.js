@@ -97,6 +97,7 @@
   let LOG_QUERY = "";
   let LOG_PROGRAMMATIC_SCROLL = false;
   let LAST_LOG_RENDER_KEY = "";
+  let STREAM_SHOWN = "";
 
   /* Scene / tab / embed state */
   let SCENE_INIT = false;
@@ -342,17 +343,22 @@
     }
   }
 
+  // Rows of buttons scroll on narrow windows: bring the active one into view
+  function showActive(row, active) {
+    if (!active) return;
+    const end = active.offsetLeft + active.offsetWidth;
+    if (active.offsetLeft < row.scrollLeft || end > row.scrollLeft + row.clientWidth) {
+      row.scrollTo({ left: active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2 });
+    }
+  }
+
   function movePill() {
     const tabs = document.querySelector(".tabs");
     const active = tabs.querySelector(".tab.active");
     const pill = tabs.querySelector(".tab-pill");
     pill.style.width = `${active.offsetWidth}px`;
     pill.style.transform = `translateX(${active.offsetLeft}px)`;
-    // The tab row scrolls on phones
-    const end = active.offsetLeft + active.offsetWidth;
-    if (active.offsetLeft < tabs.scrollLeft || end > tabs.scrollLeft + tabs.clientWidth) {
-      tabs.scrollTo({ left: active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2 });
-    }
+    showActive(tabs, active);
   }
 
   // Sizes change with the window and when the font arrives; the pill glides only after its first place
@@ -651,6 +657,10 @@
       const active = PREFS.activeStream === s.id ? " active" : "";
       return `<button class="seg-btn${active}" type="button" role="tab" data-stream="${s.id}">${esc(s.label)}<span class="seg-cnt">${cnt}</span></button>`;
     }).join(""));
+    if (STREAM_SHOWN !== PREFS.activeStream) {
+      STREAM_SHOWN = PREFS.activeStream;
+      showActive(seg, seg.querySelector(".active"));
+    }
   }
 
   function renderLogs({ forceScrollBottom = false, forceRender = false } = {}) {
@@ -1920,6 +1930,8 @@
 
   function openDoc(name) {
     document.querySelectorAll("#doc-seg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.doc === name));
+    const seg = document.getElementById("doc-seg");
+    showActive(seg, seg.querySelector(".active"));
     loadDoc(name);
   }
 

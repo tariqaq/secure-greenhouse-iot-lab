@@ -379,6 +379,9 @@ class ProcessManager:
             return
         # validate_payload drops the DHT11 values, so read them from the raw message
         extra = json.loads(payload)
+        # The spike of the Defense Check uses the name sensor01, but it is no reading of the board
+        if data["temperature"] == security_checks.SPIKE_C and "temp2" not in extra and CHECKS.status()["running"]:
+            return
         temp2, hum2 = extra.get("temp2"), extra.get("hum2")
         if is_number(temp2) and is_number(hum2) and -40 <= temp2 <= 80 and 0 <= hum2 <= 100:
             data["check"] = {"temperature": temp2, "hum": hum2}

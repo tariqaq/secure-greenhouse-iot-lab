@@ -40,6 +40,8 @@ def main():
     check('dashboard create denied (N1)','POST','/sensor01/telemetry','dashboard','Cdashboard','4103',cin,4)
     check('bridge delete denied (N2)','DELETE','/sensor01/telemetry','bridge','Cbridge','4103')
     check('dashboard acp update denied (N5)','PUT','/telemetry-acp','dashboard','Cdashboard','4103',acp_tamper)
+    check('admin reads config','GET','/sensor01/config/la','admin','Cadmin','2000')
+    check('dashboard config denied','GET','/sensor01/config/la','dashboard','Cdashboard','4103')
     check('orphan greenhouse absent','GET','/greenhouse','dashboard','Cdashboard','4004')
     check('origin spoof denied (S3)','GET','/sensor01/telemetry','dashboard','Cbridge','403')
     check('no client certificate (S2)','GET','/sensor01/telemetry',None,'Cdashboard','tlsfail')

@@ -176,10 +176,15 @@ Fixed:
 
 The two broker scripts were changed without a run on the lab, because they stop the broker.
 
-Known, not changed:
+Fixed in a second round, 04:50 to 05:10:
 
-- `-VmIp` and `-HostIp` of `setup-all.ps1` only work with the default values. The certificates and the files in `deploy/` hold the addresses.
-- Check in the launcher does not look at the two rules that block other services on the lab networks. They exist only on the laptop with the board.
-- The Defense Check "99.9°C Spike" sends its reading as `sensor01`. In ESP32 mode the page shows it as a reading of the board.
-- The PDF of the slides is older than `deck.html`.
-- At 390 pixels the buttons of Docs and Logs wrap to two or three rows.
+| Area | Fault | Fix |
+|---|---|---|
+| `scripts/setup-all.ps1` | `-VmIp` and `-HostIp` only worked with the default values, because the certificates and `deploy/` hold the addresses | Parameters removed |
+| Launcher, Check | The two rules that block other services were not looked at | Two new rows, only with the board |
+| Panel | In ESP32 mode the reading of the Defense Check "99.9°C Spike" showed as a reading of the board | Left out while the check runs; the alert still comes |
+| Panel, 390 pixels | The buttons of Docs and Logs wrapped to two or three rows | One row that scrolls to the active button |
+| Slides | The PDF was older than `deck.html` | Exported again |
+| Threat model | Threat Dragon showed "Process" and "Data Flow" instead of the names | Labels, line routes and threat numbers added |
+| VM | `platform.key` and `logshipper.key` had mode 640 | 600, also in the setup script |
+| Mobius | No `config` containers (Lab 5 Part C) | Created with one ACP for each sensor |

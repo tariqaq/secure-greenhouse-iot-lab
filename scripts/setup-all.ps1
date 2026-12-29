@@ -23,9 +23,6 @@ param(
     [switch]$DryRun,
     [switch]$SkipExisting,
     [string]$VmName = 'iot_ubuntu_server',
-    # The certificates and the files in deploy/ hold these two addresses, so another value needs changes there too
-    [string]$VmIp = '192.168.56.10',
-    [string]$HostIp = '192.168.56.1',
     [string]$UbuntuIsoUrl = 'https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-live-server-amd64.iso',
     # From https://releases.ubuntu.com/24.04.5/SHA256SUMS
     [string]$UbuntuIsoSha256 = '97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8'
@@ -33,6 +30,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
+# Fixed: the certificates and the files in deploy/ hold these two addresses
+$VmIp = '192.168.56.10'
+$HostIp = '192.168.56.1'
 $LocalDir = Join-Path $Root '.local'
 $PkiDir = Join-Path $LocalDir 'pki'
 $VenvPy = Join-Path $LocalDir 'Scripts\python.exe'
@@ -336,9 +336,9 @@ function Invoke-PlatformPhase {
             "sudo install -d -m 0755 /etc/greenhouse /etc/greenhouse/pki /opt/greenhouse-logshipper",
             "id -u logshipper >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin logshipper",
             "sudo cp ~/pki/ca.crt ~/pki/platform.crt ~/pki/platform.key ~/pki/revoked.crl ~/pki/logshipper.crt ~/pki/logshipper.key /etc/greenhouse/pki/",
-            "sudo chown root:www-data /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/platform.key /etc/greenhouse/pki/revoked.crl",
+            "sudo chown root:root /etc/greenhouse/pki/platform.key && sudo chown root:www-data /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/revoked.crl",
             "sudo chmod 0644 /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/revoked.crl /etc/greenhouse/pki/logshipper.crt",
-            "sudo chmod 0640 /etc/greenhouse/pki/platform.key",
+            "sudo chmod 0600 /etc/greenhouse/pki/platform.key",
             "sudo chown logshipper:logshipper /etc/greenhouse/pki/logshipper.key && sudo chmod 0600 /etc/greenhouse/pki/logshipper.key",
             "chmod +x ~/platform/bootstrap.sh",
             "(test -f /etc/systemd/system/mobius.service || sudo ~/platform/bootstrap.sh install)",
