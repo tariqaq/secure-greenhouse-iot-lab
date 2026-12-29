@@ -16,6 +16,8 @@ $HostIp = '192.168.56.1'
 $VmIp = '192.168.56.10'
 $Vm = 'iot_ubuntu_server'
 $RuleName = 'GreenhouseLab-MQTT-HostOnly'
+$RelayRuleName = 'GreenhouseLab-ESP32-Hotspot'
+$HotspotIp = '192.168.137.1'
 $HostsName = 'gw.greenhouse.lab'
 $MosquittoVersion = '2.1.2'
 $Services = @('nginx', 'mobius', 'mysql', 'fail2ban', 'ufw', 'docker', 'greenhouse-logshipper')
@@ -119,6 +121,9 @@ function RepoPython($All, [string]$Script) {
 function Shipper($All = (Procs)) { RepoPython $All 'src\\logshipper\.py' }
 function Panel($All = (Procs)) { RepoPython $All 'src\\control_panel\\server\.py' }
 function Feeders($All = (Procs)) { RepoPython $All 'src\\(simulator|bridge)\.py' }
+function Relay($All = (Procs)) { RepoPython $All 'src\\relay\.py' }
+# Only a laptop where an ESP32 board was set up runs the relay and needs its firewall rule
+function HasBoard { Test-Path -LiteralPath "$Repo\.local\pki\sensor01-esp32.crt" }
 function Tunnel($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -and $_.CommandLine -match '1880:127\.0\.0\.1:1880' -and $_.CommandLine -match 'greenhouse-installed' }) }
 # The panel's own SSH session to the VM
 function Monitors($All = (Procs)) { @($All | Where-Object { $_.Name -like 'ssh*' -and "$($_.CommandLine)".Replace('/', '\').Contains("$Repo\.local\lab-admin") }) }
@@ -288,9 +293,10 @@ function LogReadable {
 }
 
 # Starts only what is missing, and restarts what is open to the network or has administrator rights. Returns $true when the panel was started.
-function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
+function StartServices([string[]]$Which = @('tunnel', 'shipper', 'relay', 'panel')) {
     if ($Which -contains 'tunnel' -and ((Exposed 3000, 1880) -or (Elevated (Tunnel)))) { EndProcesses (Tunnel) }
     if ($Which -contains 'shipper' -and (Elevated (Shipper))) { EndProcesses (Shipper) }
+    if ($Which -contains 'relay' -and (Elevated (Relay))) { EndProcesses (Relay) }
     if ($Which -contains 'panel' -and (Panel) -and ((Exposed 8788) -or (Elevated (Panel)))) { StopPanel }
     $all = Procs
     if ($Which -contains 'tunnel' -and -not (Tunnel $all)) {
@@ -300,6 +306,10 @@ function StartServices([string[]]$Which = @('tunnel', 'shipper', 'panel')) {
     if ($Which -contains 'shipper' -and -not (Shipper $all)) {
         StartHidden $Python @('src/logshipper.py', '--log', 'C:/ProgramData/greenhouse-lab/mosquitto.log', '--host', $HostIp, '--port', '8883', '--topic-host', 'windows', '--ca', '.local/pki/ca.crt', '--cert', '.local/pki/logshipper.crt', '--key', '.local/pki/logshipper.key')
         Good 'Log shipper started'
+    }
+    if ($Which -contains 'relay' -and (HasBoard) -and (Test-Path -LiteralPath "$Repo\src\relay.py") -and -not (Relay $all)) {
+        # Only the ESP32 mode needs it, so the lab starts without it
+        try { StartHidden $Python @('src/relay.py'); Good 'ESP32 relay started' } catch { Warn "ESP32 relay not started: $($_.Exception.Message)" }
     }
     if ($Which -notcontains 'panel' -or (Panel $all)) { return $false }
     if (Listening '127.0.0.1' 8788) { throw 'Port 8788 is used by another program' }
@@ -405,18 +415,20 @@ function Grant {
     Good 'Your account can start and stop Mosquitto'
 }
 
+function RuleRight([string]$Name, [int]$Port, [string]$Address, [string]$Remote) {
+    $rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if (-not $rule) { return $false }
+    $local = $rule | Get-NetFirewallPortFilter
+    $addresses = $rule | Get-NetFirewallAddressFilter
+    "$($rule.Enabled) $($rule.Direction) $($rule.Action) $($local.Protocol) $($local.LocalPort) $($addresses.LocalAddress)" -eq "True Inbound Allow TCP $Port $Address" -and "$($addresses.RemoteAddress)" -like "$Remote/*"
+}
+
 # Everything that needs administrator rights. An empty list means nothing to change.
 function AdminNeeds {
     $needs = @()
     if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) { $needs += 'Windows OpenSSH client' }
-    $rule = Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue
-    $right = $false
-    if ($rule) {
-        $port = $rule | Get-NetFirewallPortFilter
-        $address = $rule | Get-NetFirewallAddressFilter
-        $right = "$($rule.Enabled) $($rule.Direction) $($rule.Action) $($port.Protocol) $($port.LocalPort) $($address.LocalAddress)" -eq "True Inbound Allow TCP 8883 $HostIp" -and "$($address.RemoteAddress)" -like '192.168.56.0/*'
-    }
-    if (-not $right) { $needs += "Firewall rule $RuleName" }
+    if (-not (RuleRight $RuleName 8883 $HostIp '192.168.56.0')) { $needs += "Firewall rule $RuleName" }
+    if ((HasBoard) -and -not (RuleRight $RelayRuleName 18883 $HotspotIp '192.168.137.0')) { $needs += "Firewall rule $RelayRuleName" }
     $hosts = Get-Content "$env:SystemRoot\System32\drivers\etc\hosts" -ErrorAction SilentlyContinue
     if (-not ($hosts -match ('^\s*' + [regex]::Escape($HostIp) + '\s+(\S+\s+)*' + [regex]::Escape($HostsName) + '(\s|$)'))) { $needs += "hosts entry $HostsName" }
     if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) { $needs += 'Mosquitto' }
@@ -462,6 +474,11 @@ function DoAdmin {
     Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     New-NetFirewallRule -Name $RuleName -DisplayName 'Greenhouse Lab MQTT host-only' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8883 -LocalAddress $HostIp -RemoteAddress '192.168.56.0/24' -Profile Any | Out-Null
     Good "TCP 8883 on $HostIp, only from 192.168.56.0/24"
+    if (HasBoard) {
+        Get-NetFirewallRule -Name $RelayRuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        New-NetFirewallRule -Name $RelayRuleName -DisplayName 'Greenhouse Lab ESP32 relay (hotspot only)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 18883 -LocalAddress $HotspotIp -RemoteAddress '192.168.137.0/24' -Profile Any | Out-Null
+        Good "TCP 18883 on $HotspotIp, only from 192.168.137.0/24"
+    }
 
     Step 'hosts entry'
     $hostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
@@ -989,6 +1006,7 @@ function RunServices {
 }
 
 $LabPrograms = @('Sensors and bridge', 'Control Panel', 'Log shipper', 'SSH tunnel')
+if (HasBoard) { $LabPrograms += 'ESP32 relay' }
 # Windows hides the command line of a program that runs as administrator from one that does not.
 # Such a program is still recognised by the lab port that it holds.
 function HiddenOwner($All, [int[]]$Ports) {
@@ -1000,6 +1018,7 @@ function StillRunning {
     if (Feeders $all) { 'Sensors and bridge' }
     if ((Panel $all) -or (HiddenOwner $all 8788)) { 'Control Panel' }
     if (Shipper $all) { 'Log shipper' }
+    if (Relay $all) { 'ESP32 relay' }
     if ((Tunnel $all) -or (HiddenOwner $all 3000, 1880)) { 'SSH tunnel' }
 }
 # Never switches the power off, which can damage the databases
@@ -1028,6 +1047,7 @@ function StopLab {
     Step 'Stopping'
     StopPanel
     EndProcesses (Shipper)
+    EndProcesses (Relay)
     EndProcesses (Tunnel)
     for ($i = 0; $i -lt 10 -and (StillRunning); $i++) { Start-Sleep 1 }
     $left = @(StillRunning)
@@ -1070,9 +1090,12 @@ function CheckLab {
         $rows += , @('VM state', 'running', "$(VmInfo 'VMState')")
     }
     $needs = @(AdminNeeds)
-    foreach ($item in @("Firewall rule $RuleName", "hosts entry $HostsName", 'Mosquitto', 'Mosquitto configuration', 'Mosquitto listening on 8883', 'Mosquitto log access', 'Mosquitto service permission')) {
+    $items = @("Firewall rule $RuleName", "hosts entry $HostsName", 'Mosquitto', 'Mosquitto configuration', 'Mosquitto listening on 8883', 'Mosquitto log access', 'Mosquitto service permission')
+    if (HasBoard) { $items += "Firewall rule $RelayRuleName" }
+    foreach ($item in $items) {
         $rows += , @($item, 'right', "$(if ($needs -contains $item) { 'wrong' } else { 'right' })")
     }
+    if (HasBoard) { $rows += , @('ESP32 relay', 'running', "$(if (Relay) { 'running' } else { 'stopped' })") }
     $rows += , @('Plain MQTT 1883', 'closed', "$(if (Listening $HostIp 1883) { 'open' } else { 'closed' })")
     $rows += , @('VM SSH 22', 'open', "$(if (PortOpen $VmIp 22) { 'open' } else { 'closed' })")
     $rows += , @('VM nginx 8443', 'open', "$(if (PortOpen $VmIp 8443) { 'open' } else { 'closed' })")
@@ -1164,19 +1187,21 @@ function Update {
 function ApplyUpdate([string[]]$Changed) {
     $all = Procs
     $packages = $Changed -contains 'requirements.txt'
-    $panel = (Panel $all) -and ($packages -or ($Changed -match '^src/(?!logshipper\.py$|updater\.py$)'))
+    $panel = (Panel $all) -and ($packages -or ($Changed -match '^src/(?!logshipper\.py$|updater\.py$|relay\.py$)'))
     $shipper = (Shipper $all) -and ($packages -or $Changed -contains 'src/logshipper.py')
+    $relay = (Relay $all) -and ($packages -or $Changed -contains 'src/relay.py')
     $tunnel = (Tunnel $all) -and $Changed -contains 'launcher/greenhouse.ps1'
     $sensors = $panel -and (SensorsRunning)
     # Stopped before pip, which cannot replace a module that is loaded
     if ($panel) { StopPanel }
     if ($shipper) { EndProcesses (Shipper) }
+    if ($relay) { EndProcesses (Relay) }
     if ($tunnel) { EndProcesses (Tunnel) }
     try {
         if ($packages -and (Test-Path -LiteralPath $Python)) { InstallPackages }
     } finally {
         if ((Test-Path -LiteralPath $Python) -and (KeysPresent)) { SecureKeys }
-        $stopped = @(@{ tunnel = $tunnel; shipper = $shipper; panel = $panel }.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { $_.Key })
+        $stopped = @(@{ tunnel = $tunnel; shipper = $shipper; relay = $relay; panel = $panel }.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { $_.Key })
         if ($stopped) {
             if ((StartServices $stopped) -and $sensors) { PanelControl 'start' }
             Good 'Changed programs restarted'

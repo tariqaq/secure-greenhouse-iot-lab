@@ -110,7 +110,7 @@ class ScriptTests(unittest.TestCase):
     def apply(self, *changed):
         """Runs ApplyUpdate with everything outside it replaced, and returns what it did."""
         mocks = ("function Procs{};function Panel{@{CommandLine='server.py'}};function Shipper{1};function Tunnel{1};"
-                 "function SensorsRunning{$true};function StopPanel{'stop panel'|Write-Host};"
+                 "function Relay{1};function SensorsRunning{$true};function StopPanel{'stop panel'|Write-Host};"
                  "function EndProcesses{'end process'|Write-Host};function PanelControl($Do){\"sensors $Do\"|Write-Host};"
                  "function StartServices($Which){\"start $(($Which|Sort-Object) -join ',')\"|Write-Host;$Which -contains 'panel'};"
                  "function BrokerFilesCurrent{$true};function VmRunning{$false};function Info{};function Good{};"
@@ -340,6 +340,102 @@ class ScriptTests(unittest.TestCase):
     def test_operator_uses_the_group_that_ubuntu_already_has(self):
         text = (ROOT / "deploy" / "platform" / "bootstrap.sh").read_text(encoding="utf-8")
         self.assertIn("useradd -m -s /bin/bash -g operator operator\n", text)
+
+
+class RelayTests(Base):
+    """The ESP32 relay belongs to the lab only on a laptop where a board was set up."""
+
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "src").mkdir()
+        (self.tmp / "src" / "relay.py").write_text("")
+
+    def board(self):
+        (self.tmp / ".local" / "pki").mkdir(parents=True)
+        (self.tmp / ".local" / "pki" / "sensor01-esp32.crt").write_text("x")
+
+    def run_code(self, code):
+        code, out = functions(f"$Repo='{self.tmp}';" + code)
+        self.assertEqual(code, 0, out)
+        return out.split("\n")[:-1]
+
+    def start(self, panel=True, running=False, fails=False):
+        mocks = (f"$script:panel=${str(panel).lower()};$Python='python';$VmIp='vm';$SshOptions=@();"
+                 "function Good{};function Warn($T){\"warn $T\"|Write-Host};function Procs{1};function Exposed{$false};"
+                 "function Elevated{$false};function Tunnel{1};function Shipper{1};function Feeders{};function EndProcesses{};"
+                 f"function Relay{{if(${str(running).lower()}){{1}}}};function Panel{{if($script:panel){{1}}}};"
+                 "function Listening{$script:panel};function StartHidden($Exe,$A){\"start $A\"|Write-Host;"
+                 f"if($A[0] -eq 'src/relay.py'){{if(${str(fails).lower()}){{throw 'no python'}}}}else{{$script:panel=$true}}}};")
+        return self.run_code(mocks + "$r=@(StartServices);\"returned $($r -join ',')\"")
+
+    def test_without_a_board_nothing_changes(self):
+        self.assertEqual(self.start(), ["returned False"])
+
+    def test_the_relay_starts_also_when_the_panel_already_runs(self):
+        self.board()
+        self.assertEqual(self.start(), ["start src/relay.py", "returned False"])
+        self.assertEqual(self.start(panel=False), ["start src/relay.py", "start src/control_panel/server.py", "returned True"])
+        self.assertEqual(self.start(running=True), ["returned False"])
+
+    def test_a_relay_that_does_not_start_is_only_a_warning(self):
+        self.board()
+        self.assertEqual(self.start(panel=False, fails=True),
+                         ["start src/relay.py", "warn ESP32 relay not started: no python",
+                          "start src/control_panel/server.py", "returned True"])
+
+    def test_without_relay_py_nothing_is_started(self):
+        self.board()
+        (self.tmp / "src" / "relay.py").unlink()
+        self.assertEqual(self.start(), ["returned False"])
+
+    def test_stop_ends_the_relay_and_reports_a_survivor(self):
+        out = self.run_code("$LabPrograms=@('ESP32 relay');$VBoxManage='Z:/none';function Step{};function Good($T){$T|Write-Host};"
+                            "function Warn($T){$T|Write-Host};function StopPanel{};function EndProcesses($P){if($P){\"end $P\"|Write-Host}};"
+                            "function Procs{1};function Feeders{};function Panel{};function Shipper{};function Tunnel{};function HiddenOwner{};"
+                            "function Relay{'relay'};function Start-Sleep{};function Get-Service{};function IsAdmin{$true};"
+                            "try{StopLab}catch{'STOP '+$_.Exception.Message}")
+        self.assertEqual(out[:2], ["end relay", "ESP32 relay still running"])
+        self.assertEqual(out[-1], "STOP Still running: ESP32 relay.")
+
+    def test_update_of_the_relay_restarts_only_the_relay(self):
+        self.assertEqual(ScriptTests.apply(self, "src/relay.py"), ["end process", "start relay"])
+
+    def needs(self, address):
+        """Runs AdminNeeds with everything right except the hotspot rule, which has this local address or is missing."""
+        mocks = ("$RuleName='host';$RelayRuleName='GreenhouseLab-ESP32-Hotspot';$HostIp='192.168.56.1';$HotspotIp='192.168.137.1';"
+                 "$HostsName='gw.greenhouse.lab';function Get-Command{1};function Get-Content{'192.168.56.1 gw.greenhouse.lab'};"
+                 "function Get-Service{1};function BrokerFilesCurrent{$true};function SameFile{$true};function Listening{$true};"
+                 "function LogReadable{$true};function HasGrant{$true};"
+                 f"$script:hot='{address}';function Get-NetFirewallRule($Name){{if($Name -eq 'host' -or $script:hot){{"
+                 "@{Name=$Name;Enabled='True';Direction='Inbound';Action='Allow'}}};"
+                 "filter Get-NetFirewallPortFilter{@{Protocol='TCP';LocalPort=$(if($_.Name -eq 'host'){8883}else{18883})}};"
+                 "filter Get-NetFirewallAddressFilter{if($_.Name -eq 'host'){@{LocalAddress=$HostIp;RemoteAddress='192.168.56.0/255.255.255.0'}}"
+                 "else{@{LocalAddress=$script:hot;RemoteAddress='192.168.137.0/255.255.255.0'}}};")
+        return self.run_code(mocks + "AdminNeeds")
+
+    def test_the_hotspot_rule_is_needed_only_with_a_board(self):
+        self.assertEqual(self.needs(""), [])
+        self.assertEqual(self.needs("Any"), [])
+        self.board()
+        self.assertEqual(self.needs("192.168.137.1"), [])
+        for address in ("", "Any"):
+            self.assertEqual(self.needs(address), ["Firewall rule GreenhouseLab-ESP32-Hotspot"])
+
+    def check(self):
+        return self.run_code("$HostIp='h';$VmIp='v';$Python='p';$RuleName='host';$RelayRuleName='hotspot';function Step{};"
+                             "function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};function AdapterName{};"
+                             "function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};function Listening{$true};"
+                             "function PythonWorks{$true};function InVm{'active'};function KeysEncrypted{'yes'};function BackupAge{'none'};"
+                             "function ArchiveState{'intact'};function ListenAddresses{'127.0.0.1'};function Relay{};CheckLab")
+
+    def test_check_has_relay_rows_only_with_a_board(self):
+        without = self.check()
+        self.assertNotRegex("\n".join(without), "(?m)hotspot|ESP32|^: ")
+        self.board()
+        rows = self.check()
+        self.assertIn("Firewall rule hotspot: right", rows)
+        self.assertIn("ESP32 relay: stopped, expected running", rows)
+        self.assertEqual(len(rows), len(without) + 2)
 
 
 class RevocationListTests(Base):
