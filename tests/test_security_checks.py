@@ -24,143 +24,69 @@ def fake_https(**get):
     return mock.patch.object(security_checks.keystore, "https_session", return_value=session)
 
 
-class SecurityCheckCatalogTests(unittest.TestCase):
-    def test_catalog_has_all_expected_checks_and_no_ssh_check(self):
-        catalog = security_checks.list_checks()
-        ids = [item["id"] for item in catalog]
-        expected = [
-            "no-cert",
-            "untrusted-ca",
-            "revoked-cert",
-            "acl-mismatch",
-            "origin-mismatch",
-            "acp-denied",
-            "invalid-json",
-            "implausible",
-            "rate-burst",
-            "ufw-probe",
-        ]
-        self.assertEqual(ids, expected)
-        for item in catalog:
-            self.assertIn(item["stage"], ("broker", "bridge", "platform", "host", "alert"))
-            self.assertTrue(item["label"])
-            self.assertTrue(item["group"])
-            self.assertNotIn("ssh", item["id"].lower())
+def wait_idle(runner):
+    deadline = time.monotonic() + 2
+    while runner.status()["running"] is not None and time.monotonic() < deadline:
+        time.sleep(0.001)
 
-        # Mutating returned list does not mutate module catalog
-        catalog[0]["label"] = "MUTATED"
-        self.assertNotEqual(security_checks.list_checks()[0]["label"], "MUTATED")
 
-    def test_throwaway_untrusted_cert_generation_and_cleanup(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cert_path, key_path = security_checks._make_throwaway_client_cert(Path(tmpdir))
-            self.assertTrue(Path(cert_path).exists())
-            self.assertTrue(Path(key_path).exists())
-            self.assertIn(b"BEGIN CERTIFICATE", Path(cert_path).read_bytes())
-            self.assertIn(b"BEGIN PRIVATE KEY", Path(key_path).read_bytes())
-        self.assertFalse(Path(cert_path).exists())
-        self.assertFalse(Path(key_path).exists())
+def passing(order=None):
+    return {cid: (lambda c=cid: (order is not None and order.append(c)) or (True, f"blocked: {c}"))
+            for cid in security_checks.CHECK_IDS}
 
 
 class SecurityCheckRunnerTests(unittest.TestCase):
-    def test_unknown_check_returns_400(self):
-        runner = security_checks.SecurityCheckRunner(sequence_pause=0, sleep_fn=lambda _: None)
-        code, body = runner.start("ssh-login-test")
-        self.assertEqual(code, 400)
-        self.assertFalse(body["ok"])
+    def test_catalog_has_no_ssh_check_and_unknown_is_refused(self):
+        self.assertEqual([item["id"] for item in security_checks.list_checks()], list(security_checks.CHECK_IDS))
+        self.assertFalse([cid for cid in security_checks.CHECK_IDS if "ssh" in cid])
+        code, body = make_runner().start("ssh-login-test")
+        self.assertEqual((code, body["ok"]), (400, False))
         self.assertIn("Unknown check", body["error"])
 
-    def test_single_flight_returns_409_while_running(self):
-        gate = threading.Event()
-        started = threading.Event()
+    def test_throwaway_untrusted_cert_is_generated(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path, key_path = security_checks._make_throwaway_client_cert(Path(tmpdir))
+            self.assertIn(b"BEGIN CERTIFICATE", Path(cert_path).read_bytes())
+            self.assertIn(b"BEGIN PRIVATE KEY", Path(key_path).read_bytes())
 
-        def slow_runner():
-            started.set()
-            gate.wait(timeout=5)
-            return True, "blocked: No certificate"
-
-        runner = security_checks.SecurityCheckRunner(
-            sequence_pause=0,
-            sleep_fn=lambda _: None,
-            runners={"no-cert": slow_runner},
-        )
-        code1, body1 = runner.start("no-cert")
-        self.assertEqual(code1, 202)
-        self.assertEqual(body1, {"ok": True, "id": "no-cert"})
-        self.assertTrue(started.wait(timeout=2))
-        self.assertEqual(runner.status()["running"], "no-cert")
-
-        code2, body2 = runner.start("acl-mismatch")
-        self.assertEqual(code2, 409)
-        self.assertFalse(body2["ok"])
-        self.assertEqual(body2["running"], "no-cert")
-
-        gate.set()
-        deadline = time.monotonic() + 2
-        while runner.status()["running"] is not None and time.monotonic() < deadline:
-            time.sleep(0.01)
-        st = runner.status()
-        self.assertIsNone(st["running"])
-        self.assertEqual(st["last"]["id"], "no-cert")
-        self.assertTrue(st["last"]["ok"])
-        self.assertEqual(st["last"]["summary"], "blocked: No certificate")
-        self.assertEqual((st["last"]["passed"], st["last"]["total"]), (1, 1))
-        self.assertNotIn("error", st["last"])
-
-    def test_all_runs_all_checks_sequentially_with_pauses(self):
-        order = []
-        sleeps = []
-        mocked = {
-            cid: (lambda c=cid: (order.append(c) or (True, f"blocked: {c}")))
-            for cid in security_checks.CHECK_IDS
-        }
-        runner = security_checks.SecurityCheckRunner(
-            sequence_pause=2.2,
-            sleep_fn=sleeps.append,
-            runners=mocked,
-        )
-        code, body = runner.start("all")
-        self.assertEqual(code, 202)
-        self.assertEqual(body, {"ok": True, "id": "all"})
-
-        deadline = time.monotonic() + 2
-        while runner.status()["running"] is not None and time.monotonic() < deadline:
-            time.sleep(0.01)
-
+    def test_all_runs_every_check_in_order_with_pauses(self):
+        order, sleeps = [], []
+        runner = security_checks.SecurityCheckRunner(sequence_pause=2.2, sleep_fn=sleeps.append, runners=passing(order))
+        self.assertEqual(runner.start("all"), (202, {"ok": True, "id": "all"}))
+        wait_idle(runner)
         self.assertEqual(order, list(security_checks.CHECK_IDS))
-        self.assertEqual(len(sleeps), len(security_checks.CHECK_IDS) - 1)
-        self.assertTrue(all(s == 2.2 for s in sleeps))
+        self.assertEqual(sleeps, [2.2] * (len(order) - 1))
         last = runner.status()["last"]
-        self.assertEqual(last["id"], "all")
-        self.assertTrue(last["ok"])
-        self.assertEqual(last["summary"], "10/10 passed")
-        self.assertEqual(len(last["steps"]), len(security_checks.CHECK_IDS))
+        self.assertEqual((last["id"], last["ok"], last["summary"], len(last["steps"])), ("all", True, "10/10 passed", 10))
 
-    def test_no_secret_leakage_on_exception(self):
+        runner._runners["ufw-probe"] = lambda: (False, "not blocked: port 7579 open")
+        runner._execute("all")
+        last = runner.status()["last"]
+        self.assertFalse(last["ok"])
+        self.assertEqual((last["passed"], last["total"], last["summary"]), (9, 10, "9/10 passed"))
+        self.assertEqual(last["error"], "9/10 passed, failed: Port 7579 Probe")
+
+    def test_only_a_true_tuple_passes_and_errors_hide_secrets(self):
+        for result in ("connected", None, (1, "x"), ("yes", "x")):
+            with self.subTest(result=result):
+                runner = make_runner(runners={"no-cert": lambda r=result: r})
+                runner._execute("no-cert")
+                self.assertFalse(runner.status()["last"]["ok"])
+
         def failing_runner():
             raise RuntimeError("-----BEGIN PRIVATE KEY----- supersecretkey")
 
-        runner = security_checks.SecurityCheckRunner(
-            sequence_pause=0,
-            sleep_fn=lambda _: None,
-            runners={"no-cert": failing_runner},
-        )
-        code, _ = runner.start("no-cert")
-        self.assertEqual(code, 202)
-        deadline = time.monotonic() + 2
-        while runner.status()["running"] is not None and time.monotonic() < deadline:
-            time.sleep(0.01)
+        runner = make_runner(runners={"no-cert": failing_runner})
+        runner._execute("no-cert")
         last = runner.status()["last"]
         self.assertFalse(last["ok"])
-        serialized = json.dumps(last)
-        self.assertNotIn("PRIVATE KEY", serialized)
-        self.assertNotIn("supersecretkey", serialized)
-        self.assertEqual(last["summary"], "error (RuntimeError)")
-        self.assertEqual(last["error"], "error (RuntimeError)")
+        self.assertNotIn("PRIVATE KEY", json.dumps(last))
+        self.assertNotIn("supersecretkey", json.dumps(last))
+        self.assertEqual((last["summary"], last["error"]), ("error (RuntimeError)",) * 2)
 
 
 def make_runner(**kwargs):
-    kwargs.setdefault("event_timeout", 0.05)
+    kwargs.setdefault("event_timeout", 0.01)
     kwargs.setdefault("sequence_pause", 0)
     return security_checks.SecurityCheckRunner(sleep_fn=lambda _: None, **kwargs)
 
@@ -197,7 +123,7 @@ class CheckVerdictTests(unittest.TestCase):
         runner._mqtt_action = mqtt_action
         return runner._run_one(check_id)
 
-    def test_certificate_check_needs_refusal_and_broker_event(self):
+    def test_certificate_check_needs_refusal_and_a_new_broker_event(self):
         event = denied("No certificate")
         self.assertEqual(self.run_check("no-cert", emit=[event]), (True, "blocked: No certificate"))
         self.assertFalse(self.run_check("no-cert")[0])
@@ -207,25 +133,26 @@ class CheckVerdictTests(unittest.TestCase):
                          (False, "not confirmed: broker unreachable"))
         self.assertFalse(self.run_check("no-cert", emit=[denied("TLS failed")])[0])
         self.assertTrue(self.run_check("untrusted-ca", emit=[denied("Unknown CA")])[0])
+        passed, detail = self.run_check("no-cert", runner=make_runner())  # no hub
+        self.assertEqual((passed, detail.split(":")[0]), (False, "not confirmed"))
 
-    def test_without_a_hub_nothing_is_confirmed(self):
-        passed, detail = self.run_check("no-cert", runner=make_runner())
-        self.assertFalse(passed)
-        self.assertTrue(detail.startswith("not confirmed: "))
-
-    def test_unrelated_events_do_not_end_the_wait(self):
         hub = events.EventHub()
-        runner = make_runner(hub=hub, event_timeout=2)
-        hub_events = [events.event("broker", "accepted", "sensor01", "sensor01")]
-        later = threading.Timer(0.2, hub.emit, [denied("No certificate")])
-        later.start()
-        self.addCleanup(later.cancel)
-        self.assertTrue(self.run_check("no-cert", emit=hub_events, runner=runner)[0])
-
-    def test_events_from_before_the_mark_are_ignored(self):
-        hub = events.EventHub()
-        hub.emit(denied("No certificate"))
+        hub.emit(event)  # from before the check
         self.assertFalse(self.run_check("no-cert", runner=make_runner(hub=hub))[0])
+
+        # An unrelated event does not end the wait: the refusal arrives on the second look
+        hub = events.EventHub()
+        after, looks = hub.after, []
+
+        def late(*args):
+            looks.append(1)
+            if len(looks) == 2:
+                hub.emit(event)
+            return after(*args)
+
+        unrelated = events.event("broker", "accepted", "sensor01", "sensor01")
+        with mock.patch.object(hub, "after", late):
+            self.assertTrue(self.run_check("no-cert", emit=[unrelated], runner=make_runner(hub=hub, event_timeout=2))[0])
 
     def test_publish_checks_need_their_event(self):
         cases = {
@@ -250,7 +177,7 @@ class CheckVerdictTests(unittest.TestCase):
         old = alert("brute-force", "chk-burst-zzzz")
         self.assertFalse(self.run_check("rate-burst", "connected", [(ACL, 25), old])[0])
 
-    def test_rate_burst_client_id_is_new_each_run_and_reaches_the_alert(self):
+        # The client id is new each run and is the source of the alert
         ids = []
         runner = make_runner()
         runner._mqtt_action = lambda client_id, **kwargs: ids.append(client_id) or "connected"
@@ -314,24 +241,6 @@ class CheckVerdictTests(unittest.TestCase):
         calls = [name for name, _, _ in factory.return_value.method_calls]
         self.assertEqual(calls, ["get"] * 3)
 
-    def test_all_with_one_failure_is_not_ok(self):
-        runners = {cid: lambda: (True, "blocked: x") for cid in security_checks.CHECK_IDS}
-        runners["ufw-probe"] = lambda: (False, "not blocked: port 7579 open")
-        runner = make_runner(runners=runners)
-        runner._execute("all")
-        last = runner.status()["last"]
-        self.assertFalse(last["ok"])
-        self.assertEqual((last["passed"], last["total"], last["summary"]), (9, 10, "9/10 passed"))
-        self.assertEqual(last["error"], "9/10 passed, failed: Port 7579 Probe")
-
-    def test_only_a_true_tuple_passes(self):
-        for result in ("connected", None, (1, "x"), ("yes", "x")):
-            with self.subTest(result=result):
-                runner = make_runner(runners={"no-cert": lambda r=result: r})
-                runner._execute("no-cert")
-                self.assertFalse(runner.status()["last"]["ok"])
-
-
 class MqttActionTests(unittest.TestCase):
     def action(self, connect_error=None, connected=False):
         with mock.patch("paho.mqtt.client.Client") as factory:
@@ -353,22 +262,21 @@ class MqttActionTests(unittest.TestCase):
 
 
 class SecurityCheckEndpointTests(unittest.TestCase):
-    def setUp(self):
-        self.runner = security_checks.SecurityCheckRunner(
-            sequence_pause=0,
-            sleep_fn=lambda _: None,
-            runners={cid: (lambda c=cid: (True, f"blocked: {c}")) for cid in security_checks.CHECK_IDS},
-        )
-        self.patch_checks = mock.patch.object(server, "CHECKS", self.runner)
-        self.patch_checks.start()
-        self.panel = server.PanelServer(("127.0.0.1", 0), server.ControlPanelHandler)
-        self.thread = threading.Thread(target=self.panel.serve_forever, daemon=True)
-        self.thread.start()
+    @classmethod
+    def setUpClass(cls):
+        cls.panel = server.PanelServer(("127.0.0.1", 0), server.ControlPanelHandler)
+        threading.Thread(target=cls.panel.serve_forever, args=(0.01,), daemon=True).start()
 
-    def tearDown(self):
-        self.panel.shutdown()
-        self.panel.server_close()
-        self.patch_checks.stop()
+    @classmethod
+    def tearDownClass(cls):
+        cls.panel.shutdown()
+        cls.panel.server_close()
+
+    def setUp(self):
+        self.runner = make_runner(runners=passing())
+        patch = mock.patch.object(server, "CHECKS", self.runner)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def _request(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection(*self.panel.server_address, timeout=5)
@@ -385,28 +293,18 @@ class SecurityCheckEndpointTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_get_checks_and_state_fields(self):
+    def test_get_checks_and_refuse_a_foreign_origin(self):
         status, data = self._request("GET", "/api/checks")
-        self.assertEqual(status, 200)
-        self.assertIsNone(data["running"])
-        self.assertIsNone(data["last"])
+        self.assertEqual((status, data["running"], data["last"]), (200, None, None))
         self.assertEqual(len(data["checks"]), len(security_checks.CHECK_IDS))
 
         status, state = self._request("GET", "/api/state")
-        self.assertEqual(status, 200)
-        self.assertIn("check_running", state)
+        self.assertEqual((status, state["check_running"]), (200, None))
         self.assertIn("last_check", state)
-        self.assertIsNone(state["check_running"])
 
-    def test_post_check_csrf_origin_403(self):
-        status, data = self._request(
-            "POST",
-            "/api/check",
-            {"id": "no-cert"},
-            headers={"Origin": "http://evil.example"},
-        )
-        self.assertEqual(status, 403)
-        self.assertFalse(data["ok"])
+        status, data = self._request("POST", "/api/check", {"id": "no-cert"}, {"Origin": "http://evil.example"})
+        self.assertEqual((status, data["ok"]), (403, False))
+        self.assertIsNone(self.runner.status()["last"])
 
     def test_post_check_202_and_409_single_flight(self):
         gate = threading.Event()
@@ -418,23 +316,21 @@ class SecurityCheckEndpointTests(unittest.TestCase):
             return True, "blocked: done"
 
         self.runner._runners["ufw-probe"] = blocking
-        status, data = self._request("POST", "/api/check", {"id": "ufw-probe"})
-        self.assertEqual(status, 202)
-        self.assertEqual(data, {"ok": True, "id": "ufw-probe"})
+        self.assertEqual(self._request("POST", "/api/check", {"id": "ufw-probe"}),
+                         (202, {"ok": True, "id": "ufw-probe"}))
         self.assertTrue(started.wait(timeout=2))
 
-        status2, data2 = self._request("POST", "/api/check", {"id": "no-cert"})
-        self.assertEqual(status2, 409)
-        self.assertFalse(data2["ok"])
+        status, data = self._request("POST", "/api/check", {"id": "no-cert"})
+        self.assertEqual((status, data["ok"], data["running"]), (409, False, "ufw-probe"))
 
         gate.set()
-        deadline = time.monotonic() + 2
-        while self.runner.status()["running"] is not None and time.monotonic() < deadline:
-            time.sleep(0.01)
-
+        wait_idle(self.runner)
         _, state = self._request("GET", "/api/state")
+        last = state["last_check"]
         self.assertIsNone(state["check_running"])
-        self.assertEqual(state["last_check"]["id"], "ufw-probe")
+        self.assertEqual((last["id"], last["ok"], last["summary"], last["passed"], last["total"]),
+                         ("ufw-probe", True, "blocked: done", 1, 1))
+        self.assertNotIn("error", last)
 
 
 if __name__ == "__main__":

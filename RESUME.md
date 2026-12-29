@@ -76,7 +76,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline unit tests:** Python `unittest` (`tests/`, 201 tests PASS on 25 Dec incl. `test_control_panel_export.py` CSV/ZIP/HTML/PDF export tests and `test_security_checks.py` defense check tests), `node --check` + pipeline/3D harnesses PASS, `node tests/monitoring.test.cjs` and `node tests/panel.test.cjs` PASS.
+- **Offline tests:** `python tests/run.py` (tests for the changed files) and `python tests/run.py --all` (140 Python tests and both Node files, 13 s, passed on 30 December 2026).
 - **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 25 December 2026, 15:24 +08:00, 10 of 10 passed.
 - **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).

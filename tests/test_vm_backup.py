@@ -6,6 +6,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -34,14 +35,14 @@ class VmBackupTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         vm_backup.init()
 
-    def encrypt(self, members):
-        plain = self.work / "plain.tar"
+    def encrypt(self, members, label="backup"):
+        plain = self.work / f"{label}.tar"
         with tarfile.open(plain, "w") as tar:
             for name, data in members:
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
-        out = self.work / "backup.tar.cms"
+        out = self.work / f"{label}.tar.cms"
         subprocess.run([vm_backup.find_openssl(), "cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER",
                         "-in", str(plain), "-out", str(out), str(vm_backup.CERT)], check=True)
         return out
@@ -52,26 +53,31 @@ class VmBackupTests(unittest.TestCase):
         vm_backup.init()
         self.assertEqual(vm_backup.KEY.read_bytes(), first)
 
-    def test_decrypt(self):
+    def test_decrypt_writes_everything_or_nothing(self):
         files = [("mobiusdb.sql.gz", os.urandom(200000)), ("influxdb-security.tar.gz", b"influx")]
         vm_backup.decrypt(self.encrypt(files), self.work / "out")
         for name, data in files:
             self.assertEqual((self.work / "out" / name).read_bytes(), data)
 
-    def test_unsafe_paths_are_refused(self):
-        for name in ("../escape.txt", "/abs.txt", "a\\b.txt", "c:x.txt", ".."):
-            with self.subTest(name), self.assertRaisesRegex(RuntimeError, "unsafe"):
-                vm_backup.decrypt(self.encrypt([("good.gz", b"1"), (name, b"2")]), self.work / "out")
-            self.assertFalse((self.work / "out").exists())
+        def refused(number, members, error, changed=False):
+            source = self.encrypt(members, str(number))
+            if changed:
+                data = bytearray(source.read_bytes())
+                data[-200] ^= 1
+                source.write_bytes(data)
+            with self.assertRaisesRegex(RuntimeError, error):
+                vm_backup.decrypt(source, self.work / f"refused{number}")
+            self.assertFalse((self.work / f"refused{number}").exists())
 
-    def test_changed_file_is_refused(self):
-        source = self.encrypt([("mobiusdb.sql.gz", b"x" * 4096)])
-        data = bytearray(source.read_bytes())
-        data[-200] ^= 1
-        source.write_bytes(data)
-        with self.assertRaisesRegex(RuntimeError, "decryption failed"):
-            vm_backup.decrypt(source, self.work / "out")
-        self.assertFalse((self.work / "out").exists())
+        names = ("../escape.txt", "/abs.txt", "a\\b.txt", "c:x.txt", "..")
+        with ThreadPoolExecutor() as pool:  # each case runs openssl twice
+            runs = {name: pool.submit(refused, number, [("good.gz", b"1"), (name, b"2")], "unsafe")
+                    for number, name in enumerate(names)}
+            runs["changed file"] = pool.submit(refused, len(names), [("mobiusdb.sql.gz", b"x" * 4096)],
+                                               "decryption failed", True)
+        for name, run in runs.items():
+            with self.subTest(name):
+                run.result()
 
 
 @unittest.skipUnless(os.name == "nt" or shutil.which("flock"), "needs bash")

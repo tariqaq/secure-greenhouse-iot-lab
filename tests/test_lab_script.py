@@ -1,4 +1,5 @@
 """Tests for launcher/greenhouse.ps1. Nothing here touches the running lab."""
+import base64
 import hashlib
 import os
 import shutil
@@ -6,6 +7,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -28,11 +30,63 @@ DACL = ("D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)"
 SACL = "S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
 
 
-def powershell(*args, env=None):
-    result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", *args],
-                            capture_output=True, encoding="utf-8", errors="replace", timeout=300,
-                            env={**os.environ, **(env or {})})
-    return result.returncode, result.stdout + result.stderr
+# One PowerShell for the whole module. Each case gets a new runspace, so no mock or variable is left over.
+SERVER = r'''
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$path = $env:PATH; $modules = $env:PSModulePath; $vbox = $env:VBOX_MSI_INSTALL_PATH
+while ($line = [Console]::In.ReadLine()) {
+    $env:PATH = $path; $env:PSModulePath = $modules; $env:VBOX_MSI_INSTALL_PATH = $vbox
+    $ps = [powershell]::Create()
+    $in = New-Object Management.Automation.PSDataCollection[psobject]; $in.Complete()
+    $out = New-Object Management.Automation.PSDataCollection[psobject]
+    $code = 0; $failed = $null
+    try {
+        $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
+        [void]$ps.AddScript(". {$([char]10)$text$([char]10)} *>&1 | Out-String -Stream -Width 10000")
+        $ps.EndInvoke($ps.BeginInvoke($in, $out))
+        $set = $ps.Runspace.SessionStateProxy.GetVariable('exitCode')
+        if ($set) { $code = $set }
+    } catch { $code = 1; $failed = $_.Exception.Message }
+    $all = (@($out) + $failed | Where-Object { $_ -ne $null }) -join "`n"
+    $ps.Dispose()
+    [Console]::Out.WriteLine("@@$code " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($all)))
+}
+'''
+shell = None
+
+
+def setUpModule():
+    global shell
+    folder = tempfile.mkdtemp(prefix="green house ")
+    unittest.addModuleCleanup(remove, Path(folder))
+    server = Path(folder) / "server.ps1"
+    server.write_text(SERVER)
+    # A missing VirtualBox folder keeps every case away from the real VM
+    shell = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(server)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=folder,
+                             env={**os.environ, "VBOX_MSI_INSTALL_PATH": str(Path(folder) / "no-virtualbox")})
+    unittest.addModuleCleanup(shell.wait, 30)
+    unittest.addModuleCleanup(shell.stdin.close)
+
+
+def powershell(code):
+    watchdog = threading.Timer(120, shell.kill)
+    watchdog.start()
+    try:
+        shell.stdin.write(base64.b64encode(code.encode()) + b"\n")
+        shell.stdin.flush()
+        while not (line := shell.stdout.readline()).startswith(b"@@"):
+            if not line:
+                raise RuntimeError("PowerShell ended")
+    finally:
+        watchdog.cancel()
+    status, _, text = line[2:].strip().partition(b" ")
+    out = base64.b64decode(text).decode("utf-8", "replace").replace("\r\n", "\n")
+    return int(status), out + "\n" if out else ""
+
+
+def quoted(text):
+    return "'" + str(text).replace("'", "''") + "'"
 
 
 def functions(code, script=SCRIPT):
@@ -42,7 +96,7 @@ def functions(code, script=SCRIPT):
             "if($e){throw $e[0]};"
             "foreach($f in $ast.FindAll({$args[0] -is [Management.Automation.Language.FunctionDefinitionAst]},$false))"
             "{Invoke-Expression $f.Extent.Text};")
-    return powershell("-Command", load + code)
+    return powershell(load + code)
 
 
 def crl(days_left, age=1):
@@ -64,6 +118,9 @@ def remove(folder):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        self.fresh()
+
+    def fresh(self):
         # A space in the name, because members keep the project in such folders
         self.tmp = Path(tempfile.mkdtemp(prefix="green house "))
         self.addCleanup(remove, self.tmp)
@@ -73,39 +130,40 @@ class Base(unittest.TestCase):
         shutil.copy(SCRIPT, repo / "launcher" / SCRIPT.name)
 
     def run_action(self, repo, action, *args, env=None):
-        # A missing VirtualBox folder keeps every action away from the real VM
-        return powershell("-File", str(repo / "launcher" / SCRIPT.name), "-Action", action, *args,
-                          env={"VBOX_MSI_INSTALL_PATH": str(self.tmp / "no-virtualbox"), **(env or {})})
+        sets = "".join(f"$env:{name}={quoted(value)};" for name, value in (env or {}).items())
+        words = " ".join(a if a.startswith("-") else quoted(a) for a in args)
+        return powershell(f"{sets}& {quoted(repo / 'launcher' / SCRIPT.name)} -Action {action} {words};$exitCode=$LASTEXITCODE")
 
 
 class ScriptTests(unittest.TestCase):
-    def test_parses_in_windows_powershell(self):
-        code, out = functions("'ok'")
-        self.assertEqual((code, out.strip()), (0, "ok"))
-
-    def test_broker_ports_are_never_connected_to(self):
+    def test_text_guards(self):
         text = SCRIPT.read_text(encoding="utf-8")
+        # Broker ports are never connected to, and the VM settings are left alone
         self.assertNotRegex(text, r"PortOpen \S+ (8883|1883)")
         self.assertNotRegex(text, r"modifyvm[^\n]*--(memory|cpus|paravirt)")
+        # SSH notices a dead connection
+        options = next(line for line in text.splitlines() if line.startswith("$SshOptions"))
+        self.assertIn("ServerAliveInterval=15", options)
+        self.assertIn("ServerAliveCountMax=3", options)
+        for line in SETUP_ALL.read_text(encoding="utf-8").splitlines():
+            if "BatchMode=yes" in line:
+                self.assertIn("ServerAliveInterval=", line)
+                self.assertIn("ServerAliveCountMax=", line)
+        # The operator uses the group that Ubuntu already has
+        bootstrap = (ROOT / "deploy" / "platform" / "bootstrap.sh").read_text(encoding="utf-8")
+        self.assertIn("useradd -m -s /bin/bash -g operator operator\n", bootstrap)
 
     def add(self, sddl, sid=SID):
         return functions(f"AddServiceAce '{sddl}' '{sid}'")
 
     def test_service_permission_adds_one_entry(self):
-        code, out = self.add(DACL + SACL)
-        self.assertEqual(code, 0, out)
-        self.assertEqual(out.strip(), DACL + ACE + SACL)
-        self.assertEqual(self.add(out.strip())[1].strip(), out.strip())
-
-    def test_service_permission_without_sacl_and_with_more_rights(self):
-        self.assertEqual(self.add(DACL)[1].strip(), DACL + ACE)
         wide = DACL + f"(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;{SID})" + SACL
-        self.assertEqual(self.add(wide)[1].strip(), wide)
         narrow = DACL + f"(A;;CCLC;;;{SID})"
-        self.assertEqual(self.add(narrow)[1].strip(), narrow + ACE)
-
-    def test_service_permission_refuses_a_bad_sid(self):
-        self.assertNotEqual(self.add(DACL, "WD")[0], 0)
+        for before, after in ((DACL + SACL, DACL + ACE + SACL), (DACL + ACE + SACL, DACL + ACE + SACL),
+                              (DACL, DACL + ACE), (wide, wide), (narrow, narrow + ACE)):
+            code, out = self.add(before)
+            self.assertEqual((code, out.strip()), (0, after), before)
+        self.assertNotEqual(self.add(DACL, "WD")[0], 0, "a bad SID is refused")
 
     def apply(self, *changed):
         """Runs ApplyUpdate with everything outside it replaced, and returns what it did."""
@@ -121,32 +179,38 @@ class ScriptTests(unittest.TestCase):
         return out.split("\n")[:-1]
 
     def test_update_restarts_only_what_changed(self):
-        self.assertEqual(self.apply("README.md", "src/updater.py"), [])
-        self.assertEqual(self.apply("src/bridge.py"), ["stop panel", "start panel", "sensors start"])
-        self.assertEqual(self.apply("src/logshipper.py"), ["end process", "start shipper"])
-        self.assertEqual(self.apply("launcher/greenhouse.ps1"), ["end process", "start tunnel"])
+        for changed, done in ((("README.md", "src/updater.py"), []),
+                              (("src/bridge.py",), ["stop panel", "start panel", "sensors start"]),
+                              (("src/logshipper.py",), ["end process", "start shipper"]),
+                              (("src/relay.py",), ["end process", "start relay"]),
+                              (("launcher/greenhouse.ps1",), ["end process", "start tunnel"])):
+            self.assertEqual(self.apply(*changed), done, changed)
 
-    def test_ending_processes_accepts_an_empty_list(self):
+    def test_finding_and_ending_processes(self):
         # Pattern that matches nothing, as when a program is already stopped
         code, out = functions("$Repo='Z:/none';EndProcesses (Feeders @());EndProcesses $null;"
                               "$p=Start-Process ping -ArgumentList '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru;"
                               "EndProcesses @(@{ProcessId=$p.Id});$p.WaitForExit(5000)")
         self.assertEqual((code, out.strip()), (0, "True"), out)
+        # A program with a hidden command line is found by its port
+        out = functions("function Get-NetTCPConnection{@{OwningProcess=7}};"
+                        "(HiddenOwner @(@{ProcessId=7;CommandLine=$null},@{ProcessId=8;CommandLine=$null}) 8788).ProcessId;"
+                        "@(HiddenOwner @(@{ProcessId=7;CommandLine='node app'}) 3000).Count")[1]
+        self.assertEqual(out.split(), ["7", "0"], out)
 
     def test_stop_fails_when_a_program_survives(self):
-        mocks = ("$LabPrograms='Control Panel','Log shipper';$VBoxManage='Z:/none';function Step{};function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};"
-                 "function StopPanel{};function EndProcesses{};function Shipper{};function Tunnel{};function Start-Sleep{};function Get-Service{};"
-                 "function IsAdmin{$true};function StillRunning{%s};try{StopLab}catch{'STOP '+$_.Exception.Message}")
-        out = functions(mocks % "'Log shipper'")[1]
-        self.assertIn("Control Panel stopped", out)
-        self.assertIn("STOP Still running: Log shipper.", out)
+        mocks = ("$LabPrograms='Control Panel','Log shipper','ESP32 relay';$VBoxManage='Z:/none';function Step{};"
+                 "function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};function StopPanel{};"
+                 "function EndProcesses($P){if($P){\"end $P\"|Write-Host}};function Procs{1};function Feeders{};function Panel{};"
+                 "function Shipper{};function Tunnel{};function HiddenOwner{};function Relay{'relay'};function Start-Sleep{};"
+                 "function Get-Service{};function IsAdmin{$true};function StillRunning{%s};try{StopLab}catch{'STOP '+$_.Exception.Message}")
+        for name in ("Log shipper", "ESP32 relay"):
+            out = functions(mocks % f"'{name}'")[1].split("\n")[:-1]
+            self.assertEqual(out[0], "end relay", out)
+            self.assertIn("Control Panel stopped", out)
+            self.assertIn(f"{name} still running", out)
+            self.assertEqual(out[-1], f"STOP Still running: {name}.")
         self.assertNotIn("STOP", functions(mocks % "")[1])
-
-    def test_program_with_a_hidden_command_line_is_found_by_its_port(self):
-        code, out = functions("function Get-NetTCPConnection{@{OwningProcess=7}};"
-                              "(HiddenOwner @(@{ProcessId=7;CommandLine=$null},@{ProcessId=8;CommandLine=$null}) 8788).ProcessId;"
-                              "@(HiddenOwner @(@{ProcessId=7;CommandLine='node app'}) 3000).Count")
-        self.assertEqual(out.split(), ["7", "0"], out)
 
     def services(self, exposed, which="'tunnel','panel'", elevated=""):
         """Runs StartServices with a tunnel and panel already running, and returns what it did."""
@@ -163,30 +227,28 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         return out.split("\n")[:-1]
 
-    def test_start_moves_programs_open_to_the_network_to_this_computer(self):
+    def test_start_replaces_exposed_and_elevated_programs(self):
+        # Open to the network: moved to this computer
         out = self.services("3000,8788")
         self.assertEqual(out[:2], ["end tunnel", "stop panel"])
         self.assertIn("-L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880", out[2])
         self.assertEqual(out[3:], ["start python src/control_panel/server.py"])
         self.assertEqual(self.services(""), [])
         self.assertEqual(self.services("3000,8788", "'shipper'"), [])
-
-    def test_start_replaces_programs_with_administrator_rights(self):
+        # Running with administrator rights: replaced
         out = self.services("", "'tunnel','shipper','panel'", "'tunnel','shipper','panel'")
         self.assertEqual(out[:3], ["end tunnel", "end shipper", "stop panel"])
         self.assertEqual(len([line for line in out if line.startswith("start ")]), 2, out)
 
-    def test_arguments_are_quoted_for_windows(self):
-        out = functions("'plain','C:\\a b\\x.py','say \"hi\"','end \\ ' | ForEach-Object { QuoteArgument $_ }")[1]
-        self.assertEqual(out.split("\n")[:-1], ["plain", '"C:\\a b\\x.py"', '"say \\"hi\\""', '"end \\ "'])
-
     def test_programs_start_without_administrator_rights(self):
         """Starts one short own process through Launch and reads its token."""
+        out = functions("'plain','C:\\a b\\x.py','say \"hi\"','end \\ ' | ForEach-Object { QuoteArgument $_ }")[1]
+        self.assertEqual(out.split("\n")[:-1], ["plain", '"C:\\a b\\x.py"', '"say \\"hi\\""', '"end \\ "'])
         with tempfile.TemporaryDirectory(prefix="green house ") as folder:
             code, out = functions(
                 f"$Repo='{folder}';$p=Launch 'ping' @('-n','30','127.0.0.1');"
                 "try{UserType;\"$(IsAdmin) $([Greenhouse.User]::Elevated($PID)) $([Greenhouse.User]::Elevated($p.Id))\"}"
-                "finally{Stop-Process -Id $p.Id -Force}")
+                "finally{Stop-Process -Id $p.Id -Force;$p.WaitForExit()}")
             self.assertEqual(code, 0, out)
             admin, mine, started = out.split()
             self.assertEqual((mine, started), (admin, "False"), out)
@@ -196,30 +258,13 @@ class ScriptTests(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("stopped right after starting", out)
 
-    def test_backup_timer_is_installed_and_checked(self):
+    def test_vm_script_is_valid_bash(self):
+        # The backup timer is installed and checked
         files = "@(@{Local='deploy/monitoring/greenhouse-backup.timer';Remote='/etc/systemd/system/greenhouse-backup.timer';Text='a'})"
         out = functions(f"(VmApplyScript {files} 's') -join [char]10")[1]
         self.assertIn("systemctl daemon-reload", out)
         self.assertIn("systemctl enable --now greenhouse-backup.timer", out)
         self.assertIn("FAIL the backup timer was not enabled", out)
-
-    def test_check_fails_a_port_open_to_the_network(self):
-        mocks = ("$HostIp='h';$VmIp='v';$Python='p';function Step{};function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};"
-                 "function AdapterName{};function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};"
-                 "function Listening{$true};function PythonWorks{$true};function InVm{'inactive'};"
-                 "function KeysEncrypted{'1 not encrypted'};function BackupAge{'none'};function ArchiveState{'broken'};"
-                 "function ListenAddresses($Port){if($Port -eq 1880){'127.0.0.1';'192.168.1.5'}else{'127.0.0.1'}};CheckLab")
-        code, out = functions(mocks)
-        self.assertEqual(code, 0, out)
-        self.assertIn("Node-RED 1880: open to the network, expected open", out)
-        self.assertIn("Grafana 3000: open\n", out)
-        self.assertIn("Control Panel 8788: open\n", out)
-        self.assertIn("VM backup timer: inactive, expected active", out)
-        self.assertIn("Key files encrypted: 1 not encrypted, expected yes", out)
-        self.assertIn("Newest backup copy: none, expected 2 days or less", out)
-        self.assertIn("Log archive: broken, expected intact", out)
-        self.assertIn("Revocation list on Mosquitto: unknown, expected 14 days or more", out)
-        self.assertIn("Revocation list on nginx: unknown, expected 14 days or more", out)
 
     def test_start_applies_broker_files_left_by_a_declined_prompt(self):
         mocks = ("function Get-Service{@{Status='Running'}};function Listening{$true};function LogReadable{$true};function Good{};"
@@ -239,14 +284,12 @@ class ScriptTests(unittest.TestCase):
         return out.strip() == "True"
 
     def test_only_an_untouched_vm_counts_as_stuck(self):
-        self.assertTrue(self.stuck(1024))
-        self.assertFalse(self.stuck(1024, waited=20))
-        self.assertFalse(self.stuck(5_000_000))
-        self.assertFalse(self.stuck(1024, read="103999999"))
-        self.assertFalse(self.stuck(0, read="0"))
-        self.assertFalse(self.stuck(1024, log="Console: Machine state changed to 'Restoring'"))
+        for stuck, case in ((True, dict(written=1024)), (False, dict(written=1024, waited=20)),
+                            (False, dict(written=5_000_000)), (False, dict(written=1024, read="103999999")),
+                            (False, dict(written=0, read="0")),
+                            (False, dict(written=1024, log="Console: Machine state changed to 'Restoring'"))):
+            self.assertEqual(self.stuck(**case), stuck, case)
 
-    def test_vm_script_is_valid_bash(self):
         files = "@(" + ",".join(
             f"@{{Local='{local}';Remote='{remote}';Text=\"a$([char]10)\";Hash='0'}}" for local, remote in (
                 ("deploy/monitoring/compose.yaml", "/home/labadmin/monitoring/compose.yaml"),
@@ -280,16 +323,15 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         return out.split("\n")[:-1]
 
-    def test_stop_uses_ssh_when_the_vm_answers(self):
+    def test_stop_shuts_the_vm_down_and_then_the_broker(self):
+        # SSH answers
         out = self.stop("running", in_vm="if($C -eq 'echo ready'){'ready'}else{$script:state='poweroff'}")
         self.assertEqual(out, ["copy", "VM is off", "broker stopped", "Mosquitto stopped"])
-
-    def test_stop_presses_the_power_button_when_ssh_is_dead(self):
+        # SSH is dead: the power button
         out = self.stop("running", "$script:state='poweroff'")
         self.assertIn("vbox controlvm vm acpipowerbutton", out)
         self.assertEqual(out[-3:], ["VM is off", "broker stopped", "Mosquitto stopped"])
-
-    def test_stop_goes_on_to_mosquitto_when_the_vm_stays_on(self):
+        # The VM stays on: Mosquitto is stopped anyway
         for state in ("running", "starting"):
             out = self.stop(state)
             self.assertNotIn("VM is off", out)
@@ -297,22 +339,16 @@ class ScriptTests(unittest.TestCase):
             self.assertIn(f"STOP The VM is not off, its state is '{state}'", out[-1])
             self.assertEqual({line for line in out if line.startswith("vbox")},
                              {"vbox controlvm vm acpipowerbutton"} if state == "running" else set())
-
-    def test_a_saved_or_aborted_vm_is_off(self):
         for state in ("saved", "aborted", "aborted-saved"):
-            self.assertEqual(self.stop(state)[0], "VM is off")
+            self.assertEqual(self.stop(state)[0], "VM is off", state)
 
-    def test_ssh_notices_a_dead_connection(self):
-        text = SCRIPT.read_text(encoding="utf-8")
-        options = next(line for line in text.splitlines() if line.startswith("$SshOptions"))
-        self.assertIn("ServerAliveInterval=15", options)
-        self.assertIn("ServerAliveCountMax=3", options)
-        for line in SETUP_ALL.read_text(encoding="utf-8").splitlines():
-            if "BatchMode=yes" in line:
-                self.assertIn("ServerAliveInterval=", line)
-                self.assertIn("ServerAliveCountMax=", line)
+    def readings(self, *totals):
+        mocks = (f"$script:t=[Collections.Queue]@({','.join(map(str, totals))});function Start-Sleep{{}};function Good($T){{$T|Write-Host}};"
+                 "function Delivered{if($t.Count -gt 1){$t.Dequeue()}else{$t.Peek()}};"
+                 "try{WaitReadings 500}catch{'STOP '+$_.Exception.Message}")
+        return functions(mocks)[1].strip()
 
-    def test_waiting_names_what_is_down(self):
+    def test_start_waits_for_services_and_new_readings(self):
         mocks = ("$Services='nginx','mobius';$Containers='influxdb','nodered','grafana';function Good($T){$T|Write-Host};"
                  "function Info($T){$T|Write-Host};function Start-Sleep{$script:n++};$script:n=0;"
                  "function InVm($C){if($C -like 'systemctl*'){%s}else{'monitoring-influxdb-1','monitoring-nodered-1';if($n){'monitoring-grafana-1'}}};"
@@ -321,25 +357,13 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(out.split("\n")[:-1], ["Waiting for mobius, grafana", "2 VM services and 3 containers"])
         self.assertEqual(functions(mocks % ("'active','inactive'", -1))[1].strip(), "STOP Not running on the VM: mobius, grafana")
         self.assertEqual(functions(mocks % ("", -1))[1].strip(), "STOP Not running on the VM: SSH")
-
-    def readings(self, *totals):
-        mocks = (f"$script:t=[Collections.Queue]@({','.join(map(str, totals))});function Start-Sleep{{}};function Good($T){{$T|Write-Host}};"
-                 "function Delivered{if($t.Count -gt 1){$t.Dequeue()}else{$t.Peek()}};"
-                 "try{WaitReadings 500}catch{'STOP '+$_.Exception.Message}")
-        return functions(mocks)[1].strip()
-
-    def test_only_new_readings_count(self):
+        # Only new readings count
         self.assertEqual(self.readings(500, 501, 502), "Readings reach Mobius (2 new)")
         self.assertEqual(self.readings(500, 501), "STOP The panel runs, but 1 new readings reached Mobius. Run Check.")
-
-    def test_one_slow_answer_of_the_panel_does_not_stop_the_start(self):
+        # One slow answer of the panel does not stop the start
         code = ("$script:n=0;function Start-Sleep{};function Good($T){$T|Write-Host};"
                 "function Delivered{$script:n++;if($n -eq 1){throw 'timeout'};502};WaitReadings 500")
         self.assertEqual(functions(code)[1].strip(), "Readings reach Mobius (2 new)")
-
-    def test_operator_uses_the_group_that_ubuntu_already_has(self):
-        text = (ROOT / "deploy" / "platform" / "bootstrap.sh").read_text(encoding="utf-8")
-        self.assertIn("useradd -m -s /bin/bash -g operator operator\n", text)
 
 
 class RelayTests(Base):
@@ -368,37 +392,19 @@ class RelayTests(Base):
                  f"if($A[0] -eq 'src/relay.py'){{if(${str(fails).lower()}){{throw 'no python'}}}}else{{$script:panel=$true}}}};")
         return self.run_code(mocks + "$r=@(StartServices);\"returned $($r -join ',')\"")
 
-    def test_without_a_board_nothing_changes(self):
-        self.assertEqual(self.start(), ["returned False"])
-
-    def test_the_relay_starts_also_when_the_panel_already_runs(self):
+    def test_the_relay_starts_only_with_a_board(self):
+        self.assertEqual(self.start(), ["returned False"], "no board")
         self.board()
+        # Also when the panel already runs
         self.assertEqual(self.start(), ["start src/relay.py", "returned False"])
         self.assertEqual(self.start(panel=False), ["start src/relay.py", "start src/control_panel/server.py", "returned True"])
         self.assertEqual(self.start(running=True), ["returned False"])
-
-    def test_a_relay_that_does_not_start_is_only_a_warning(self):
-        self.board()
+        # A relay that does not start is only a warning
         self.assertEqual(self.start(panel=False, fails=True),
                          ["start src/relay.py", "warn ESP32 relay not started: no python",
                           "start src/control_panel/server.py", "returned True"])
-
-    def test_without_relay_py_nothing_is_started(self):
-        self.board()
         (self.tmp / "src" / "relay.py").unlink()
-        self.assertEqual(self.start(), ["returned False"])
-
-    def test_stop_ends_the_relay_and_reports_a_survivor(self):
-        out = self.run_code("$LabPrograms=@('ESP32 relay');$VBoxManage='Z:/none';function Step{};function Good($T){$T|Write-Host};"
-                            "function Warn($T){$T|Write-Host};function StopPanel{};function EndProcesses($P){if($P){\"end $P\"|Write-Host}};"
-                            "function Procs{1};function Feeders{};function Panel{};function Shipper{};function Tunnel{};function HiddenOwner{};"
-                            "function Relay{'relay'};function Start-Sleep{};function Get-Service{};function IsAdmin{$true};"
-                            "try{StopLab}catch{'STOP '+$_.Exception.Message}")
-        self.assertEqual(out[:2], ["end relay", "ESP32 relay still running"])
-        self.assertEqual(out[-1], "STOP Still running: ESP32 relay.")
-
-    def test_update_of_the_relay_restarts_only_the_relay(self):
-        self.assertEqual(ScriptTests.apply(self, "src/relay.py"), ["end process", "start relay"])
+        self.assertEqual(self.start(), ["returned False"], "no relay.py")
 
     def needs(self, address):
         """Runs AdminNeeds with everything right except the hotspot rule, which has this local address or is missing."""
@@ -421,14 +427,24 @@ class RelayTests(Base):
         for address in ("", "Any"):
             self.assertEqual(self.needs(address), ["Firewall rule GreenhouseLab-ESP32-Hotspot"])
 
-    def check(self):
-        return self.run_code("$HostIp='h';$VmIp='v';$Python='p';$RuleName='host';$RelayRuleName='hotspot';function Step{};"
-                             "function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};function AdapterName{};"
-                             "function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};function Listening{$true};"
-                             "function PythonWorks{$true};function InVm{'active'};function KeysEncrypted{'yes'};function BackupAge{'none'};"
-                             "function ArchiveState{'intact'};function ListenAddresses{'127.0.0.1'};function Relay{};CheckLab")
+    def check(self, extra=""):
+        mocks = ("$HostIp='h';$VmIp='v';$Python='p';$RuleName='host';$RelayRuleName='hotspot';function Step{};"
+                 "function Good($T){$T|Write-Host};function Warn($T){$T|Write-Host};function AdapterName{};"
+                 "function VmRegistered{$false};function AdminNeeds{};function PortOpen{$true};function Listening{$true};"
+                 "function PythonWorks{$true};function InVm{'active'};function KeysEncrypted{'yes'};function BackupAge{'none'};"
+                 "function ArchiveState{'intact'};function ListenAddresses{'127.0.0.1'};function Relay{};")
+        return self.run_code(mocks + extra + "CheckLab")
 
-    def test_check_has_relay_rows_only_with_a_board(self):
+    def test_check_reports_what_differs_and_relay_rows_only_with_a_board(self):
+        # Each later definition replaces the one above: a port open to the network and broken state
+        out = "\n".join(self.check("function InVm{'inactive'};function KeysEncrypted{'1 not encrypted'};function ArchiveState{'broken'};"
+                                   "function ListenAddresses($Port){if($Port -eq 1880){'127.0.0.1';'192.168.1.5'}else{'127.0.0.1'}};"))
+        for line in ("Node-RED 1880: open to the network, expected open", "Grafana 3000: open\n", "Control Panel 8788: open\n",
+                     "VM backup timer: inactive, expected active", "Key files encrypted: 1 not encrypted, expected yes",
+                     "Newest backup copy: none, expected 2 days or less", "Log archive: broken, expected intact",
+                     "Revocation list on Mosquitto: unknown, expected 14 days or more",
+                     "Revocation list on nginx: unknown, expected 14 days or more"):
+            self.assertIn(line, out)
         without = self.check()
         self.assertNotRegex("\n".join(without), "(?m)hotspot|ESP32|^: ")
         self.board()
@@ -452,11 +468,16 @@ class RevocationListTests(Base):
         self.assertEqual(code, 0, out)
         return out.strip()
 
-    def test_times_are_those_of_the_list(self):
+    def test_times_and_days_left_are_those_of_the_list(self):
         self.mine.write_text(crl(40))
         parsed = x509.load_pem_x509_crl(self.mine.read_bytes())
         out = self.run_code("$t=CrlTimes (LfText \"$Repo\\.local\\pki\\revoked.crl\");$t.From.ToString('s');$t.Until.ToString('s')")
         self.assertEqual(out.split(), [t.strftime("%Y-%m-%dT%H:%M:%S") for t in (parsed.last_update_utc, parsed.next_update_utc)])
+        for days, wanted in ((20, "20 days left|20 days left"), (14, "14 days left|14 days left"),
+                             (13, "14 days or more|13 days left"), (-2, "14 days or more|expired")):
+            self.mine.write_text(crl(days, age=30))
+            self.assertEqual(self.run_code("(CrlRow 'nginx' (LfText \"$Repo\\.local\\pki\\revoked.crl\"))[1,2] -join '|'"), wanted)
+        self.assertEqual(self.run_code("(CrlRow 'nginx' '') -join '|'"), "Revocation list on nginx|14 days or more|unknown")
 
     def test_only_a_newer_list_is_deployed_to_the_broker(self):
         old, new = crl(50, age=40), crl(89)
@@ -468,7 +489,7 @@ class RevocationListTests(Base):
                     path.write_bytes(text.encode())
             self.assertEqual(self.run_code("BrokerFilesCurrent"), current)
 
-    def test_no_access_to_the_deployed_list_is_no_reason_for_a_prompt(self):
+        # No access to the deployed list is no reason for a prompt
         self.mine.write_text(crl(89))
         self.deployed.write_text(crl(50, age=40))
         subprocess.run(["icacls", str(self.deployed), "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
@@ -493,8 +514,7 @@ class RevocationListTests(Base):
             self.assertEqual(self.run_code(deploy), out)
             self.assertEqual(self.deployed.read_text(), after)
 
-    def test_a_failed_deployment_keeps_a_newer_list(self):
-        (self.repo / "scripts").mkdir()
+        # A failed deployment keeps it too
         (self.repo / "scripts" / "configure-secure-broker.ps1").write_text(
             "Copy-Item \"$Repo\\.local\\pki\\*\" \"$BrokerData\\pki\" -Force;throw 'interrupted'")
         for folder in (self.mine.parent, self.deployed.parent):
@@ -537,13 +557,6 @@ class RevocationListTests(Base):
             self.assertEqual(self.deployed.read_text(), after)
             self.assertIn(line, result.stdout.decode())
 
-    def test_check_shows_the_days_left(self):
-        for days, wanted in ((20, "20 days left|20 days left"), (14, "14 days left|14 days left"),
-                             (13, "14 days or more|13 days left"), (-2, "14 days or more|expired")):
-            self.mine.write_text(crl(days, age=30))
-            self.assertEqual(self.run_code("(CrlRow 'nginx' (LfText \"$Repo\\.local\\pki\\revoked.crl\"))[1,2] -join '|'"), wanted)
-        self.assertEqual(self.run_code("(CrlRow 'nginx' '') -join '|'"), "Revocation list on nginx|14 days or more|unknown")
-
     def test_manage_crl_accepts_every_device_but_not_the_servers(self):
         shutil.rmtree(self.repo / ".local")
         run = lambda script, *args: subprocess.run([sys.executable, str(ROOT / "scripts" / script), *args], cwd=self.repo, capture_output=True, text=True)
@@ -566,12 +579,12 @@ class SetupAllTests(Base):
                  "try{Invoke-VerifyPhase;'passed'}catch{'STOP '+$_.Exception.Message}")
         return functions(mocks, SETUP_ALL)[1].split("\n")[-2]
 
-    def test_verify_fails_when_a_check_fails(self):
+    def test_setup_all_stops_on_a_failed_check_or_download(self):
         self.assertEqual(self.verify("$false"), "passed")
         self.assertEqual(self.verify("$true"), "STOP Failed checks: Mosquitto 1883 closed")
         self.assertEqual(self.verify("$true", "$true"), "passed")
 
-    def test_an_interrupted_download_is_not_used(self):
+        # An interrupted download is not used
         iso = self.tmp / "downloads" / "ubuntu-24.04.5-live-server-amd64.iso"
         mocks = (f"$DryRun=$false;$LocalDir='{self.tmp}';$VBoxManage='Z:/none';$UbuntuIsoUrl='u';function Get-HostOnlyName{{throw 'create vm'}};"
                  "function Invoke-WebRequest($Uri,$OutFile,[switch]$UseBasicParsing){Set-Content -LiteralPath $OutFile 'part';%s};"
@@ -588,15 +601,29 @@ class UpdateTests(Base):
                                "-c", "core.autocrlf=false", *args], cwd=folder, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def setUp(self):
-        super().setUp()
+    def folders(self):
         self.remote, self.author, self.repo = (self.tmp / n for n in ("remote.git", "author", "my copy"))
-        self.git(self.tmp, "init", "--quiet", "--bare", "-b", "main", str(self.remote))
-        self.git(self.tmp, "clone", "--quiet", str(self.remote), str(self.author))
-        self.copy_script(self.author)
-        (self.author / ".gitignore").write_text("*.local\n")
-        self.publish("README.md", "one", "Greenhouse.exe")
-        self.git(self.tmp, "clone", "--quiet", "-c", "core.autocrlf=false", str(self.remote), str(self.repo))
+
+    @classmethod
+    def setUpClass(cls):
+        maker = cls()
+        maker.fresh()
+        cls.template = maker.tmp
+        cls.addClassCleanup(maker.doCleanups)
+        maker.folders()
+        maker.git(maker.tmp, "init", "--quiet", "--bare", "-b", "main", str(maker.remote))
+        maker.git(maker.tmp, "clone", "--quiet", str(maker.remote), str(maker.author))
+        maker.copy_script(maker.author)
+        (maker.author / ".gitignore").write_text("*.local\n")
+        maker.publish("README.md", "one", "Greenhouse.exe")
+        maker.git(maker.tmp, "clone", "--quiet", "-c", "core.autocrlf=false", str(maker.remote), str(maker.repo))
+
+    def fresh_clone(self):
+        self.fresh()
+        shutil.copytree(self.template, self.tmp, dirs_exist_ok=True)
+        self.folders()
+        for clone in (self.author, self.repo):
+            self.git(clone, "remote", "set-url", "origin", str(self.remote))
 
     def publish(self, name, text, *more):
         for item in (name, *more):
@@ -621,61 +648,50 @@ class UpdateTests(Base):
         self.assertNotIn("[UPDATED]", out)
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
 
-    def test_up_to_date_even_with_local_changes(self):
+    def test_update_pulls_and_leaves_own_files(self):
+        self.fresh_clone()
+        # Up to date, even with local changes
         (self.repo / "README.md").write_text("mine")
         self.assertEqual(self.check(), ["[BEHIND] 0"])
-
-    def test_update_pulls_and_leaves_untracked_files(self):
+        (self.repo / "README.md").write_text("one")
         old = self.git(self.repo, "rev-parse", "--short", "HEAD")
         self.publish("new.txt", "two")
         (self.repo / "notes.txt").write_text("mine")
+        # A renamed exe does not block
+        (self.repo / "Greenhouse.exe").rename(self.repo / "Greenhouse.old.exe")
         self.assertEqual(self.check(), ["[BEHIND] 1"])
         code, out = self.run_action(self.repo, "update")
         self.assertEqual(code, 0, out)
         self.assertIn(f"[UPDATED] {old} {self.git(self.repo, 'rev-parse', '--short', 'HEAD')}", out)
         self.assertEqual((self.repo / "new.txt").read_text(), "two")
         self.assertEqual((self.repo / "notes.txt").read_text(), "mine")
-
-    def test_renamed_exe_does_not_block(self):
-        self.publish("new.txt", "two")
-        (self.repo / "Greenhouse.exe").rename(self.repo / "Greenhouse.old.exe")
-        code, out = self.run_action(self.repo, "update")
-        self.assertEqual(code, 0, out)
         self.assertTrue((self.repo / "Greenhouse.exe").exists())
 
-    def test_local_changes(self):
-        self.publish("new.txt", "two")
-        (self.repo / "README.md").write_text("mine")
-        self.update_is_refused("Local changes: README.md")
-
-    def test_wrong_branch(self):
-        self.publish("new.txt", "two")
-        self.git(self.repo, "checkout", "--quiet", "-b", "side")
-        self.update_is_refused("not main")
-
-    def test_diverged(self):
-        self.publish("new.txt", "two")
+    def test_update_is_refused_when_it_could_lose_something(self):
+        self.fresh_clone()
+        self.publish("settings.local", "theirs")
+        # Each change is checked before the one above it, so they can be added one after the other
+        (self.repo / "settings.local").write_text("mine")
+        self.update_is_refused("Files in the way: settings.local")
         (self.repo / "mine.txt").write_text("mine")
         self.git(self.repo, "add", "mine.txt")
         self.git(self.repo, "commit", "--quiet", "-m", "mine")
         self.update_is_refused("not on GitHub")
-
-    def test_untracked_and_ignored_files_in_the_way(self):
-        self.publish("settings.local", "theirs")
-        (self.repo / "settings.local").write_text("mine")
-        self.update_is_refused("Files in the way: settings.local")
+        (self.repo / "README.md").write_text("mine")
+        self.update_is_refused("Local changes: README.md")
+        self.git(self.repo, "checkout", "--quiet", "-b", "side")
+        self.update_is_refused("not main")
         self.assertEqual((self.repo / "settings.local").read_text(), "mine")
 
-    def test_offline(self):
+    def test_offline_or_without_git(self):
+        self.fresh_clone()
+        system = os.environ["SystemRoot"]
+        lines = self.check(PATH=f"{system}\\System32;{system}\\System32\\WindowsPowerShell\\v1.0")
+        self.assertIn("Git is not installed", lines[1])
         self.git(self.repo, "remote", "set-url", "origin", str(self.tmp / "gone.git"))
         lines = self.check()
         self.assertEqual(lines[0], "[BEHIND] 0")
         self.assertIn("Could not reach GitHub", lines[1])
-
-    def test_git_missing(self):
-        system = os.environ["SystemRoot"]
-        lines = self.check(PATH=f"{system}\\System32;{system}\\System32\\WindowsPowerShell\\v1.0")
-        self.assertIn("Git is not installed", lines[1])
 
 
 class KeyAndBackupTests(Base):
@@ -698,7 +714,7 @@ class KeyAndBackupTests(Base):
         *listing, account = out.strip().splitlines()
         self.assertIn(f"{account}:(M)".lower(), "\n".join(listing).lower(), out)
 
-    def test_a_failing_key_script_stops_with_its_text(self):
+        # A failing script stops with its text
         self.script("keystore.py", "raise SystemExit('cannot protect the keys')\n")
         code, out = self.run_in("try{SecureKeys}catch{'STOP '+$_.Exception.Message}")
         self.assertIn("STOP cannot protect the keys", out)
@@ -722,21 +738,20 @@ class KeyAndBackupTests(Base):
         self.assertIn("WARN Backup short.tar.cms was not copied", out)
         self.assertEqual(names, ["new.tar.cms"], out)
 
-    def test_the_newest_copy_is_never_deleted(self):
-        folder = self.tmp / ".local" / "backup" / "copies"
-        folder.mkdir(parents=True)
+        # The newest copy is never deleted, and a failed list is only a warning
+        shutil.rmtree(folder)
+        folder.mkdir()
         (folder / "only.tar.cms").write_text("data")
         os.utime(folder / "only.tar.cms", (time.time() - 40 * 86400,) * 2)
         self.assertEqual(self.copy([])[1], ["only.tar.cms"])
         self.assertEqual(self.run_in("BackupAge")[1].strip(), "40 days old")
 
-    def test_a_failed_list_is_only_a_warning(self):
         code, out = self.run_in("function InVm{throw 'no ssh'};CopyBackups;'after'")
         self.assertEqual(code, 0, out)
         self.assertIn("WARN Backups were not copied: no ssh", out)
         self.assertIn("after", out)
 
-    def test_unencrypted_keys_are_counted(self):
+    def test_unencrypted_keys_are_counted_and_the_vm_gets_the_restore_test(self):
         pki = self.tmp / ".local" / "pki"
         pki.mkdir(parents=True)
         (pki / "broker.key").write_text("-----BEGIN PRIVATE KEY-----")
@@ -745,7 +760,6 @@ class KeyAndBackupTests(Base):
         (pki / "b.key").write_text("-----BEGIN PRIVATE KEY-----")
         self.assertEqual(self.run_in("KeysEncrypted")[1].strip(), "1 not encrypted")
 
-    def test_vm_gets_the_backup_certificate_and_restore_test(self):
         for name in (".local/backup/backup.crt", "deploy/monitoring/restore-test.sh"):
             (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
             (self.tmp / name).write_text("x")
@@ -753,22 +767,17 @@ class KeyAndBackupTests(Base):
         self.assertEqual(out, ["/home/labadmin/monitoring/restore-test.sh", "/etc/greenhouse/backup.crt"])
 
 
-class LogFileTests(Base):
-    def test_failures_are_written_for_the_launcher(self):
-        repo = self.tmp / "my copy"
-        self.copy_script(repo)
-        log = repo / ".local" / "launcher.log"
-        self.run_action(repo, "import-vm", "-File", str(self.tmp / "missing.zip"))
-        self.assertFalse(log.parent.exists())
-        log.parent.mkdir()
-        log.write_bytes(b"x" * 300_000)
-        code, out = self.run_action(repo, "import-vm", "-File", str(self.tmp / "missing.zip"))
-        self.assertEqual(code, 1, out)
-        self.assertRegex(log.read_text(), r"(?m)^\d\d:\d\d:\d\d\t\d+\t\[STOP\] \S")
-        self.assertEqual((repo / ".local" / "launcher.log.1").stat().st_size, 300_000)
-
-
 class ImportTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        # A stand-in for Python that accepts everything, because a real environment takes seconds to create
+        folder = Path(tempfile.mkdtemp(prefix="green house "))
+        cls.addClassCleanup(remove, folder)
+        cls.python = folder / "python.exe"
+        code, out = powershell("Add-Type -TypeDefinition 'class P{static void Main(){}}' -OutputType ConsoleApplication "
+                               f"-OutputAssembly {quoted(cls.python)}")
+        assert cls.python.exists(), out
+
     def setUp(self):
         super().setUp()
         self.repo = self.tmp / "renamed copy"
@@ -779,6 +788,10 @@ class ImportTests(Base):
         for name in ("keystore.py", "vm_backup.py"):
             (self.repo / "src" / name).write_text("")
 
+    def stand_in(self):
+        (self.repo / ".local" / "Scripts").mkdir(parents=True, exist_ok=True)
+        shutil.copy(self.python, self.repo / ".local" / "Scripts" / "python.exe")
+
     def zip(self, name, entries):
         path = self.tmp / name
         with zipfile.ZipFile(path, "w") as archive:
@@ -788,23 +801,33 @@ class ImportTests(Base):
 
     KEYS = {f"iotproject/.local/{n}": "from zip" for n in ("lab-admin", "known_hosts", "pki/ca.crt", "pki/bridge.key")}
 
-    def test_keys_only_and_nothing_overwritten(self):
-        (self.repo / ".local").mkdir()
+    def test_import_takes_only_keys_and_overwrites_nothing(self):
+        self.stand_in()
         (self.repo / ".local" / "known_hosts").write_text("mine")
         package = self.zip("iot project.zip", {
             **self.KEYS, "iotproject/README.md": "no", "iotproject/.local/Lib/x.py": "no",
             "iotproject/.local/Scripts/python.exe": "no", "iotproject/.local/Include/x.h": "no",
             "iotproject/.local/pyvenv.cfg": "no"})
-        # Python is found but gets an empty requirements file, so nothing is downloaded
         code, out = self.run_action(self.repo, "import-keys", "-File", str(package))
         local = self.repo / ".local"
+        self.assertEqual(code, 0, out)
         self.assertIn("3 key files added, 1 kept", out)
         self.assertEqual((local / "known_hosts").read_text(), "mine")
         self.assertEqual((local / "pki" / "ca.crt").read_text(), "from zip")
-        self.assertFalse((self.repo / "README.md").exists())
-        self.assertFalse((local / "Lib" / "x.py").exists())
-        self.assertFalse((local / "Include" / "x.h").exists())
-        self.assertFalse((local / "Scripts" / "python.exe").read_bytes() == b"no")
+        for unwanted in (self.repo / "README.md", local / "Lib", local / "Include", local / "pyvenv.cfg"):
+            self.assertFalse(unwanted.exists(), unwanted)
+        self.assertEqual((local / "Scripts" / "python.exe").read_bytes(), self.python.read_bytes())
+        # An older package that is already unpacked
+        shutil.rmtree(local)
+        self.stand_in()
+        old = self.tmp / "old" / "iotproject" / ".local"
+        for name in ("lab-admin", "known_hosts", "pki/ca.crt", "pki/bridge.key", "pyvenv.cfg", "Lib/x.py"):
+            (old / name).parent.mkdir(parents=True, exist_ok=True)
+            (old / name).write_text("old package")
+        code, out = self.run_action(self.repo, "import-keys", "-File", str(self.tmp / "old"))
+        self.assertIn("4 key files copied", out)
+        self.assertEqual((local / "pki" / "bridge.key").read_text(), "old package")
+        self.assertFalse((local / "Lib").exists())
 
     def test_choosing_the_vm_file_finds_the_keys_next_to_it(self):
         drive = self.tmp / "from drive"
@@ -814,22 +837,13 @@ class ImportTests(Base):
         vbox = drive / "iot_ubuntu_server" / "iot_ubuntu_server.vbox"
         vbox.write_text("vm")
         for chosen in (vm_zip, vbox, drive):
+            self.stand_in()
             code, out = self.run_action(self.repo, "import-keys", "-File", str(chosen))
-            self.assertIn("4 key files added", out)
+            self.assertIn("4 key files added", out, chosen)
             shutil.rmtree(self.repo / ".local")
         code, out = self.run_action(self.repo, "import-vm", "-File", str(vbox))
         self.assertEqual(code, 0, out)
         self.assertIn(f"VM found: {vbox}", out)
-
-    def test_keys_from_an_unpacked_package(self):
-        old = self.tmp / "old" / "iotproject" / ".local"
-        for name in ("lab-admin", "known_hosts", "pki/ca.crt", "pki/bridge.key", "pyvenv.cfg", "Lib/x.py"):
-            (old / name).parent.mkdir(parents=True, exist_ok=True)
-            (old / name).write_text("old package")
-        code, out = self.run_action(self.repo, "import-keys", "-File", str(self.tmp / "old"))
-        self.assertIn("4 key files copied", out)
-        self.assertEqual((self.repo / ".local" / "pki" / "bridge.key").read_text(), "old package")
-        self.assertFalse((self.repo / ".local" / "Lib" / "x.py").exists())
 
     def test_path_that_leaves_the_folder_is_refused(self):
         for entry in ("iotproject/.local/../../escape.txt", "iotproject/.local/pki/..\\..\\..\\escape.txt",
@@ -841,7 +855,7 @@ class ImportTests(Base):
             self.assertFalse((self.repo / ".local").exists())
             self.assertFalse((self.tmp / "escape.txt").exists())
 
-    def test_vm_import_checks_the_hash(self):
+    def test_vm_import_checks_the_hash_and_logs_failures(self):
         package = self.zip("iot_ubuntu_server.zip", {"iot_ubuntu_server/iot_ubuntu_server.vbox": "vm"})
         sums = self.tmp / "SHA256SUMS.txt"
         base = self.tmp / "base folder"
@@ -852,6 +866,15 @@ class ImportTests(Base):
         self.assertEqual(code, 1, out)
         self.assertIn("damaged", out)
         self.assertFalse(marker.exists())
+        # Failures are written for the launcher, and a long log is moved away
+        log = self.repo / ".local" / "launcher.log"
+        self.assertFalse(log.parent.exists())
+        log.parent.mkdir()
+        log.write_bytes(b"x" * 300_000)
+        code, out = self.run_action(self.repo, "import-vm", "-Base", str(base), "-File", str(package))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(log.read_text(), r"(?m)^\d\d:\d\d:\d\d\t\d+\t\[STOP\] \S")
+        self.assertEqual((self.repo / ".local" / "launcher.log.1").stat().st_size, 300_000)
         sums.write_text(hashlib.sha256(package.read_bytes()).hexdigest() + "  iot_ubuntu_server.zip\n")
         code, out = self.run_action(self.repo, "import-vm", "-Base", str(base), "-File", str(package))
         self.assertEqual(code, 0, out)

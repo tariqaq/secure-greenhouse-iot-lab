@@ -39,25 +39,23 @@ def nginx(cn, origin, method, uri, status, rsc):
 
 
 class BrokerTests(unittest.TestCase):
-    def test_accepted_only_for_telemetry(self):
+    def test_publishes_and_disconnects(self):
         out = parse_broker(connected("sensor01", "sensor01"), publish("Received", "sensor01", "greenhouse/sensor01/telemetry"),
                            publish("Received", "logshipper-windows", "secmon/windows/events"),
-                           "1797938241: Sending PUBLISH to bridge (d0, q1, r0, m1, 'greenhouse/sensor01/telemetry', ... (43 bytes))")
+                           "1797938241: Sending PUBLISH to bridge (d0, q1, r0, m1, 'greenhouse/sensor01/telemetry', ... (43 bytes))",
+                           "1797938241: Client sensor02b [192.168.56.1:2] disconnected: connection closed by client.")
         self.assertEqual([(e["verdict"], e["lane"]) for e in out], [("accepted", "sensor01")])
-
-    def test_denied_publish_uses_certificate_name_and_counts_once(self):
+        # A denial uses the certificate name and counts once
         out = parse_broker(connected("verify-sensor01", "sensor01"),
                            publish("Denied", "verify-sensor01", "greenhouse/sensor02/telemetry"),
                            "1797938241: Sending PUBACK to verify-sensor01 (m2, rc135)")
-        self.assertEqual(len(out), 1)
-        self.assertEqual((out[0]["reason"], out[0]["source"], out[0]["lane"], out[0]["detail"]),
-                         ("ACL denied", "sensor01", "sensor01", "greenhouse/sensor02/telemetry"))
-
-    def test_client_id_alone_gives_no_lane(self):
+        self.assertEqual([(e["reason"], e["source"], e["lane"], e["detail"]) for e in out],
+                         [("ACL denied", "sensor01", "sensor01", "greenhouse/sensor02/telemetry")])
+        # A client id alone gives no lane
         out = parse_broker(publish("Denied", "sensor01", "greenhouse/sensor02b/telemetry"))
         self.assertEqual(out[0]["lane"], "external")
 
-    def test_tls_failures_count_once_with_address(self):
+    def test_tls_failures_count_once(self):
         cases = {"0A0000C7:SSL routines::peer did not return a certificate": "No certificate",
                  "0A000418:SSL routines::tlsv1 alert unknown ca": "Unknown CA",
                  "0A000414:SSL routines::sslv3 alert certificate revoked": "Certificate revoked",
@@ -67,23 +65,17 @@ class BrokerTests(unittest.TestCase):
         for error, reason in cases.items():
             out = parse_broker(*tls(error))
             self.assertEqual([(e["reason"], e["source"], e["lane"]) for e in out], [(reason, "192.168.56.1", "external")], error)
-
-    def test_several_error_lines_are_one_failure(self):
         out = parse_broker(
             "1797938331: OpenSSL Error while trying to get the error[0]: error:1C800066:Provider routines::cipher operation failed",
             "1797938331: OpenSSL Error while trying to get the error[1]: error:0A000119:SSL routines::decryption failed or bad record mac",
             "1797938331: Client 192.168.56.1 [192.168.56.1:2586] disconnected: protocol error.")
         self.assertEqual(len(out), 1)
-
-    def test_tls_failure_without_disconnect_line(self):
+        # Without a disconnect line the failure is still reported after a short wait
         parser = events.BrokerParser()
         self.assertEqual(parser.feed(tls("0A0000C7:SSL routines::peer did not return a certificate")[1], 100.0), [])
         self.assertEqual(parser.flush(100.1), [])
         self.assertEqual(parser.flush(100.6)[0]["source"], "unknown")
         self.assertEqual(parser.flush(101.0), [])
-
-    def test_normal_disconnect_is_no_event(self):
-        self.assertEqual(parse_broker("1797938241: Client sensor02b [192.168.56.1:2] disconnected: connection closed by client."), [])
 
 
 class OtherParserTests(unittest.TestCase):
@@ -123,6 +115,23 @@ class OtherParserTests(unittest.TestCase):
         self.assertEqual((revoked["reason"], revoked["source"], revoked["lane"]), ("Certificate rejected", "192.168.56.1", "external"))
         self.assertTrue(revoked["detail"].startswith("CN=sensor02 GET /Mobius/"))
 
+        def parse(status, rsc="", cn="bridge", verify=None):
+            entry = json.loads(nginx(cn, "Cbridge", "POST", "/Mobius/sensor01/telemetry", status, rsc))
+            if verify is not None:
+                entry["ssl_client_verify"] = verify
+            out = events.parse_platform(json.dumps(entry))
+            return out and (out["verdict"], out["reason"], out["lane"])
+
+        self.assertEqual(parse(429), ("denied", "Rate limit", "uplink"))
+        self.assertEqual(parse(429, verify="SUCCESS"), ("denied", "Rate limit", "uplink"))
+        for verify in (None, "FAILED:certificate revoked"):
+            self.assertEqual(parse(400, verify=verify), ("denied", "Certificate rejected", "external"), verify)
+            self.assertEqual(parse(400, cn="sensor01", verify=verify)[2], "external", verify)
+        self.assertEqual(parse(400, cn="", verify="NONE"), ("denied", "No certificate", "external"))
+        self.assertEqual(parse(400, cn=""), ("denied", "No certificate", "external"))
+        self.assertIsNone(parse(400, verify="SUCCESS"))  # a bad request with a good certificate
+        self.assertEqual(parse(403, "4103", verify="SUCCESS"), ("denied", "Access denied", "uplink"))
+
     def test_alerts(self):
         for rule in ("brute-force", "acp-changed", "implausible-value", "rate-anomaly"):
             body = {"type": "x", "alerts": [{"rule": rule, "severity": "high", "source": "sensor01", "detail": "d"}]}
@@ -141,8 +150,7 @@ class OtherParserTests(unittest.TestCase):
             self.assertIsNone(events.parse_host(json.dumps({"type": kind, "source": "x"})))
         self.assertIsNone(events.parse_host(b"not json"))
         self.assertIsNone(events.parse_host(b"[1]"))
-
-    def test_detail_is_short_and_printable(self):
+        # Source and detail of every event are short and printable
         out = events.event("broker", "denied", "a\x00b", "external", "ACL denied", "t\n" * 200)
         self.assertEqual(out["source"], "ab")
         self.assertEqual(out["detail"], "t" * 120)
@@ -190,25 +198,6 @@ class HubTests(unittest.TestCase):
         self.assertTrue(totals["stages"]["broker"]["online"])
         self.now += 11
         self.assertEqual(self.hub.totals({})["accepted_rate"], 0)
-
-
-    def test_platform_rate_limit_and_certificate_verify(self):
-        def parse(status, rsc="", cn="bridge", verify=None):
-            entry = json.loads(nginx(cn, "Cbridge", "POST", "/Mobius/sensor01/telemetry", status, rsc))
-            if verify is not None:
-                entry["ssl_client_verify"] = verify
-            out = events.parse_platform(json.dumps(entry))
-            return out and (out["verdict"], out["reason"], out["lane"])
-
-        self.assertEqual(parse(429), ("denied", "Rate limit", "uplink"))
-        self.assertEqual(parse(429, verify="SUCCESS"), ("denied", "Rate limit", "uplink"))
-        for verify in (None, "FAILED:certificate revoked"):
-            self.assertEqual(parse(400, verify=verify), ("denied", "Certificate rejected", "external"), verify)
-            self.assertEqual(parse(400, cn="sensor01", verify=verify)[2], "external", verify)
-        self.assertEqual(parse(400, cn="", verify="NONE"), ("denied", "No certificate", "external"))
-        self.assertEqual(parse(400, cn=""), ("denied", "No certificate", "external"))
-        self.assertIsNone(parse(400, verify="SUCCESS"))  # a bad request with a good certificate
-        self.assertEqual(parse(403, "4103", verify="SUCCESS"), ("denied", "Access denied", "uplink"))
 
 
 class LogTailTests(unittest.TestCase):
@@ -278,7 +267,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(archived, ["secmon/greenhouse/events", "secmon/windows/events"])
         self.assertEqual(len(hub.after(0)), 1)
 
-    def test_vm_lines(self):
+    def test_vm_lines_and_port_table_probe(self):
         hub = events.EventHub()
         with mock.patch.object(server, "HUB", hub):
             cache = server.TelemetryCache()
@@ -286,6 +275,9 @@ class ServerTests(unittest.TestCase):
             cache._vm_line(json.dumps({"follow": {"nginx": True, "nodered": False}, "uptime_s": 1}))
         self.assertEqual(hub.after(0)[0]["stage"], "platform")
         self.assertEqual(cache.stage_online(), {"platform": True, "alert": False})
+        with mock.patch.object(server, "_is_local_tcp_listening", return_value=True):
+            probe = cache._probe_tcp(server.PROBES[0])
+        self.assertEqual((probe["up"], probe["latency_ms"]), (True, None))
 
     def test_bridge_counters_and_start_time(self):
         manager, hub = server.ProcessManager(), events.EventHub()
@@ -315,12 +307,6 @@ class ServerTests(unittest.TestCase):
         with mock.patch.object(subprocess, "check_output", side_effect=fail):
             self.assertEqual(space["cmd"](["systemctl", "is-active", "nginx"]), "inactive")
             self.assertEqual(space["cmd"](["sudo", "docker", "ps"]), "")
-
-    def test_port_table_probe_has_no_latency(self):
-        cache = server.TelemetryCache()
-        with mock.patch.object(server, "_is_local_tcp_listening", return_value=True):
-            probe = cache._probe_tcp(server.PROBES[0])
-        self.assertEqual((probe["up"], probe["latency_ms"]), (True, None))
 
     def test_collector_goes_on_after_an_error(self):
         cache = server.TelemetryCache()
@@ -356,7 +342,7 @@ class ServerTests(unittest.TestCase):
             hub.emit(events.event("host", "denied", str(i), "external", "Firewall blocked"))
         with mock.patch.object(server, "HUB", hub), mock.patch.object(server, "MAX_EVENT_CLIENTS", 1):
             panel = server.PanelServer(("127.0.0.1", 0), server.ControlPanelHandler)
-            threading.Thread(target=panel.serve_forever, daemon=True).start()
+            threading.Thread(target=panel.serve_forever, args=(0.01,), daemon=True).start()
             first = http.client.HTTPConnection(*panel.server_address, timeout=5)
             second = http.client.HTTPConnection(*panel.server_address, timeout=5)
             try:
@@ -370,6 +356,7 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(second.getresponse().status, 503)
                 response.close()
                 first.close()
+                hub.emit(events.event("host", "denied", "3", "external", "Firewall blocked"))  # wake the stream
                 self.assertTrue(panel.event_slots.acquire(timeout=5))  # the closed client gave its slot back
             finally:
                 first.close()

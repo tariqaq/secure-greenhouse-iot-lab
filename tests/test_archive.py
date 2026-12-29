@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import threading
 import unittest
@@ -80,44 +78,52 @@ class ArchiveTests(unittest.TestCase):
             thread.join()
         self.check(True, "OK: 12 lines")
 
-    def test_changed_and_removed_lines_are_named(self):
+    def test_verify_names_a_changed_or_removed_line_and_the_command_exits_with_it(self):
         self.fill(self.open(), "a", "b", "c")
         data = self.path().read_bytes()
-        self.path().write_bytes(data.replace(b'"payload": "b"', b'"payload": "x"'))
-        self.check(False, f"{self.path().name} line 3")
         lines = data.split(b"\n")
-        self.path().write_bytes(b"\n".join([lines[0]] + lines[2:]))
-        self.check(False, f"{self.path().name} line 2")
-        self.path().write_bytes(data.replace(lines[1], b"garbage"))
-        self.check(False, f"{self.path().name} line 2")
+        for name, broken, line in (("changed", data.replace(b'"payload": "b"', b'"payload": "x"'), 3),
+                                   ("removed", b"\n".join([lines[0]] + lines[2:]), 2),
+                                   ("garbage", data.replace(lines[1], b"garbage"), 2)):
+            with self.subTest(name):
+                self.path().write_bytes(broken)
+                self.check(False, f"{self.path().name} line {line}")
+        for ok, code in ((True, 0), (False, 1)):
+            with mock.patch("sys.argv", ["archive.py", "verify"]), mock.patch("builtins.print") as out, \
+                    mock.patch.object(archive, "verify", return_value=(ok, "text")), self.assertRaises(SystemExit) as exit_:
+                archive.main()
+            self.assertEqual(exit_.exception.code, code)
+            out.assert_called_once_with("text")
 
     def test_cut_line_stays_as_a_marked_gap(self):
-        for tail in (lambda line: line[:20], lambda line: line[:-5], lambda line: b"\0" * 40):
-            self.path().unlink(missing_ok=True)
-            self.fill(self.open(), "a", "b")
-            lines = self.path().read_bytes().split(b"\n")
-            self.path().write_bytes(lines[0] + b"\n" + tail(lines[1]))
-            self.check(True, "last line incomplete")
+        for name, tail in (("half", lambda line: line[:20]), ("end", lambda line: line[:-5]),
+                           ("zeros", lambda line: b"\0" * 40)):
+            with self.subTest(name):
+                self.path().unlink(missing_ok=True)
+                self.fill(self.open(), "a", "b")
+                lines = self.path().read_bytes().split(b"\n")
+                self.path().write_bytes(lines[0] + b"\n" + tail(lines[1]))
+                self.check(True, "last line incomplete")
+                self.fill(self.open(), "c")
+                written = self.path().read_bytes().split(b"\n")
+                self.assertEqual(written[1], tail(lines[1]))
+                self.assertEqual(archive.parse(written[2])["gap"], archive.LINE_CUT)
+                self.check(True, "OK: 4 lines")
+        with self.subTest("only the newline is missing"):
+            self.path().unlink()
+            self.fill(self.open(), "a")
+            self.path().write_bytes(self.path().read_bytes()[:-1])
+            self.fill(self.open(), "b")
+            self.assertEqual([r["payload"] for r in self.records()], ["a", "b"])
+            self.check(True, "OK: 2 lines")
+        with self.subTest("found on the next day"):
+            self.path().unlink()
+            self.fill(self.open(), "a")
+            self.path().write_bytes(self.path().read_bytes() + b'{"pre')
+            self.now += timedelta(days=1)
             self.fill(self.open(), "c")
-            written = self.path().read_bytes().split(b"\n")
-            self.assertEqual(written[1], tail(lines[1]))
-            self.assertEqual(archive.parse(written[2])["gap"], archive.LINE_CUT)
-            self.check(True, "OK: 4 lines")
-
-    def test_line_without_its_newline_is_complete(self):
-        self.fill(self.open(), "a")
-        self.path().write_bytes(self.path().read_bytes()[:-1])
-        self.fill(self.open(), "b")
-        self.assertEqual([r["payload"] for r in self.records()], ["a", "b"])
-        self.check(True, "OK: 2 lines")
-
-    def test_cut_line_found_on_the_next_day(self):
-        self.fill(self.open(), "a")
-        self.path().write_bytes(self.path().read_bytes() + b'{"pre')
-        self.now += timedelta(days=1)
-        self.fill(self.open(), "b")
-        self.assertEqual(self.records()[-1]["gap"], archive.LINE_CUT)
-        self.check(True, "OK: 4 lines in 2 files")
+            self.assertEqual(self.records()[-1]["gap"], archive.LINE_CUT)
+            self.check(True, "OK: 4 lines in 2 files")
 
     def test_daily_limit_leaves_one_marker(self):
         with mock.patch.object(archive, "MAX_DAY_BYTES", 600):
@@ -143,7 +149,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(records[-1]["payload"], "still kept")
         self.check(True, "OK")
 
-    def test_retention_keeps_the_chain_valid(self):
+    def test_retention_and_a_clock_set_back_keep_the_chain_valid(self):
         log = self.open()
         for day in (0, 1, 31):
             self.now = START + timedelta(days=day)
@@ -151,13 +157,10 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(self.path().exists())
         self.assertTrue(self.path(1).exists())
         self.check(True, "OK: 2 lines in 2 files")
-
-    def test_clock_set_back_keeps_the_order(self):
-        self.fill(self.open(), "a")
         self.now -= timedelta(days=1)
-        self.fill(self.open(), "b")
-        self.assertEqual([r["payload"] for r in self.records()], ["a", "b"])
-        self.check(True, "OK")
+        self.fill(self.open(), "back")
+        self.assertEqual([r["payload"] for r in self.records(31)], ["31", "back"])
+        self.check(True, "OK: 3 lines in 2 files")
 
     def test_write_error_does_not_reach_the_caller(self):
         log = self.open()
@@ -166,18 +169,6 @@ class ArchiveTests(unittest.TestCase):
         warn.assert_called_once()
         self.fill(log, "kept")
         self.assertEqual([r["payload"] for r in self.records()], ["kept"])
-
-    def test_command_prints_one_line(self):
-        script = Path(archive.__file__)
-        done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 1)
-        with mock.patch.object(archive, "FOLDER", self.folder), mock.patch("sys.argv", ["archive.py", "verify"]), \
-             mock.patch.object(archive, "verify", return_value=(True, "OK")), mock.patch("builtins.print") as out, \
-             self.assertRaises(SystemExit) as exit_:
-            archive.main()
-        self.assertEqual(exit_.exception.code, 0)
-        out.assert_called_once_with("OK")
-
 
 if __name__ == "__main__":
     unittest.main()

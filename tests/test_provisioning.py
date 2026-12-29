@@ -33,7 +33,7 @@ class ProvisionTests(unittest.TestCase):
             with patch.object(p,'SECRET',secret), patch.object(p.requests.Session,'request',side_effect=request), patch.object(p.Path,'mkdir'), patch.object(p.Path,'write_text'):
                 p.main([])
         return calls
-    def test_origins_and_scoped_acps(self):
+    def test_origins_scoped_acps_and_subscriptions(self):
         calls=self.exercise()
         aes=[x for x in calls if 'm2m:ae' in x[2]]
         self.assertEqual([x[1]['headers']['X-M2M-Origin'] for x in aes],['Csensor01','Csensor02','Csensor02b','Cbridge','Cdashboard'])
@@ -51,8 +51,7 @@ class ProvisionTests(unittest.TestCase):
         rules=calls[1][2]['m2m:acp']['pv']['acr']
         self.assertIn({'acor':['Cbridge'],'acop':1},rules)
         self.assertIn({'acor':['Cdashboard'],'acop':34},rules)
-    def test_subscriptions(self):
-        subs=[(url.replace(p.BASE,''), kw, body['m2m:sub']) for url,kw,body in self.exercise() if 'm2m:sub' in body]
+        subs=[(url.replace(p.BASE,''), kw, body['m2m:sub']) for url,kw,body in calls if 'm2m:sub' in body]
         self.assertEqual([(url, body['rn'], body['enc']['net'], body['nu']) for url,_,body in subs], [
             ('/telemetry-acp', 'acp-change-sub', [1,2,3,4], ['http://127.0.0.1:1880/onem2m/notify']),
             ('/admin-acp', 'acp-change-sub', [1,2,3,4], ['http://127.0.0.1:1880/onem2m/notify']),

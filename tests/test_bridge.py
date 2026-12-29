@@ -16,43 +16,30 @@ class RateLimitTests(unittest.TestCase):
             self.assertTrue(limiter.allow("sensor01"))
             out.assert_called_with("rejected or failed: rate limit exceeded, 14 dropped (device sensor01)", flush=True)
             self.assertEqual(out.call_count, 2)
-    def test_normal_load_is_not_limited(self):
-        now = [0.0]
-        limiter = RateLimiter(clock=lambda: now[0])
-        for _ in range(100):
-            now[0] += 5
-            self.assertTrue(limiter.allow("sensor01"))
+            for _ in range(100):  # a normal load is not limited
+                now[0] += 5
+                self.assertTrue(limiter.allow("sensor03"))
 
 class ValidationTests(unittest.TestCase):
-    def setUp(self):
-        self.data = {"device":"sensor01", "temperature":25, "hum":60, "unit":"C", "ts":1700000000}
-    def validate(self, data, topic="greenhouse/sensor01/telemetry"):
-        return validate_payload(topic, json.dumps(data), {"sensor01"})
-    def test_extra_stripped(self):
-        self.data["unexpected"] = "ignored"
-        self.assertNotIn("unexpected", self.validate(self.data))
-    def test_spoof_rejected(self):
-        self.data["device"] = "sensor02"
-        with self.assertRaises(ValueError): self.validate(self.data)
-    def test_bad_numeric_values(self):
-        for field in ("temperature", "hum", "ts"):
-            for value in (True, float("nan"), float("inf")):
-                with self.subTest(field=field, value=value):
-                    data = dict(self.data, **{field:value})
-                    with self.assertRaises(ValueError): self.validate(data)
-    def test_hostile_json_is_rejected_not_raised(self):
-        for raw in ("[" * 100000, json.dumps(self.data).replace("25", "9" * 400, 1)):
-            with self.assertRaises(ValueError): validate_payload("greenhouse/sensor01/telemetry", raw, {"sensor01"})
-    def test_humidity_bounds(self):
-        for value in (-1, 101):
-            with self.assertRaises(ValueError): self.validate(dict(self.data, hum=value))
-    def test_missing_and_wrong_topic(self):
-        del self.data["hum"]
-        with self.assertRaises(ValueError): self.validate(self.data)
-        with self.assertRaises(ValueError): self.validate(self.data, "greenhouse/sensor02/telemetry")
+    def test_only_a_valid_reading_of_its_own_topic_passes(self):
+        data = {"device":"sensor01", "temperature":25, "hum":60, "unit":"C", "ts":1700000000}
+        topic = "greenhouse/sensor01/telemetry"
+        self.assertEqual(validate_payload(topic, json.dumps(dict(data, unexpected="ignored")), {"sensor01"}), data)
+        cases = [("spoofed device", dict(data, device="sensor02")),
+                 ("missing field", {k: v for k, v in data.items() if k != "hum"}),
+                 ("humidity low", dict(data, hum=-1)), ("humidity high", dict(data, hum=101))]
+        cases += [(f"{field} {value}", dict(data, **{field: value}))
+                  for field in ("temperature", "hum", "ts") for value in (True, float("nan"), float("inf"))]
+        cases = [(name, topic, json.dumps(case)) for name, case in cases]
+        cases += [("other topic", "greenhouse/sensor02/telemetry", json.dumps(data)),
+                  ("deep nesting", topic, "[" * 100000),
+                  ("huge integer", topic, json.dumps(data).replace("25", "9" * 400, 1))]
+        for name, where, raw in cases:
+            with self.subTest(name), self.assertRaises(ValueError):
+                validate_payload(where, raw, {"sensor01"})
 
 class ConnectionTests(unittest.TestCase):
-    def test_one_line_when_lost_and_one_when_back(self):
+    def test_one_line_when_lost_back_or_refused(self):
         client = MagicMock()
         watch_connection(client)
         client.reconnect_delay_set.assert_called_once_with(1, 15)
@@ -72,7 +59,6 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual([line.split(":")[0] for line in lines],
                          ["MQTT connection lost", "MQTT connected", "MQTT subscribe failed"])
         self.assertFalse([line for line in lines if line.startswith(("forwarded ", "rejected or failed:"))])
-    def test_refused_is_reported(self):
         client = MagicMock()
         watch_connection(client)
         with patch("builtins.print") as out:

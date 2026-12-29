@@ -172,20 +172,19 @@ class ProvisionEsp32Tests(unittest.TestCase):
         self.assertIn('sensor01-esp32.crt', second['location'])
         self.assertEqual(list(self.pki.glob('*.tmp')), [])
 
-    def test_wrong_name_is_refused(self):
-        for name in ('bridge', 'Sensor01', 'sensor01 '):
-            self.check_refused(FakeSerial(make_csr(name)[0]), 'name is not sensor01')
-
-    def test_tampered_csr_is_refused(self):
+    def test_a_bad_request_from_the_board_is_refused(self):
         der = bytearray(x509.load_pem_x509_csr(make_csr()[0]).public_bytes(serialization.Encoding.DER))
         der[-1] ^= 1  # last byte of the signature
         body = base64.encodebytes(bytes(der)).decode('ascii')
-        pem = f'-----BEGIN CERTIFICATE REQUEST-----\n{body}-----END CERTIFICATE REQUEST-----\n'.encode()
-        self.check_refused(FakeSerial(pem), 'signature is wrong')
-
-    def test_wrong_key_type_is_refused(self):
-        for key in (rsa.generate_private_key(65537, 2048), ec.generate_private_key(ec.SECP384R1())):
-            self.check_refused(FakeSerial(make_csr(key=key)[0]), 'not EC P-256')
+        tampered = f'-----BEGIN CERTIFICATE REQUEST-----\n{body}-----END CERTIFICATE REQUEST-----\n'.encode()
+        cases = [(f'name {name!r}', make_csr(name)[0], 'name is not sensor01')
+                 for name in ('bridge', 'Sensor01', 'sensor01 ')]
+        cases += [('tampered', tampered, 'signature is wrong'),
+                  ('RSA key', make_csr(key=rsa.generate_private_key(65537, 2048))[0], 'not EC P-256'),
+                  ('P-384 key', make_csr(key=ec.generate_private_key(ec.SECP384R1()))[0], 'not EC P-256')]
+        for name, csr, message in cases:
+            with self.subTest(name):
+                self.check_refused(FakeSerial(csr), message)
 
     def test_other_firmware_gets_nothing_written(self):
         for command in ('wifi', 'cert', 'setup'):
@@ -205,7 +204,7 @@ class ProvisionEsp32Tests(unittest.TestCase):
         self.assertNotIn(SECRET, out)
         self.assertNotIn('Warning', out)
 
-    def test_password_is_never_shown(self):
+    def test_hotspot_password_is_never_shown_and_bad_settings_are_not_sent(self):
         out, error = self.run_main(FakeSerial(errors={'wifi': f'ERR bad value {SECRET}'}), 'wifi')
         self.assertIn('ERR bad value ***', error)
         self.assertNotIn(SECRET, out + error)
@@ -213,27 +212,21 @@ class ProvisionEsp32Tests(unittest.TestCase):
         self.assertIn('could not read', error)
         self.assertNotIn(SECRET, out + error)
         self.assertNotIn(hotspot_answer().stdout.strip(), out + error)
-
-    def test_bad_hotspot_settings_are_not_sent(self):
         for answer in (hotspot_answer(password='short'), hotspot_answer(password='tab\there-long'),
                        hotspot_answer(ssid='two\nlines')):
             fake = FakeSerial()
             out, error = self.run_main(fake, 'wifi', answer=answer)
             self.assertIn('hotspot', error)
             self.assertEqual(fake.sent, ['status'])
-
-    def test_other_band_gives_a_warning(self):
         out, error = self.run_main(FakeSerial(), 'wifi', answer=hotspot_answer(band=2))
         self.assertIsNone(error)
         self.assertIn('2.4 GHz', out)
 
-    def test_status_and_error_answers(self):
+    def test_board_answers_errors_and_silence(self):
         out, error = self.run_main(FakeSerial(), 'status')
         self.assertEqual(json.loads(out), {'fw': 'greenhouse-1'})
         out, error = self.run_main(FakeSerial(errors={'csr': 'ERR no key'}), 'cert')
         self.assertEqual(error, 'board: ERR no key')
-
-    def test_silent_board_times_out(self):
         fake = FakeSerial()
         fake.write = lambda data: None
         with self.assertRaisesRegex(SystemExit, 'no "STATUS "'):

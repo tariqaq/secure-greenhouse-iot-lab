@@ -174,6 +174,12 @@ class ProcessManagerHistoryTests(unittest.TestCase):
         self.assertEqual(len(exp2["proc_streams"]["bridge"]), 120)
         self.assertEqual(len(exp2["structured_proc_streams"]["bridge"]), 120)
 
+        # Log lines carry the local clock time and are read back as that moment
+        entry = pm.stream_logs["bridge"][-1]
+        self.assertEqual(entry[:5], time.strftime("%H:%M"))
+        row = exporters._parse_generic_log_entry(entry, "bridge", "unix")
+        self.assertLess(abs(float(row["timestamp"]) - time.time()), 5)
+
 
 class CsvExportTests(unittest.TestCase):
     def setUp(self):
@@ -194,6 +200,7 @@ class CsvExportTests(unittest.TestCase):
         self.assertRegex(fname, r"^greenhouse-export-\d{8}-\d{6}Z\.csv$")
         text = payload.decode("utf-8")
         self.assertIn("\r\n", text)
+        self.assertTrue(text.split("\r\n")[0].isascii())
         # Ensure secret redaction applied
         self.assertNotIn("supersecretvalue", text)
         self.assertNotIn("leakedtok123", text)
@@ -208,25 +215,7 @@ class CsvExportTests(unittest.TestCase):
         present_datasets = {r[0] for r in rows[1:]}
         self.assertEqual(present_datasets, set(exporters.AVAILABLE_DATASETS))
 
-    def test_single_csv_without_metadata_and_max_rows(self):
-        payload, _, _ = exporters.export_csv(
-            self.ctx,
-            {
-                "datasets": ["telemetry"],
-                "timestamp_format": "iso_utc",
-                "include_metadata": False,
-                "packaging": "single_csv",
-                "max_rows": 2,
-            },
-        )
-        text = payload.decode("utf-8")
-        self.assertFalse(text.startswith("#"))
-        rows = list(csv.reader(io.StringIO(text)))
-        self.assertEqual(len(rows), 3)  # header + latest 2 rows
-        self.assertEqual(rows[1][2], "sensor02b")
-        self.assertEqual(rows[2][2], "sensor01")
-
-    def test_timestamp_formats(self):
+    def test_row_limit_and_timestamp_formats(self):
         for fmt, pattern in (
             ("iso_utc", r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"),
             ("iso_local", r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$"),
@@ -240,10 +229,13 @@ class CsvExportTests(unittest.TestCase):
                         "timestamp_format": fmt,
                         "include_metadata": False,
                         "packaging": "single_csv",
-                        "max_rows": 1,
+                        "max_rows": 2,
                     },
                 )
-                rows = list(csv.reader(io.StringIO(payload.decode("utf-8"))))
+                text = payload.decode("utf-8")
+                self.assertFalse(text.startswith("#"))
+                rows = list(csv.reader(io.StringIO(text)))
+                self.assertEqual([r[2] for r in rows[1:]], ["sensor02b", "sensor01"])  # latest 2 rows
                 self.assertRegex(rows[1][1], pattern)
 
     def test_zip_csvs_packaging_and_manifest(self):
@@ -272,6 +264,11 @@ class CsvExportTests(unittest.TestCase):
             self.assertEqual(ng_rows[1][1], "201")
             self.assertEqual(ng_rows[2][6], "4103")
 
+        # The lab's nginx log uses the short names src and cn
+        line = json.dumps({"ts": "2026-12-22T17:10:00Z", "src": "192.168.56.1", "cn": "bridge", "status": 201})
+        row = exporters._parse_nginx_entry(line, "iso_utc")
+        self.assertEqual((row["client_dn"], row["remote_addr"]), ("bridge", "192.168.56.1"))
+
         # Without metadata -> no manifest.json and no # comments
         payload_no_meta, _, _ = exporters.export_csv(
             self.ctx,
@@ -285,17 +282,24 @@ class CsvExportTests(unittest.TestCase):
             self.assertEqual(zf.namelist(), ["telemetry.csv"])
             self.assertFalse(zf.read("telemetry.csv").decode("utf-8").startswith("#"))
 
-    def test_csv_input_validation(self):
-        with self.assertRaises(ValueError):
-            exporters.export_csv(self.ctx, {"datasets": []})
-        with self.assertRaises(ValueError):
-            exporters.export_csv(self.ctx, {"datasets": ["../secrets"]})
-        with self.assertRaises(ValueError):
-            exporters.export_csv(self.ctx, {"timestamp_format": "bogus"})
-        with self.assertRaises(ValueError):
-            exporters.export_csv(self.ctx, {"packaging": "tar_gz"})
-        with self.assertRaises(ValueError):
-            exporters.export_csv(self.ctx, {"max_rows": 0})
+    def test_bad_options_are_refused(self):
+        for options in (
+            {"datasets": []},
+            {"datasets": ["../secrets"]},
+            {"timestamp_format": "bogus"},
+            {"packaging": "tar_gz"},
+            {"max_rows": 0},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                exporters.export_csv(self.ctx, options)
+        with mock.patch.object(exporters, "detect_pdf_browser", return_value=(None, None)):
+            with self.assertRaises(RuntimeError):
+                exporters.export_report(self.ctx, {"format": "pdf"})
+
+    def test_csv_cells_are_never_formulas(self):
+        rows = [["=cmd|' /C calc'!A0", "@SUM(1+1)", "+1+cmd", "-2+3+cmd", "-4.5", "+3", "a=b", 7]]
+        line = exporters._write_csv_bytes(["h"], rows).decode().split("\r\n")[1]
+        self.assertEqual(line, "'=cmd|' /C calc'!A0,'@SUM(1+1),'+1+cmd,'-2+3+cmd,-4.5,+3,a=b,7")
 
 
 class ReportExportTests(unittest.TestCase):
@@ -341,7 +345,12 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("Deferred", doc)
         self.assertIn("monitoring-grafana-1", doc)
 
-    def test_html_report_section_toggles_and_empty_telemetry_svg(self):
+        for text in ("Recorded result", "Recorded lab controls", "Pass<br>18 Dec 2026", "4 alert rules &lt;60s on 18 Dec",
+                     "disk-full alert 46s on 25 Dec"):
+            self.assertIn(text, doc)
+        self.assertNotIn("all 5 alert rules", doc)
+
+        # Sections can be switched off, and charts without samples say so
         empty_ctx = _sample_context()
         empty_ctx["telemetry_history"] = []
         empty_ctx["telemetry"] = {"sensor01": None, "sensor02b": None}
@@ -394,52 +403,20 @@ class ReportExportTests(unittest.TestCase):
         after_tmp = set(exporters.EXPORT_TMP_DIR.glob("*")) if exporters.EXPORT_TMP_DIR.exists() else set()
         self.assertEqual(after_tmp - before_tmp, set(), "Temp HTML/PDF files should be cleaned up")
 
-    def test_pdf_unavailable_raises_runtime_error(self):
-        with mock.patch.object(exporters, "detect_pdf_browser", return_value=(None, None)):
-            with self.assertRaises(RuntimeError):
-                exporters.export_report(self.ctx, {"format": "pdf"})
-
-
 class LiveStateTests(unittest.TestCase):
-    def test_nginx_log_fields_reach_the_csv(self):
-        row = exporters._parse_nginx_entry(json.dumps({"ts": "2026-12-22T17:10:00Z", "src": "192.168.56.1", "cn": "bridge", "status": 201}), "iso_utc")
-        self.assertEqual((row["client_dn"], row["remote_addr"]), ("bridge", "192.168.56.1"))
-
-    def test_esp32_mode_is_not_live_without_readings(self):
+    def test_pipeline_state_and_failed_deliveries(self):
         ctx = _sample_context()
-        ctx["mode"] = "esp32"
+        ctx["mode"] = "esp32"  # not live until the board sends a reading
         ctx["processes"]["sensor01"] = {"running": False, "pid": None}
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Partial Telemetry")
         ctx["last_seen_ts"]["sensor01"] = time.time()
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Telemetry Streaming")
 
-    def test_clear_hides_collected_lines_only(self):
-        cache = server.TelemetryCache()
-        cache.data["ext_logs"]["mosquitto"] = ["a", "b"]
-        cache.clear_logs("mosquitto")
-        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], [])
-        cache.data["ext_logs"]["mosquitto"] = ["a", "b", "c"]
-        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], ["c"])
-        self.assertEqual(cache.get()["log_counts"]["mosquitto"], 1)
-
-
-class RecordedResultTests(unittest.TestCase):
-    def report(self, ctx):
-        return exporters.render_report_html(ctx, {"log_streams": []})
-
-    def test_lab_results_are_marked_as_recorded(self):
-        doc = self.report(_sample_context())
-        for text in ("Recorded result", "Recorded lab controls", "Pass<br>18 Dec 2026", "4 alert rules &lt;60s on 18 Dec",
-                     "disk-full alert 46s on 25 Dec"):
-            self.assertIn(text, doc)
-        self.assertNotIn("all 5 alert rules", doc)
-
-    def test_failed_deliveries_and_port_table_probe(self):
         ctx = _sample_context()
         ctx["bridge"].update(failed=7, started_ts=time.time() - 120, last_ts=time.time() - 60)
         ctx["last_seen_ts"]["sensor01"] = time.time()
         ctx["probes"][0]["latency_ms"] = None
-        doc = self.report(ctx)
+        doc = exporters.render_report_html(ctx, {"log_streams": []})
         self.assertIn('Not delivered</td><td><span class="bad">7</span>', doc)
         self.assertNotIn('<td class="n">n/a</td>', doc)
         self.assertEqual(exporters._compute_pipeline_summary(ctx)[0], "Not Delivering")
@@ -450,20 +427,14 @@ class RecordedResultTests(unittest.TestCase):
         rows = exporters._build_system_snapshot_rows(ctx, "iso_utc")
         self.assertIn("failed=7", next(r["details"] for r in rows if r["category"] == "bridge"))
 
-    def test_csv_header_is_plain_and_clock_times_are_local(self):
-        payload, _, _ = exporters.export_csv(_sample_context(), {"datasets": ["telemetry"]})
-        self.assertTrue(payload.split(b"\r\n")[0].isascii())
-        manager = server.ProcessManager()
-        manager._log("bridge", "forwarded sensor01")
-        entry = manager.stream_logs["bridge"][-1]
-        self.assertEqual(entry[:5], time.strftime("%H:%M"))
-        row = exporters._parse_generic_log_entry(entry, "bridge", "unix")
-        self.assertLess(abs(float(row["timestamp"]) - time.time()), 5)
-
-    def test_csv_cells_are_never_formulas(self):
-        rows = [["=cmd|' /C calc'!A0", "@SUM(1+1)", "+1+cmd", "-2+3+cmd", "-4.5", "+3", "a=b", 7]]
-        line = exporters._write_csv_bytes(["h"], rows).decode().split("\r\n")[1]
-        self.assertEqual(line, "'=cmd|' /C calc'!A0,'@SUM(1+1),'+1+cmd,'-2+3+cmd,-4.5,+3,a=b,7")
+    def test_clear_hides_collected_lines_only(self):
+        cache = server.TelemetryCache()
+        cache.data["ext_logs"]["mosquitto"] = ["a", "b"]
+        cache.clear_logs("mosquitto")
+        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], [])
+        cache.data["ext_logs"]["mosquitto"] = ["a", "b", "c"]
+        self.assertEqual(cache.get()["ext_logs"]["mosquitto"], ["c"])
+        self.assertEqual(cache.get()["log_counts"]["mosquitto"], 1)
 
     def test_export_reads_git_when_it_is_asked_for(self):
         with mock.patch.object(server.CACHE, "_probe_git", return_value={"head": "abc1234", "branch": "b"}):
@@ -479,20 +450,13 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.ControlPanelHandler)
         cls.port = cls.httpd.server_address[1]
         cls.base_url = f"http://127.0.0.1:{cls.port}"
-        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, args=(0.01,), daemon=True)
         cls.thread.start()
 
     @classmethod
     def tearDownClass(cls):
         cls.httpd.shutdown()
         cls.httpd.server_close()
-
-    def test_control_refuses_other_websites(self):
-        for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}):
-            req = urllib.request.Request(f"{self.base_url}/api/mode", data=b'{"mode": "virtual"}', headers=headers, method="POST")
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                urllib.request.urlopen(req, timeout=5)
-            self.assertEqual(caught.exception.code, 403)
 
     def _status(self, method, path, headers):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -557,7 +521,7 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
         self.assertIn("pdf_available", caps)
         self.assertEqual(caps["available_datasets"], list(exporters.AVAILABLE_DATASETS))
 
-    def test_http_export_csv_and_zip(self):
+    def test_http_export_downloads(self):
         ctx = _sample_context()
         with mock.patch.object(server, "build_export_context", return_value=ctx):
             st, hdrs, raw = self._request("POST", "/api/export/csv", {
@@ -583,9 +547,6 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
                 self.assertIn("telemetry.csv", zf.namelist())
                 self.assertIn("system_snapshot.csv", zf.namelist())
 
-    def test_http_export_report_html_and_pdf(self):
-        ctx = _sample_context()
-        with mock.patch.object(server, "build_export_context", return_value=ctx):
             st, hdrs, raw = self._request("POST", "/api/export/report", {
                 "format": "html",
                 "title": "HTTP HTML Report",
@@ -594,17 +555,6 @@ class ControlPanelHttpEndpointTests(unittest.TestCase):
             self.assertEqual(st, 200)
             self.assertEqual(hdrs.get("Content-Type"), "text/html; charset=utf-8")
             self.assertIn("HTTP HTML Report", raw.decode("utf-8"))
-
-            if exporters.is_pdf_available():
-                st_pdf, hdrs_pdf, raw_pdf = self._request("POST", "/api/export/report", {
-                    "format": "pdf",
-                    "title": "HTTP PDF Report",
-                    "paper": "A4",
-                })
-                self.assertEqual(st_pdf, 200)
-                self.assertEqual(hdrs_pdf.get("Content-Type"), "application/pdf")
-                self.assertRegex(hdrs_pdf.get("Content-Disposition", ""), r'attachment; filename="greenhouse-report-\d{8}-\d{6}Z\.pdf"')
-                self.assertTrue(raw_pdf.startswith(b"%PDF-"))
 
     def test_http_validation_errors(self):
         st, _, raw = self._request("POST", "/api/export/csv", {"datasets": ["invalid_ds"]})

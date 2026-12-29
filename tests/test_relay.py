@@ -1,7 +1,9 @@
 import asyncio
 import json
 import socket
+import threading
 import unittest
+from unittest.mock import patch
 
 from src.relay import Relay, panel_mode
 
@@ -26,7 +28,7 @@ def can_bind(port):
 async def until(check, seconds=5):
     async with asyncio.timeout(seconds):
         while not check():
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0.005)
 
 
 class RelayTests(unittest.IsolatedAsyncioTestCase):
@@ -34,6 +36,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         self.mode = "esp32"
         self.lines = []
         self.connections = 0
+        self.polls = 0
         self.writers = []
 
         async def echo(reader, writer):
@@ -51,25 +54,34 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         self.task = None
 
     async def asyncTearDown(self):
-        if self.task:
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        await self.stop()
         for writer in self.writers:
             writer.transport.abort()
         self.broker.close()
 
     def source(self):
+        self.polls += 1
         if isinstance(self.mode, Exception):
             raise self.mode
         return self.mode
 
     async def start(self, listen="127.0.0.1", **options):
-        options = {"poll": 0.05, "retry": 0.1, "check": 0.1, "first_byte": 0.3, **options}
+        options = {"poll": 0.02, "retry": 0.02, "check": 0.02, "first_byte": 0.1, **options}
         self.relay = Relay(listen, free_port(), "127.0.0.1", self.broker.sockets[0].getsockname()[1],
                            self.source, out=self.lines.append, **options)
         self.task = asyncio.create_task(self.relay.run())
         if listen == "127.0.0.1" and self.mode == "esp32":
             await until(lambda: self.relay.server)
+
+    async def stop(self):
+        if self.task:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+
+    async def polled(self, count=2):
+        """Waits until the mode was read "count" more times, so the relay has acted on it."""
+        target = self.polls + count
+        await until(lambda: self.polls >= target)
 
     async def client(self, first=HELLO):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.relay.port)
@@ -88,7 +100,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         except ConnectionError:
             pass
 
-    async def test_bytes_pass_unchanged_both_ways(self):
+    async def test_bytes_pass_unchanged_and_each_end_closes_the_other(self):
         await self.start()
         reader, writer = await self.client()
         block = bytes(range(256)) * 4096
@@ -99,96 +111,110 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await until(lambda: not self.relay.clients)
         self.assertEqual(self.lines[-2:], ["127.0.0.1 connected", "127.0.0.1 disconnected"])
 
-    async def test_broker_closing_closes_client(self):
-        await self.start()
-        reader, _ = await self.echoed()
+        reader, _ = await self.echoed()  # now the broker closes first
         port = self.broker.sockets[0].getsockname()[1]
         for writer in self.writers:
             if writer.get_extra_info("sockname")[1] == port:
                 writer.close()
         await self.assert_dropped(reader)
 
-    async def test_closed_mode_does_not_listen(self):
+    async def test_listens_only_in_esp32_mode(self):
         self.mode = "virtual"
         await self.start()
-        await asyncio.sleep(0.3)
+        await self.polled()
         self.assertIsNone(self.relay.server)
-        self.assertTrue(can_bind(self.relay.port))
-        for value in ("ESP32", "esp32 ", None, True):
-            self.mode = value
-            await asyncio.sleep(0.15)
-            self.assertIsNone(self.relay.server, value)
-
-    async def test_switch_to_closed_drops_connection(self):
-        await self.start()
+        self.mode = "esp32"
+        await until(lambda: self.relay.server)
         reader, _ = await self.echoed()
         self.mode = "virtual"
         await self.assert_dropped(reader)
         await until(lambda: not self.relay.clients)
-        self.assertIsNone(self.relay.server)
-        self.assertTrue(can_bind(self.relay.port))
         self.assertIn("Relay closed", self.lines)
+        for value in ("virtual", "ESP32", "esp32 ", None, True):
+            self.mode = value
+            await self.polled()
+            self.assertIsNone(self.relay.server, value)
+        self.assertTrue(can_bind(self.relay.port))
 
-    async def test_no_broker_connection_without_tls_byte(self):
+    async def test_no_tls_byte_and_idle_connections_are_closed(self):
         await self.start()
+        probes, listening = [], self.relay.listening
+
+        async def counted():
+            probes.append(None)
+            return await listening()
+
+        self.relay.listening = counted
         silent, _ = await self.client(b"")
         plain, _ = await self.client(b"GET / HTTP/1.1\r\n")
         await self.assert_dropped(plain)
         await self.assert_dropped(silent)
-        await asyncio.sleep(0.3)  # the listener tests must not reach the broker either
+        seen = len(probes)
+        await until(lambda: len(probes) >= seen + 2)  # the listener tests must not reach the broker either
         self.assertEqual(self.connections, 0)
-
-    async def test_idle_connection_is_closed(self):
-        await self.start(idle=0.3)
+        self.relay.idle = 0.1
         reader, _ = await self.echoed()
         await self.assert_dropped(reader)
 
-    async def test_limit_per_client(self):
-        await self.start()
-        await self.echoed()
-        await self.echoed()
-        for _ in range(3):
-            reader, _ = await self.client()
-            await self.assert_dropped(reader)
-        self.assertEqual(self.connections, 2)
-        self.assertEqual(self.lines.count("refused: too many connections"), 1)
-
-    async def test_limit_in_total(self):
-        await self.start(max_per_client=10)
-        for _ in range(4):
-            await self.echoed()
-        reader, _ = await self.client()
-        await self.assert_dropped(reader)
-        self.assertEqual(self.connections, 4)
+    async def test_connection_limits(self):
+        for name, options, accepted in (("per client", {}, 2), ("in total", {"max_per_client": 10}, 4)):
+            with self.subTest(name):
+                await self.stop()
+                self.connections = 0
+                self.lines.clear()
+                await self.start(**options)
+                for _ in range(accepted):
+                    await self.echoed()
+                for _ in range(3):
+                    reader, _ = await self.client()
+                    await self.assert_dropped(reader)
+                self.assertEqual(self.connections, accepted)
+                self.assertEqual(self.lines.count("refused: too many connections"), 1)
 
     async def test_three_failed_polls_close(self):
-        await self.start(poll=0.2)
+        await self.start()
         reader, writer = await self.echoed()
-        self.mode = OSError("panel down")
-        await asyncio.sleep(0.25)  # one or two failures
+        third, failures = threading.Event(), []
+        self.addCleanup(third.set)
+
+        def failing():
+            if len(failures) == 2:
+                third.wait(2)  # holds the third poll while two failures are checked
+            failures.append(None)
+            raise OSError("panel down")
+
+        self.relay.mode_source = failing
+        await until(lambda: len(failures) == 2)
         writer.write(b"x")
         self.assertEqual(await asyncio.wait_for(reader.readexactly(1), 5), b"x")
+        third.set()
         await self.assert_dropped(reader)
         self.assertIsNone(self.relay.server)
-        self.mode = "esp32"
+        self.relay.mode_source = self.source
         await until(lambda: self.relay.server)
 
-    async def test_listener_comes_back_after_missing_address(self):
+    async def test_listener_comes_back_after_a_missing_address_and_when_dead(self):
         await self.start(listen="192.0.2.1")  # documentation address, never local
-        await asyncio.sleep(0.5)
+        await self.polled(5)
         self.assertIsNone(self.relay.server)
         self.assertEqual(len(self.lines), 1)
         self.relay.listen = "127.0.0.1"
         await until(lambda: self.relay.server)
         await self.echoed()
 
-    async def test_dead_listener_is_replaced(self):
-        await self.start()
-        dead = self.relay.server
-        dead.close()
-        await until(lambda: self.relay.server not in (None, dead))
+        loop = asyncio.get_running_loop()
+        connect, dead = loop.sock_connect, self.relay.server
+
+        async def refused_at_once(sock, address):  # Windows retries a refused connect until the 1 s limit
+            if not dead.is_serving():
+                raise ConnectionRefusedError
+            await connect(sock, address)
+
+        with patch.object(loop, "sock_connect", refused_at_once):
+            dead.close()
+            await until(lambda: self.relay.server not in (None, dead))
         await self.echoed()
-        self.assertEqual(self.connections, 1)
+        self.assertEqual(self.connections, 2)
 
 
 class PanelTests(unittest.IsolatedAsyncioTestCase):
@@ -206,11 +232,9 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         finally:
             server.close()
 
-    async def test_mode_is_read(self):
+    async def test_mode_is_read_and_bad_answers_raise(self):
         self.assertEqual(await self.answer("200 OK", json.dumps({"mode": "esp32"})), "esp32")
         self.assertIsNone(await self.answer("200 OK", "{}"))
-
-    async def test_bad_answers_raise(self):
         for status, body in (("500 Error", "{}"), ("200 OK", "not json"), ("200 OK", "[]")):
             with self.subTest(body=body, status=status), self.assertRaises(Exception):
                 await self.answer(status, body)

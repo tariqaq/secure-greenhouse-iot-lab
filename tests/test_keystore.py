@@ -4,7 +4,6 @@ import ipaddress
 import os
 import ssl
 import subprocess
-import sys
 import tempfile
 import threading
 import unittest
@@ -62,12 +61,15 @@ class KeystoreTests(unittest.TestCase):
         self.assertEqual(keystore.protect(self.pki), 0)
         self.assertEqual(self.files(), before)
 
-    def test_password_is_found_for_a_key_beside_the_pki_folder(self):
-        keystore.protect(self.pki)
-        other = self.pki.parent / "backup" / "backup.key"
+        other = self.pki.parent / "backup" / "backup.key"  # a key beside the pki folder
         other.parent.mkdir()
         other.write_bytes(self.path("ca").read_bytes())
-        self.assertEqual(keystore.password_for(other), keystore.password_for(self.path("ca")))
+        self.assertEqual(keystore.password_for(other), password)
+
+        with mock.patch.object(keystore.export, "__defaults__", (self.pki,)), \
+                mock.patch.object(keystore.sys, "stdout") as stdout:
+            keystore.main(["export", "ca"])
+        stdout.buffer.write.assert_called_once_with(pem(self.keys["ca"]))
 
     def test_a_cut_off_run_leaves_every_key_readable_and_can_be_repeated(self):
         replace, calls = os.replace, []
@@ -85,17 +87,7 @@ class KeystoreTests(unittest.TestCase):
         self.assertEqual(list(self.pki.glob("*.tmp")), [])
         self.assertEqual(keystore.protect(self.pki), 2)
 
-    def test_missing_password_file_stops_and_creates_nothing(self):
-        keystore.protect(self.pki)
-        (self.pki / keystore.PASSWORD_FILE).unlink()
-        self.path("new").write_bytes(pem(self.keys["ca"]))
-        before = self.files()
-        with self.assertRaisesRegex(SystemExit, "is missing"):
-            keystore.protect(self.pki)
-        self.assertEqual(self.files(), before)
-        self.assertIsNone(keystore.password_for(self.path("ca")))
-
-    def test_recovery_file_restores_a_lost_password_file(self):
+    def test_a_lost_password_file_stops_protect_and_only_the_recovery_file_restores_it(self):
         keystore.protect(self.pki)
         password = keystore.password_for(self.path("ca"))
         secret = self.pki / keystore.PASSWORD_FILE
@@ -122,6 +114,12 @@ class KeystoreTests(unittest.TestCase):
         self.assertEqual(keystore.password_for(self.path("ca")), password)
 
         secret.unlink()
+        self.path("new").write_bytes(pem(self.keys["ca"]))
+        before = self.files()
+        with self.assertRaisesRegex(SystemExit, "is missing"):
+            keystore.protect(self.pki)
+        self.assertEqual(self.files(), before)
+        self.assertIsNone(keystore.password_for(self.path("ca")))
         keystore.recover(copy, self.pki)
         self.assertEqual(keystore.password_for(self.path("ca")), password)
 
@@ -137,14 +135,14 @@ class KeystoreTests(unittest.TestCase):
         keystore.protect(self.pki)
         self.assertEqual(rights(), before)
 
-    def test_command_line_export(self):
-        script = Path(keystore.__file__)
-        done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
-        self.assertIn("usage", done.stderr)
-        with mock.patch.object(keystore.export, "__defaults__", (self.pki,)), \
-                mock.patch.object(keystore.sys, "stdout") as stdout:
-            keystore.main(["export", "ca"])
-        stdout.buffer.write.assert_called_once_with(pem(self.keys["ca"]))
+    def test_command_line_picks_the_right_action(self):
+        with mock.patch.multiple(keystore, recovery=mock.Mock(), recover=mock.Mock()), mock.patch("builtins.print"):
+            for name in ("recovery", "recover"):
+                keystore.main([name, "file"])
+                getattr(keystore, name).assert_called_once_with("file")
+            for wrong in ([], ["recover"], ["other", "file"]):
+                with self.assertRaisesRegex(SystemExit, "usage"):
+                    keystore.main(wrong)
 
     def test_https_session_uses_the_encrypted_key_and_only_the_given_ca(self):
         now = datetime.now(timezone.utc)
