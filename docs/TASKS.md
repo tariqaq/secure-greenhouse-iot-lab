@@ -78,7 +78,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Web app: zone B marked everywhere as virtual simulator data, bold "ESP32", 3D view with a drawn virtual sensor for zone B and the DHT11 as backup check of the DHT22 (30 December 2026).
 - [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`), opens the JSON in Threat Dragon and exports the Lab 6 PDF.
 - [ ] Scan the laptop from a second device on the hotspot.
-- [ ] Presentation PDF: export again, `SCRIPT.md` and `deck.html` now describe the ESP32.
+- [ ] Presentation PDF: export again, `SCRIPT.md`, `deck.html` and the pictures of slide 4 now show the ESP32.
 - [ ] `SR-13`: test the rule by heating or cooling one real sensor.
 - [ ] Test on the real board: hotspot turned off and on during operation.
 - [ ] Risk owners review `G03`, `G04`, `G13` and `G14` now that the hardware runs. Review `G07` and `G09` for the relay on the hotspot.
