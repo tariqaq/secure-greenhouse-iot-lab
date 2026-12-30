@@ -99,10 +99,10 @@ Evidence folder: `.local/evidence/`.
 | AC1 | Client with no certificate or a wrong CA | Publish | mTLS on `:8883` | `g15-g19-2026-12-30/verify-mqtt.json`; A1 in `esp32-2026-12-30/lab7-attacks.json` |
 | AC2 | Valid sensor writing to the other zone | Publish | Topic ACL, `brute-force` rule | A2 in `lab7-attacks.json` |
 | AC3 | Holder of one certificate claiming another originator | Store | nginx CN == `X-M2M-Origin`, ACP | A4 in `lab7-attacks.json`; `lab5-config-2026-12-30/verify-platform.json` |
-| AC4 | Sender of old or repeated readings | Validate | Bridge freshness check (60 s old, 10 s ahead, not newer than the last) | `g15-g19-2026-12-30/relay-certificates-bridge.txt` (3 of 4 refused) |
+| AC4 | Sender of old or repeated readings | Validate | Bridge freshness check (60 s old, 10 s ahead, not newer than the last) | `g15-g19-2026-12-30/relay-certificates-bridge.txt` (readings sent), `g15-g19-2026-12-30/README.md` (3 of 4 refused) |
 | AC5 | Flooding device | Validate | Bridge 1 message/s (burst 10), `rate-anomaly` rule | A3 in `lab7-attacks.json` |
 | AC6 | Device sending impossible values | Store and monitor | `implausible-value` rule | A6 in `lab7-attacks.json` |
-| AC7 | Thief of a device key | All | CRL revocation, new key | `esp32-2026-12-30/lab7-board-revocation-drill.json` (8 s) |
+| AC7 | Thief of a device key | All | CRL revocation, new key | `esp32-2026-12-30/lab7-board-revocation-drill.json` (4 min 24 s from revocation to the first reading with the new certificate) |
 | AC8 | Sender of a forged, changed or older firmware update | Device update | ECDSA signature, version and SHA-256 check | `esp32-2026-12-30/lab3-signed-board-update.json` |
 | AC9 | Another device on the hotspot | Publish, time request | Relay MAC allow-list (a MAC address can be copied) | `g15-g19-2026-12-30/relay-certificates-bridge.txt` |
 | AC10 | Someone changing access rights | Platform policy | ACP on ACPs, `acp-changed` rule | A5 in `lab7-attacks.json` |
