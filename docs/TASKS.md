@@ -94,7 +94,9 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Project made ready for the Mini Project Report: gaps against brief, rubric and template closed, own certificates for Control Panel and VM log shipper, limited MySQL account for Mobius, 30-day log retention on the VM, `SECURITY.md`, missing proofs captured (30 December 2026, see `STATE.md`).
 - [ ] Write the Mini Project Report. Due 31 December 2026, 5 PM, at most 2 files.
 - [x] Rotation for `mosquitto.log` on Windows: at lab start and stop, compressed, archives deleted after 30 days (30 December 2026, tested on temporary files).
-- [ ] Check the first rotation of the live `mosquitto.log`.
+- [x] First rotation of the live `mosquitto.log` checked (30 December 2026, 20:13:37, 82 MB to 5.3 MB; fix in commit `5fb2d77`).
+- [x] Evidence package for the lecturer built (30 December 2026): `.local/report_submission/Smart_Greenhouse_Evidence.zip`. New pictures and a recorded attack run in `.local/evidence/screens-2026-12-30/`.
+- [x] `.local` limited to the lab user, SYSTEM and Administrators; old Lab 7 PDF removed from the repository (30 December 2026).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

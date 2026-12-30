@@ -1,6 +1,6 @@
 # Lab 7: Monitoring and Incident Response — Smart Greenhouse Project
 
-Updated 30 December 2026. The main attack table is the run of 30 December with the ESP32 board and simulators. The run of 18 December (simulators only) was the first run.
+Updated 30 December 2026. The main attack table is the run of 30 December with the ESP32 board and simulators. A second run with the board was recorded on screen the same evening. The run of 18 December (simulators only) was the first run.
 
 ## Monitoring Stack
 
@@ -32,10 +32,25 @@ All times are local (+08:00) on the laptop clock. TTD is from the start of the a
 - All seven raised an alert in under 60 s.
 - A3: the flood ran for 30 s, not the 2 minutes of the sheet; the rule counts per minute, and 30 s was enough to pass the threshold. An earlier board run alerted after 48 s (612 messages/min).
 - A7: `fail2ban` banned `192.168.56.1` at 19:01:32.751, about 1.6 s after the first try. A one-time timer on the VM lifted the ban at 19:02:16; afterwards no address was banned and SSH worked. The protection was never switched off. The ban also cut the SSH tunnel to Grafana and Node-RED until the next **Start**.
-- Defense Checks passed 10 of 10 with the board connected.
+- Defense Checks passed 10 of 10 with the board connected (again at 20:22, `.local/evidence/screens-2026-12-30/12_defense_checks.json`).
 - Normal traffic, 30 December 19:08 to 19:38: 720 readings (360 for each sensor), no alert (`.local/evidence/report-2026-12-30/normal-traffic.txt`).
 - A2, A3 and A6 were repeated the same evening with firmware `greenhouse-5`: ACL denial and `brute-force`; rate limit drops and `rate-anomaly` (615 messages/min); `implausible-value` and `sensor-mismatch` (`.local/evidence/g15-g19-2026-12-30/board-attacks.txt`).
 - The lab sheet's monitoring requirement (SR-05 there) is `SR-10` in the project RTM.
+
+## Recorded Run (30 December 2026, 20:18, ESP32 board)
+
+The board ran as `sensor01`, the simulator as `sensor02b`. Source: `.local/evidence/screens-2026-12-30/lab7-attack-run-esp32.json`. Screen recording: `lab7-attack-run-esp32.mp4` (pauses shortened). One picture for each alert: `attack_A1_alert.png` to `attack_A6_alert.png`, in the same folder.
+
+| ID | Attack | Start | Alert rule | TTD |
+|---|---|---|---|---:|
+| A1 | 6 connections without client certificate | 20:18:51.721 | `brute-force` | 0.43 s |
+| A2 | Board writes to the topic of `sensor02b`, 5 times | 20:19:19.160 | `brute-force` | 0.08 s |
+| A3 | Board flood, 20 messages/s for 30 s | 20:19:25.501 | `rate-anomaly` (124/min, mean 12.5, sd 1.8, n 32) | 8.80 s |
+| A4 | `dashboard` certificate claims to be `Cbridge`, 5 times | 20:19:04.649 | `brute-force` | 1.44 s |
+| A5 | Access policy written again | 20:19:12.167 | `acp-changed` | 0.79 s |
+| A6 | Board sends 99.9 °C, 3 times | 20:18:58.451 | `implausible-value` | 0.01 s |
+
+The rate rule runs once a minute, so the A3 time depends on when the flood starts. The same run at 20:15 gave A3 45.98 s and under 2 s for the others; its times were not kept as a file. A7 was not repeated in either run. The Grafana alert list (`07_grafana_alerts.png`) and the InfluxDB Data Explorer (`13_influxdb_alerts.png`) show the alerts.
 
 ## First Run (A1–A7, 18 December 2026, simulators)
 
@@ -69,7 +84,7 @@ Node-RED, node "Detect attacks" in `deploy/monitoring/flows.json`. Seven rules.
 
 The counters are held in Node-RED memory and start again after a restart. A1 to A7 exercise four rules (`brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`). `sensor-stale` was tested live: raised at 02:37:37, 2 min 9 s after ESP32 mode was switched off (relay closed) (30 December 2026).
 
-**Screenshots:** images `01`, `03` and `08` in `.local/evidence/lab7-screenshots/` are renderings of command or query output, not screenshots of a user interface. The other images show the state of 18 December.
+**Screenshots:** images `01`, `03` and `08` in `.local/evidence/lab7-screenshots/` are renderings of command or query output, not screenshots of a user interface. The other images show the state of 18 December. Pictures of the evening of 30 December are in `.local/evidence/screens-2026-12-30/`: Control Panel, Grafana, Node-RED, InfluxDB and the test windows.
 
 **Revocation drill with the board (30 December 2026):** revoked at 02:54:18; refused by the broker from 02:57:57 (`certificate verify failed`) after the list was deployed; new key and certificate; first reading at 02:58:42. `sensor02b` kept sending. Timeline: `docs/INCIDENT_PLAYBOOK.md`.
 

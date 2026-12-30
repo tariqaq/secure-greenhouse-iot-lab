@@ -64,6 +64,8 @@ Broker tests T1 to T7 and `verify-platform.py` (14/14) passed. The board refuses
 
 Evening, firmware `greenhouse-5` (commit `fb62b66`): the relay closed a TLS start and a time request from another address; the board gets the time from the relay; the USB PIN refused 9 commands while locked and held a 60 s wait after 5 wrong tries; the old simulator certificate was refused and `sensor01-sim` accepted; the bridge refused 3 of 4 test readings as intended. Board demo attacks repeated: `implausible-value` and `sensor-mismatch`, ACL denial and `brute-force`, rate limit drops and `rate-anomaly` (615 per minute). `python tests/run.py --all`: OK, 152 tests in 18 files. Broker tests T1 to T7 and Defense Checks 10/10 passed with `sensor01-sim`, `verify-platform.py` passed again. Evidence: `.local/evidence/g15-g19-2026-12-30/`.
 
+Night, 20:05 to 20:35, ESP32 mode: A1 to A6 were run again and recorded on screen (run of 20:18: 0.01 to 8.80 s, A3 the slowest; the same run at 20:15 gave A3 45.98 s). Defense Checks 10/10 at 20:22. `tests/run.py --all`: OK, 156 tests in 18 files. First live rotation of `mosquitto.log` at 20:13:37 (82 MB to a 5.3 MB archive). The first try skipped the file, because Mosquitto gives Administrators no right on it; fixed in commit `5fb2d77`. `.local` is now limited to the lab user, SYSTEM and Administrators. Pictures of the running lab: `.local/evidence/screens-2026-12-30/`.
+
 ---
 
 ## 4. Week 13 Mini-Project Demo & Week 14 Report Readiness
@@ -74,7 +76,7 @@ Evening, firmware `greenhouse-5` (commit `fb62b66`): the relay closed a TLS star
 | >= 3 Blocked Attacks | **READY** | (1) MQTT no-cert/wrong-CA/SAN-mismatch/plaintext `1883` (`verify-mqtt.py`), (2) Cross-device ACL deny (`A2`), (3) Platform origin spoof `403` & ACP `4103` (`verify-platform.py`, `A4`/`A5`), (4) SSH brute-force `fail2ban` (`A7`). |
 | >= 2 Detections within 60 s | **READY** | 30 December, with the board: A5 `acp-changed` 0.49 s, A2 `brute-force` 0.38 s, A6 `implausible-value` 0.06 s, A4 `brute-force` 1.7 s, A3 `rate-anomaly` 27.85 s. |
 | Revocation & Recovery Drill | **READY** | Rehearsed `sensor02` 90-day CRL revocation + `sensor02b` recovery across Mosquitto (`6.35 s`) and nginx/Mobius while `sensor01` continued uninterrupted. Repeated with the real board on 30 December 2026. |
-| Sanitized Lab 7 Exports & Screenshots | **READY** | 10 images in `.local/evidence/lab7-screenshots/` (`01`, `03`, `08` are renderings of command or query output) + `.local/Lab7_Complete_Evidence_Package.zip` (state of 22 December; 0 secret leaks at that time). |
+| Sanitized Lab 7 Exports & Screenshots | **READY** | 10 images in `.local/evidence/lab7-screenshots/` (`01`, `03`, `08` are renderings of command or query output) + `.local/Lab7_Complete_Evidence_Package.zip` (state of 22 December; 0 secret leaks at that time). Evidence package for the lecturer: `.local/report_submission/Smart_Greenhouse_Evidence.zip`, the second file next to the report PDF. |
 | Report §7 & Appendix E (AI-Use Declaration) | **READY** | Authored in [docs/MINI_PROJECT_REPORT_APPENDICES.md](MINI_PROJECT_REPORT_APPENDICES.md) (residual risk, SSP compliance summary, prioritised roadmap, individual contributions, AI-use declaration). |
 
 ---
@@ -82,7 +84,7 @@ Evening, firmware `greenhouse-5` (commit `fb62b66`): the relay closed a TLS star
 ## 5. Honest Remaining Items (Deferred Hardware & Upcoming Milestones)
 
 1. **Physical hardware (`SR-13`):** the ESP32-S3 node is integrated as `sensor01` (30 December 2026). Open: the enclosure, removing the demo attack commands from the firmware after the demo, and the untested points in `STATE.md`. A test with a disturbed real sensor was dropped (decision of Tariq, 30 December 2026).
-2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), rehearse the Week 13 demo (slides and showcase videos ready), and submit individual confidential Week 14 peer evaluation forms.
+2. **Week 12–14 Team Submission Packaging:** Compile the final formatted 15–25 page Mini Project Report PDF (combining `docs/PROPOSAL_SMART_GREENHOUSE.md`, `docs/GREENHOUSE_DESIGN.md`, `docs/LAB1_BASELINE.md`–`LAB7_ANSWERS.md`, `docs/INCIDENT_PLAYBOOK.md`, and `docs/MINI_PROJECT_REPORT_APPENDICES.md`), hand in the report PDF with the evidence package (`.local/report_submission/Smart_Greenhouse_Evidence.zip`, built on 30 December 2026), rehearse the Week 13 demo (slides and showcase videos ready), and submit individual confidential Week 14 peer evaluation forms.
 3. **Open points (25 December 2026):** restore over live data not tested; VM disk not encrypted; the setup package still holds unencrypted key copies.
 
 <!-- live-checkpoint -->

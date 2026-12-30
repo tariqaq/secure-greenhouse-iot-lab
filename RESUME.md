@@ -77,7 +77,8 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 -L 127.0.0.1:1880:127.0.0.1:1880 -i .loc
 
 ## 4. Verified Component & Evidence Summary
 
-- **Offline tests:** `python tests/run.py` (tests for the changed files) and `python tests/run.py --all` (OK on 30 December 2026: 152 tests in 18 files).
+- **Offline tests:** `python tests/run.py` (tests for the changed files) and `python tests/run.py --all` (OK on 30 December 2026: 156 tests in 18 files).
+- **Evidence package:** `.local/report_submission/Smart_Greenhouse_Evidence.zip`. To build it again: `D:\iot_secure_gh\build\tools\evidence_pack.py` (outside git).
 - **Defense Checks:** a check passes only with proof of blocking; `acp-denied` uses `GET`, not `DELETE`. Last live run of all checks: 30 December 2026 with the ESP32 board, 10 of 10 passed.
 - **Live page (24 Dec):** the full-page 3D view is in `main` and runs on port 8788. Browser checks on the RTX 4060: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. Plan, decisions and untested parts: `docs/LIVE_REDESIGN.md`.
 - **Live harnesses:** `scripts/verify-mqtt.py` (T1–T7 PASS), `scripts/verify-platform.py` (positive/negative PASS incl. `403/4103` & discovery), `src/updater.py` (`5/5 PASS` across restarts).

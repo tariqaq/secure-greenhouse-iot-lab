@@ -137,7 +137,7 @@ Fadhil will now show what happened when we attacked the secured system.
   The private key is never sent over the network, each device has its own identity, and we can revoke one device without changing the others.
 - **What happens if the CA key is stolen?**
   An attacker could issue trusted certificates, so we would have to replace the CA and every certificate. We keep the CA key on the host only, and never copy it to the VM.
-- **Your Lab 7 report says SR-12 is partially verified. Why?**
+- **The Lab 7 report you handed in says SR-12 is partially verified. Why?**
   When we submitted the report, our check still reported the old sensor 02 entry in the live broker ACL, although its certificate was already rejected. We corrected that check and ran it again on 22 December. The live ACL contains only sensor 02b, not sensor 02.
 - **How long are the certificates valid?**
   180 days for devices and services, one year for the CA, and 90 days for the CRL.

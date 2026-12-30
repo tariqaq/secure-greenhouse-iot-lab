@@ -56,7 +56,7 @@
 
 ## Workstream C — Rewrite Updated Smart Greenhouse Project Proposal
 
-**Goal**: Rewrite the group's original Smart Classroom proposal into a clean, submission-ready **Smart Greenhouse Temperature & Humidity Monitoring System Proposal**.
+**Goal**: Rewrite the group's proposal into a clean, submission-ready **Smart Greenhouse Temperature & Humidity Monitoring System Proposal**.
 
 1. Inspect the original proposal in `mainfiles/` / `project_context/` to preserve exact course metadata:
    - Course: **IIB20804 IoT Application Security**, UniKL MIIT, October 2026 semester.
@@ -67,7 +67,7 @@
      * Abdul Guddus Tariq (`52215124580`)
      * Dasuki Bin Luqman (`52215124503`)
 2. Author **`docs/PROPOSAL_SMART_GREENHOUSE.md`** covering:
-   - Problem statement & pivot rationale (Smart Classroom → Smart Greenhouse advisory temperature & relative-humidity monitoring; no actuators).
+   - Problem statement (Smart Greenhouse: advisory temperature & relative-humidity monitoring; no actuators).
    - System architecture (Windows Mosquitto mTLS 8883, Python bridge, Ubuntu VM nginx 8443 + Mobius 3.0.1/MySQL, Node-RED/InfluxDB/Grafana, virtual simulators now + physical ESP32-2432S028R + dual DHT22 plan).
    - Assets, trust boundaries, threat summary, security requirements (`SR-01`–`SR-13`), MTSFB TC GXXX:2026 Table 14 controls, privacy & 30-day retention, team roles, and updated project schedule/status.
 
