@@ -109,14 +109,14 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 2",
         "Context, Assets & Security RTM",
-        "Harmonized assets A1-A12, MTSFB Table 14 controls 1-29, Design Methodology Steps 1-10, M1-M12 & SR-01..SR-12 traced.",
+        "Harmonized assets A1-A12, MTSFB Table 14 controls 1-29, Design Methodology Steps 1-10, M1-M12 & SR-01..SR-13 traced.",
         "PASS",
         "18 Dec 2026",
     ),
     (
         "Lab 3",
         "Broker mTLS, ACL, CRL & Signed Updater",
-        "10 EC P-256 certs, Mosquitto :8883 mTLS (TLS 1.2+), :1883 closed, per-device ACL, 90-day CRL (sensor02 revoked), T1-T7 & updater 5/5 PASS; signed updates on the ESP32 board since 30 Dec.",
+        "14 EC P-256 leaf certs, Mosquitto :8883 mTLS (TLS 1.2+), :1883 closed, per-device ACL, 90-day CRL (3 certs revoked), T1-T7 & updater 5/5 PASS; signed updates on the ESP32 board since 30 Dec.",
         "PASS",
         "22 and 30 Dec 2026",
     ),
@@ -137,9 +137,9 @@ LAB_COMPLIANCE_ROWS = (
     (
         "Lab 6",
         "STRIDE Threat Model & Risk Assessment",
-        "OWASP Threat Dragon v2 JSON + DFD PNG, 14 rated threats (G01-G14) mapped to A1-A12, G01 attack tree, 6 measured baseline-vs-current comparisons.",
+        "OWASP Threat Dragon v2 JSON + DFD PNG, 21 rated threats (G01-G21) mapped to A1-A12, G01 attack tree, 6 measured baseline-vs-current comparisons.",
         "PASS",
-        "25 Dec 2026",
+        "25 and 30 Dec 2026",
     ),
     (
         "Lab 7",
@@ -1123,7 +1123,7 @@ def render_report_html(context: dict[str, Any], options: dict[str, Any] | None =
             ("Log shipping", _state(svc("greenhouse-logshipper").capitalize(), svc("greenhouse-logshipper") == "active")),
         ]
         recorded = [
-            ("Certificate revocation", "90-day CRL; sensor02 revoked", "Labs 3, 7"),
+            ("Certificate revocation", "90-day CRL; 3 certificates revoked", "Labs 3, 7"),
             ("Least-privilege topics", "Each device writes to its own topic", "Lab 3"),
             ("oneM2M access control", "Default deny, 403 with code 4103", "Lab 5"),
             ("Named roles", "secadmin, operator, auditor", "Labs 4, 7"),

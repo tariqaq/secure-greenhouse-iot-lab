@@ -120,7 +120,7 @@ def list_checks() -> list[dict]:
 
 
 def _make_throwaway_client_cert(tmpdir: Path) -> tuple[str, str]:
-    """Generate an ephemeral throwaway CA and client cert in tmpdir."""
+    """Generate a client cert in tmpdir, signed by a throwaway CA."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -129,31 +129,6 @@ def _make_throwaway_client_cert(tmpdir: Path) -> tuple[str, str]:
     now = datetime.now(timezone.utc)
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Throwaway Untrusted CA")])
-    ca_cert = (
-        x509.CertificateBuilder()
-        .subject_name(ca_name)
-        .issuer_name(ca_name)
-        .public_key(ca_key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(minutes=5))
-        .not_valid_after(now + timedelta(days=1))
-        .add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                content_commitment=False,
-                key_encipherment=False,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=True,
-                crl_sign=True,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            True,
-        )
-        .sign(ca_key, hashes.SHA256())
-    )
     cli_key = ec.generate_private_key(ec.SECP256R1())
     cli_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sensor01")])
     cli_cert = (

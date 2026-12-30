@@ -103,7 +103,7 @@ flowchart LR
 
 ### 3.2 Sensor Deployment Strategy (Simulators and the ESP32 Node)
 - **Current Setup:** Two sensor nodes publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates: `sensor01` (the ESP32-S3 board, or a Python simulator with certificate `sensor01-sim`) and the simulator `sensor02b` (replacing revoked `sensor02`).
-- **Physical node (`SR-13`, verified; no disturbed real sensor):** an **ESP32-S3** with a **DHT22 and a DHT11** runs as `sensor01` since 30 December 2026, tested live; `sensor02b` stays the second node. The web app `ESP32` switch stops the `sensor01` simulator so that only one of them publishes. The disagreement rule was tested with crafted readings. A test with a disturbed real sensor was not done (limitation).
+- **Physical node (`SR-13`, verified; no disturbed real sensor):** an **ESP32-S3** with a **DHT22 and a DHT11** can run as `sensor01` (`ESP32` mode), tested live on 30 December 2026; `sensor02b` stays the second node. The web app `ESP32` switch stops the `sensor01` simulator so that only one of them publishes. The disagreement rule was tested with crafted readings. A test with a disturbed real sensor was not done (limitation).
 
 ---
 

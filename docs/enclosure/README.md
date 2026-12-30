@@ -6,7 +6,7 @@ A demo model for the physical sensor node: an ESP32-S3 with a DHT22 and a DHT11.
 
 ![Finished model](finished.jpg)
 
-**Status:** designed, not built yet. The sizes come from photos of the board, so do step 2 before cutting. This is a demo model, not tamper protection.
+**Status:** being built (30 December 2026). The sizes come from photos of the board, so do step 2 before cutting. This is a demo model, not tamper protection.
 
 ## Design
 

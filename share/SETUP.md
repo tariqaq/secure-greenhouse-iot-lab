@@ -9,7 +9,7 @@
 - Windows 11, 64-bit, with an administrator account
 - [VirtualBox](https://www.virtualbox.org/) 7.2 or newer
 - [Git](https://git-scm.com/downloads/win), or run `winget install Git.Git`
-- 8 GB RAM (16 GB is better) and a processor with at least 4 threads
+- 8 GB RAM (16 GB is better) and a processor with at least 3 threads
 - 30 GB free on an NTFS drive, and internet access for the first setup
 
 Mosquitto and Python are installed for you.

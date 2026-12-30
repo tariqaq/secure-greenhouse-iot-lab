@@ -1,6 +1,6 @@
 # Mission Task Tracker — Smart Greenhouse IoT (Labs 1–7)
 
-Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S3; open sheet items below and in `docs/LAB_AUDIT_REPORT.md`**
+Updated: 30 December 2026 — **Labs 1–7 built and run with a real ESP32-S3 (unplugged since 23:27 for the enclosure, web app in simulator mode); open sheet items below and in `docs/LAB_AUDIT_REPORT.md`**
 
 | Workstream | Owner | Scope & Deliverables | Status |
 |---|---|---|---|
@@ -11,7 +11,6 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 | **E — Repo Hygiene, README & Git Sync** | `verifier-docs` | `docs/TASKS.md`, secret-free Git hygiene (`.gitignore` guardrails, 0 leaks in history), lecturer-ready `README.md`, `STATE.md`/`RESUME.md`/`AGENTS.md` sync | `done` |
 | **F — 22 Dec Compliance Remediation** | `audit-*` swarm | 90-day CRL renewal, Lab 3 T6/T7 + PSK bytes + `lab3_tls.pcapng` + `docs/LAB3_ANSWERS.md`; Lab 4 SSH/nginx `:80`/upgrade/SBOM + Lab 5A `grpLatest`/`lbl` + orphan `/Mobius/greenhouse` removal + `docs/LAB4_5_ANSWERS.md`; Lab 1 `docs/LAB1_BASELINE.md` + Design Steps 1–10; Lab 6 Threat Dragon JSON/PNG + `G01` tree; Lab 7 backup script + screenshot/package rebuild; `docs/MINI_PROJECT_REPORT_APPENDICES.md` (§7 & Appendix E) | `done` |
 | **G — 23 Dec Live-State Sync** | `root` | Checked live VM/host against repo and docs; corrected Mosquitto, Node-RED, Mobius bind, Lynis, harness counts, SSH role wording and Lab 6 DFD; synced VM `compose.yaml` to pinned `nodered/node-red:5.0.10` | `done` |
-
 | **H — Dashboard, Report, Slides & Videos** | `root` | World/Minimal 3D views, compact 3-page PDF report, 8-slide presentation, English and Malay showcase videos, explanatory text removed | `done` |
 | **J — VM Boot Stability** | `root` | User set paravirtualization to `Default`; clean boot and correct clock observed; kernel crash on 24 December solved by a restart; 2048 MB and 3 cores since then; watching for slowdowns | `monitoring` |
 | **K — Audit and Fixes** | `root` | 25 findings across panel, bridge, Node-RED and setup scripts; see `STATE.md` for the two known limits | `done` |
@@ -26,10 +25,10 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 | **R3 — Event Engine** | `W3` | Real accepted and denied events from all layers, `GET /api/events` | `done: 9 of 9 real denials shown once with the right layer and reason, in under 1 s` |
 | **R4 — Live 3D Packets** | `W4` | Packets only from real events, red packets that shatter where they are blocked, alerts | `done: all 9 kinds of real denial seen in the 3D view, 165 fps during a burst` |
 | **R5 — Counters and Feed** | `W5` | Live totals, event feed and stream client in the Control Panel | `done: shown live with real denials, no console errors` |
-| **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/LAUNCHER_3D_SPEC.md` | `done: 8 findings fixed; results in docs/archive/STATE_HISTORY.md` |
+| **R6 — Review and Live Tests** | `W6`, `root` | Independent review, acceptance tests from `docs/archive/LAUNCHER_3D_SPEC.md` | `done: 8 findings fixed; results in docs/archive/STATE_HISTORY.md` |
 | **R7 — 3D External Client Node, Host-Only Defense Checks Panel & Unobstructed Layout** | `root` | 3D External Client node (World + Minimal), host-only Lab 1–7 Defense Checks panel (`security_checks.py`, `GET /api/checks`, `POST /api/check`, 10 bounded checks + Run all), inline `.chart-bar` counters and 40-row scrollable Events + Defense Checks dock below 3D canvas | `done: 91/91 Python unit tests, node --check, node tests/monitoring.test.cjs PASS` |
 | **R8 — Defense Checks: Proof of Blocking, No DELETE** | `root`, Sonnet agents | A check passes only with a matching event, alert or exact response; `acp-denied` uses `GET`; pass or fail on each button | `done: 105 Python tests, live 10/10 with proof, forced failures detected; running in the panel since 03:07` |
-| **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs and a real touch screen not tested` |
+| **R9 — Live Page Redesign** | `root`, Sonnet agents | Full-page 3D view with the interface on top, acrylic look, farm with the cardboard greenhouse, quality levels for the GPU; plan, feedback and results in `docs/archive/LIVE_REDESIGN.md` | `done: approved by the user and merged into main on 24 December 2026; integrated GPUs and a real touch screen not tested` |
 | **S — Code Review** | `root`, 15 agents | Whole project: logic, design, speed, dead code, visual faults, motion; main findings tested on the running lab. Results and verdicts: [CODE_REVIEW.md](CODE_REVIEW.md) | `done` |
 | **T — Fixes from the Code Review** | `root`, Opus and Sonnet agents | All 33 findings of [CODE_REVIEW.md](CODE_REVIEW.md), approved by the user on 25 December, 15:00. Order of the work: files, not numbers. Two waves of agents: 6 for the fixes, 8 to check them. The table below shows the state | `done` |
 
@@ -99,7 +98,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] First rotation of the live `mosquitto.log` checked (30 December 2026, 20:13:37, 82 MB to 5.3 MB; fix in commit `5fb2d77`).
 - [x] Evidence package for the lecturer built (30 December 2026): `.local/report_submission/Smart_Greenhouse_Evidence.zip`. New pictures and a recorded attack run in `.local/evidence/screens-2026-12-30/`.
 - [x] `.local` limited to the lab user, SYSTEM and Administrators; old Lab 7 PDF removed from the repository (30 December 2026).
-- [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
+- [ ] Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
 Checked against the running system on 25 December 2026, ESP32 path on 30 December 2026. Current state and start-up steps: `STATE.md` and `RESUME.md`.

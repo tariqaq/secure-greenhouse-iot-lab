@@ -220,7 +220,7 @@ flowchart TD
   B1 --> L1A --> M1A
   B1 --> L1B --> M1B
 
-  L2A["Leaf 2.1: Copy the sensor01 key from the<br/>team setup package (not encrypted),<br/>Git repo or a backup"]
+  L2A["Leaf 2.1: Copy a valid sensor key from<br/>the team setup package (not encrypted),<br/>Git repo or a backup"]
   L2B["Leaf 2.2: Physically steal device /<br/>read key from unencrypted flash or host<br/>★ CHEAPEST PATH NOW"]
   L2C["Leaf 2.3: Compromise root ca.key<br/>to mint rogue sensor01 cert"]
   L2D["Leaf 2.4: Flash own firmware over USB<br/>and use the board key (G20)"]

@@ -1,6 +1,6 @@
-# State History, 16 to 25 December 2026
+# State History, 16 to 30 December 2026
 
-> Archive. Results as recorded on their dates, moved here from `STATE.md` on 25 December 2026. Settings, versions and test counts in this file can be old. Current state: [STATE.md](../../STATE.md).
+> Archive. Results as recorded on their dates, moved here from `STATE.md` on 25 December 2026 and later. Settings, versions and test counts in this file can be old. Current state: [STATE.md](../../STATE.md).
 
 ## 23 Dec 2026 Live-State Sync (observed)
 - All 7 VM services and 3 containers active; Windows tunnel, logshipper, Control Panel, `sensor01`, `sensor02b` and bridge running with telemetry reaching Mobius (`201/2001`).
@@ -35,7 +35,7 @@
 
 ## Launcher and Live 3D Events (23 Dec 2026)
 
-Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observed on this laptop:
+Plan and decisions: `docs/archive/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observed on this laptop:
 
 - **Start and stop:** stop 8 to 9 s, full start 63 to 89 s until readings reach Mobius, without extra administrator prompts.
 - **New laptop, rehearsed here:** GitHub clone in a new folder with a space in its name, then setup from one chosen file: 86 s. 26 keys imported, Python environment built, lab running from the clone. The VM and Mosquitto already existed. Unpacking the 3.8 GB VM file was tested separately: 54 s.
@@ -100,7 +100,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 
 ## Live page redesign (merged into `main`, 24 Dec 2026)
 
-- The user approved the redesign on 24 December 2026. The full-page 3D view is in `main` and runs in the Control Panel on port 8788. History and decisions: `docs/LIVE_REDESIGN.md`.
+- The user approved the redesign on 24 December 2026. The full-page 3D view is in `main` and runs in the Control Panel on port 8788. History and decisions: `docs/archive/LIVE_REDESIGN.md`.
 - First version: branch `live-immersive`, commit `9dd0b80`. Measured in headless Chrome on the RTX 4060 at 1600x830: 160 to 165 fps. 105 Python tests pass on the branch.
 - Round 1 of the feedback, commit `47bf25d`: Events visible on landing, camera buttons on the right, smooth tab changes.
 - Round 2 of the feedback, commit `ace8924`: Events lists every reading, holds the accepted and denied counters and collapses to the left edge; three camera buttons in one row, no Inside button; the 3D view loads in small steps and fades in.
@@ -109,7 +109,7 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - Small changes after it: smaller heading, Events 14 px from the edge, Defense Checks below the first screen, red Stop all, GitHub icon, longer connection queue in the panel server.
 - Scroll cue "Checks & Metrics" on the first screen, commit `cd296ce`.
 - Round 4 and the sensor correction, commit `45f9ae5`: the data of Zone A and Zone B starts at the DHT22 and DHT11 in the cardboard model, the floating sensor posts are gone, no label covers the sign. Quality levels high, medium and low follow the measured frame time. On the RTX 4060 at 1534x958 all levels reach 163 to 165 fps. After an artificial load the level is back at high in 75 s.
-- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window. Details: `docs/LIVE_REDESIGN.md`.
+- 59 of 59 browser checks pass in the World view and in the Minimal view, and 105 Python tests pass. Not tested: integrated GPUs (the laptop runs in NVIDIA-only mode), a real touch screen, a visible Brave window. Details: `docs/archive/LIVE_REDESIGN.md`.
 - Evening of 24 December: the default camera is tilted down and Defense Checks stand at the end of the page (`85e330f`, 59 of 59 browser checks in both views); Minimal no longer draws the cardboard model (`69966e1`).
 - Last checks before the merge (`d2a7567`, headless Chrome on the RTX 4060): 65 of 65 in World, 64 of 64 in Minimal at the high and the low level, no failure. During one full turn of the scene no label covers the heading, the readings or the buttons.
 - After the merge (`5ac6f31`): viewer switches, state of silent sensors, reduced motion and forced colours fixed; Minimal has direct arcs from both sensors to the broker. Full check again: 70 of 70 in World, 69 of 69 in Minimal at the high and the low level. 105 of 105 Python tests pass.
@@ -131,6 +131,42 @@ Plan and decisions: `docs/LAUNCHER_3D_SPEC.md`. Guide: `share/SETUP.md`. Observe
 - 04:21, window: guest clock ran about 29 times too fast on `tsc-early`. This command corrected it: `echo hpet | sudo tee /sys/devices/system/clocksource/clocksource0/current_clocksource`. Event timestamps from about 04:21 to 04:25 may be wrong.
 - 04:26, window: hung in early boot in the `raid6_pq` module and was powered off with `VBoxManage controlvm iot_ubuntu_server poweroff`. MySQL and Mobius had been stopped cleanly before this boot.
 - After each start, check that `/proc/uptime` advances at the same rate as the host clock.
+
+## Moved from STATE.md on 30 December 2026
+
+### Lab 7 first run, detection times (18 December, simulators)
+
+- **A5** `acp-changed`: **0.243 s**
+- **A2** `brute-force` (`acl_denied`): **0.552 s**
+- **A6** `implausible-value` (`99.9 °C`): **`<1 s`** (~0.75 s host-vs-VM clock offset noted)
+- **A4** `brute-force` (`cse_origin_mismatch`): **2.035 s** (+ `cse_denied 4103` **0.999 s**)
+- **A3** Welford `rate-anomaly`: **58.001 s** (`rate=309/min`, `mean=12.0`, `n=11`)
+- Plus **A1** `tls_failure` **0.383 s** & **A7** `fail2ban_ban` **0.277 s**.
+
+### Demo attacks with `greenhouse-5` (30 December)
+
+- **Demo attacks with `greenhouse-5`:** `fake` raised `implausible-value` and `sensor-mismatch`; `topic` was denied by the ACL and raised `brute-force`; `flood` was dropped by the rate limit and raised `rate-anomaly` (615 per minute). Repeated at 23:19 with `greenhouse-7`: the same alerts, `rate-anomaly` 11.1 s after the start of the flood.
+
+### Running state and checks of 25 December
+
+- **Review fixes (25 Dec, 15:04 to 16:00):** all 33 findings of `docs/CODE_REVIEW.md` are fixed and run on the lab, the last change since 15:47. Test results: section 10 there.
+  - The page says "Readings not delivered." when Mobius is off and counts undelivered readings apart from denials. When the Control Panel stops, an open page shows "offline" everywhere.
+  - After 30 s without Mosquitto, readings came back in 12.6 s, without a burst. A rotated log is followed without repeats.
+  - Stop with a VM that does not answer over SSH: 12 s, with the ACPI power button. Start with VM boot: 72 s.
+  - Start and Update deploy a newer revocation list, Check shows the days left (87 on 25 December).
+  - three.js and the fonts are local files. The page made no request to another host.
+  - The denied events and alerts between 13:13 and 13:18 and between 15:22 and 16:00, the bans of `203.0.113.7` to `.9` and the short outages come from the tests. From 15:59 to 19:13 there was no alert.
+- **Restart at 14:03 (25 Dec):** the daily Ubuntu security update restarted services on the VM. Mobius was off for 8 s. This can happen on any day and is no fault.
+- Files on the VM, the Mosquitto configuration and the ACL are the same as in the repository (compared by checksum), and all lab programs run the current code. No failed units on the VM, 761 MB memory available, disk 49 % used.
+- The lab was stopped and started again with the launcher script at 15:43. Mosquitto, the VM (2048 MB, 3 cores), all 7 VM services, 3 containers, tunnel, log shipper, Control Panel, both sensors and the bridge ran afterwards.
+- **Last check of the day (25 Dec, 21:30):** 201 Python tests and both Node test files pass. `greenhouse.ps1 -Action check` reports "Everything matches", 86 days left on both copies of the revocation list, log archive intact. All ten Defense Checks passed again at 20:12 (34.7 s, recorded for the videos). The one rejected message in the bridge counter and the denied events at that time come from this run.
+- **`logrotate.service` fixed (00:38).** It failed at midnight on 24 and 25 December, because the MySQL account `debian-sys-maint` did not exist: it was lost when the database was initialized again on 16 December. The account exists again with the password of `/etc/mysql/debian.cnf` and only the `RELOAD` privilege. A forced rotation of the MySQL logs and a run of the service pass; the VM has no failed units. The next timer run is on 26 December, 00:00. Copies of the VM made before this fix still have the fault.
+- **Audit of all documents and code (25 Dec, 03:40 to 03:55):** four agents checked the lab documents, guides, Python and web code, and launcher; two others checked the result again; the main session reviewed every change.
+  - Main finding: `scripts/setup-all.ps1` still built an older lab, without the backup timer, the backup certificate and the GRUB fix, and it started the lab programs with administrator rights. Corrected. `-Phase monitoring` was run on the live lab: exit code 0, all lab programs without administrator rights, all 10 Defense Checks passed afterwards. The phases `host`, `vm` and `platform` were not run on a new machine.
+  - The script tested port 8883 with a bare TCP connection, which Mosquitto logs as a failed TLS handshake. The entry of 25 December, 03:45, in the event log comes from this test and is no attack. The script now reads the listener table.
+  - A complete read of the enclosure guide, `docs/archive/LIVE_REDESIGN.md`, `docs/archive/LAUNCHER_3D_SPEC.md` and `docs/archive/OVERNIGHT_MISSION.md` followed: the 27 parts and 20 steps of the enclosure guide match its 3D model, six outdated statements in the other three were corrected.
+- **Documents compared again with the code (25 Dec, 16:40):** five agents read the guides, specifications, lab answers and risk documents completely; the main session checked every change. Corrected: old names, test counts, one event type and texts about finished steps. The texts of the enclosure guide were read too. In `docs/archive/` only the headers were checked, because both files are history. The README has new pictures of the live page (16:48, 2720 × 1720) and a diagram with the data paths to the Control Panel. The presentation has new pictures on slide 4 (17:13), and three sentences of `docs/presentation/SCRIPT.md` were brought up to date.
+- 147 Python tests and the Node-RED function tests passed then. All 10 Defense Checks passed on the live system with the new limits (03:01, 34.8 s, and again at 03:19).
 
 ## Archived Bring-Up History (16 Dec 2026 — Historical Reference Only)
 - Early Ubuntu 26.04.1 ISO boot stalled; switched to SHA256-verified Ubuntu 24.04.5 LTS under `.local/downloads/` with unattended cloud-init (`labadmin` SSH key).

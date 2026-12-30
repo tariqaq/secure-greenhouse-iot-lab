@@ -41,7 +41,7 @@ Third, no identity check. Sensor 01 could publish on sensor 02's topic. On the p
 
 From these findings I built the threat model. I drew a data flow diagram with five trust boundaries and applied STRIDE to it. That gave us 14 threats, each scored by likelihood times impact, and we added seven more for the ESP32 board. Spoofing a sensor scored 16 out of 25, which is in the high band. In the attack tree, the cheapest path was simply an anonymous connection to port 1883.
 
-After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys on the laptop are encrypted now, but the setup package for our team still has them without a password.
+After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys on the laptop are encrypted now, except the broker key, and the setup package for our team still has them without a password.
 
 Amjad will now show you how the system is built.
 
@@ -127,7 +127,7 @@ SR-08 is server hardening. We used the firewall, SSH keys only, and fail2ban. Th
 
 SR-09 covers software updates. The updater checks an ECDSA signature and the version number, so it rejects a modified file or an older version.
 
-SR-12 is revocation, which Fadhil will show in the drill. SR-13 is partly verified. The ESP32 runs, but we have not disturbed a real sensor yet.
+SR-12 is revocation, which Fadhil will show in the drill. SR-13 is verified with one limit. The ESP32 runs, but we have not disturbed a real sensor.
 
 Fadhil will now show what happened when we attacked the secured system.
 
