@@ -64,14 +64,14 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 
 3. **`platform` (oneM2M Platform & VM Hardening)**:
    - Waits for the `labadmin` SSH login (up to 45 minutes for a new VM, 5 minutes for a known one), then records the VM host key as `greenhouse-installed` in `.local/known_hosts`. The key is trusted on this first login.
-   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper.crt`, `logshipper.key` — **never** `ca.key`) into `/etc/greenhouse/pki/` (`0640 root:www-data` for `platform.key`, `0600 logshipper:logshipper` for `logshipper.key`).
+   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper.crt`, `logshipper.key` — **never** `ca.key`) into `/etc/greenhouse/pki/` (`0600 root:root` for `platform.key`, `0600 logshipper:logshipper` for `logshipper.key`).
    - Runs `deploy/platform/bootstrap.sh install` (Mobius 3.0.1 `cd6aa2a` + MySQL 8.0 bound to `127.0.0.1:3306`; skipped when `mobius.service` exists) and `bootstrap.sh secure`:
      - nginx HTTPS mTLS `:8443` + CN-to-`X-M2M-Origin` regex binding + CRL + `/var/log/nginx/onem2m.json`, and removes unused `/etc/nginx/sites-enabled/default` (`*:80`).
      - GRUB settings from `deploy/platform/grub-greenhouse.cfg` in `/etc/default/grub.d/99-greenhouse.cfg`, then `update-grub`.
-     - SSH hardening drop-in (`/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf`: `PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`).
+     - SSH hardening drop-in (`/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf`: `PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo operator auditor`; the last two may only open a tunnel to Grafana).
      - `fail2ban` sshd jail (`/etc/fail2ban/jail.d/sshd.local`, `bantime = 30m`).
      - UFW default-deny inbound with logging, allowing `22/tcp` & `8443/tcp` strictly from `192.168.56.1` (`7579/tcp` denied externally).
-     - Named RBAC accounts (`secadmin`, `operator`, `auditor` with `systemd-journal` read access).
+     - Named RBAC accounts (`secadmin`, `operator`, `auditor` with `systemd-journal` read access). They cannot log in until you put a public key in `/home/NAME/.ssh/authorized_keys` (folder `700`, file `600`, owned by the account).
    - **Cold-boot Mobius / MySQL reliability (`warm-mysql-cache.conf`):** After a VM cold boot or laptop migration, MySQL 8's `caching_sha2_password` / socket readiness can race `mobius.service`. `bootstrap.sh install` adds the systemd drop-in `/etc/systemd/system/mobius.service.d/warm-mysql-cache.conf`, which runs `/usr/local/bin/warm-mysql-cache` before Mobius starts. It waits for MySQL and logs in once to warm the authentication cache.
    - Provisions per-device/app AEs, explicit ACPs (`/admin-acp`, `/telemetry-acp`), container labels (`lbl`), and `<group>` `grpLatest` (`deploy/platform/provision_resources.py --apply-to-baseline`), installs `/opt/greenhouse-logshipper/logshipper.py` + venv, and enables `greenhouse-logshipper.service`.
 

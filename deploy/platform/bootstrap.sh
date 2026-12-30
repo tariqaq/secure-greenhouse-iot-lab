@@ -84,7 +84,7 @@ baseline)
   ;;
 secure)
   test -f /etc/greenhouse/pki/platform.key
-  # Lab 4 Part B: SSH hardening (verify sudo group membership before enforcing AllowGroups)
+  # Lab 4 Part B: SSH hardening (only these groups may log in)
   id -u secadmin >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo secadmin
   # Ubuntu already has a group named operator, so useradd cannot create one
   id -u operator >/dev/null 2>&1 || useradd -m -s /bin/bash -g operator operator
@@ -103,8 +103,14 @@ KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 MaxAuthTries 3
 LoginGraceTime 30
-AllowGroups sudo
+AllowGroups sudo operator auditor
 X11Forwarding no
+# These two may open a tunnel to Grafana, nothing else
+Match Group operator,auditor
+  AllowTcpForwarding local
+  PermitOpen 127.0.0.1:3000 localhost:3000
+  AllowStreamLocalForwarding no
+  AllowAgentForwarding no
 SSHD
   sshd -t
   systemctl reload ssh

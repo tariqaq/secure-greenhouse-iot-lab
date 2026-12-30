@@ -17,7 +17,7 @@ Baseline finding **F5** (unhardened platform host, exposed services, default acc
 | --- | --- | --- | --- |
 | **Open TCP ports (`nmap`)** | `22/tcp` (ssh), `80/tcp` (nginx default HTTP) in the saved top-1000 scan; `7579/tcp` was allowed by the baseline UFW rule but not scanned | **Only 2 open ports across all 65,535 TCP ports** (`nmap -sV -Pn -p-` from `192.168.56.1`): `22/tcp` (ssh) & `8443/tcp` (nginx mTLS); **65,533 ports filtered** (`80/tcp` removed, `7579/tcp` denied externally) | Removed unused `/etc/nginx/sites-enabled/default` (`*:80`), enforced UFW default-deny incoming (`22`/`8443` from `192.168.56.1` only, explicit `DENY` on `7579/tcp`), bound MySQL `3306`, Grafana `3000`, and Node-RED `1880` to `127.0.0.1` only. Evidence: `.local/evidence/lab4-pre-hardening/nmap-pre.txt` vs `.local/evidence/lab4-post-hardening/nmap-post.txt`, `ports_after.txt`. |
 | **Lynis hardening index** | **59** (1 warning `PKGS-7392`, 50 suggestions) | **63** (+4 improvement; 51 suggestions; 82 OS packages upgraded; remaining 1 `PKGS-7392` warning from Ubuntu ESM/phased holds) | Applied SSH hardening (`MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`, `PermitRootLogin no`, `PasswordAuthentication no`), `fail2ban` `sshd` jail (`30m` ban), UFW default-deny + logging, `nginx` `:80` removal, named RBAC accounts, and `apt-get upgrade` (82 packages upgraded). Evidence: `.local/evidence/lab4-pre-hardening/lynis-pre.txt` vs `.local/evidence/lab4-post-hardening/lynis-post.txt`. |
-| **Accounts with a login shell** | `root`, `labadmin` (admin only; no named operational/audit separation) | `root` (SSH login disabled), `labadmin` (`sudo`), `secadmin` (`sudo`), `operator` (scoped `systemctl` sudo only), `auditor` (`adm,systemd-journal`, sudo denied) | Eliminated shared/default accounts (`pi`/`ubuntu` absent). Named human roles separate administration (`secadmin`), operations (`operator`), and read-only log audit (`auditor`). SSH restricted via `AllowGroups sudo`. Evidence: `.local/evidence/lab4-post-hardening/controls-post.txt`. |
+| **Accounts with a login shell** | `root`, `labadmin` (admin only; no named operational/audit separation) | `root` (SSH login disabled), `labadmin` (`sudo`), `secadmin` (`sudo`), `operator` (scoped `systemctl` sudo only), `auditor` (`adm,systemd-journal`, sudo denied) | Eliminated shared/default accounts (`pi`/`ubuntu` absent). Named human roles separate administration (`secadmin`), operations (`operator`), and read-only log audit (`auditor`). SSH restricted via `AllowGroups sudo`; since 30 December 2026 also `operator` and `auditor`, each with its own key. Evidence: `.local/evidence/lab4-post-hardening/controls-post.txt`. |
 | **Password SSH login possible?** | Key-based cloud-init (`PasswordAuthentication no`), but `MaxAuthTries 6`, `LoginGraceTime 120`, `X11Forwarding yes`, no `AllowGroups` | **No (refused)** — `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password labadmin@192.168.56.10` returns `Permission denied (publickey)` | Enforced `/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf` (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo`) plus `fail2ban` (`maxretry=5`, `findtime=10m`, `bantime=30m`). Evidence: `.local/evidence/lab4-post-hardening/ssh-password-refused.txt`. |
 | **Services running** | `mysql`, `mobius` (`*:7579` exposed to host), `nginx` default `:80`, `ssh` | `mysql` (`127.0.0.1:3306`), `mobius` (behind nginx), `nginx` (`192.168.56.10:8443` mTLS only), `ssh`, `fail2ban`, `greenhouse-logshipper` (unprivileged `logshipper` user), `unattended-upgrades`, Docker monitoring (`127.0.0.1:1880`, `127.0.0.1:3000`); `avahi-daemon`/`bluetooth`/`cups`/nginx `:80` inactive/removed | Minimised exposed attack surface to strictly required authenticated services; automated security patching via `unattended-upgrades`; NTP synchronized (`Asia/Kuala_Lumpur`). Evidence: `.local/evidence/lab4-post-hardening/ports_after.txt`, `sbom_gateway.txt`, `sbom_python.txt`. |
 
@@ -39,7 +39,7 @@ flowchart LR
 
     subgraph Z3["Zone 3: Platform Edge (Ubuntu VM 192.168.56.10 — UFW Default Deny)"]
         NG["Nginx 1.24.0 mTLS Proxy\n192.168.56.10:8443 TLS 1.2/1.3 + CRL\nCN-to-Origin Binding"]
-        SSHD["OpenSSH 9.6p1\n:22 Key-Only + AllowGroups sudo + fail2ban"]
+        SSHD["OpenSSH 9.6p1\n:22 Key-Only + AllowGroups + fail2ban"]
         UL["greenhouse-logshipper.service\n(unprivileged user: logshipper)"]
     end
 
@@ -74,9 +74,9 @@ flowchart LR
 | **Bridge Service** (`bridge`) | EC P-256 X.509 cert (`CN=bridge`) | Runs on Windows Host (`192.168.56.1`) under Control Panel, with the normal rights of the signed-in user (25 December 2026); optional hardened VM unit authored in `deploy/platform/install-bridge.sh` (`User=greenhouse-bridge`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`) | `topic read greenhouse/+/telemetry` | `Cbridge`: `acop=1` (CREATE only) on `/Mobius/sensor*/telemetry` via `/Mobius/telemetry-acp` | None |
 | **Log Shipper** (`logshipper`) | EC P-256 X.509 cert (`CN=logshipper`) | Dedicated unprivileged Linux user `logshipper` (`/usr/sbin/nologin`) via `greenhouse-logshipper.service` | `topic write secmon/+/events` | No CSE access | Feeds Node-RED -> InfluxDB |
 | **Dashboard Service** (`dashboard`) | EC P-256 X.509 cert (`CN=dashboard`) | No OS login | `topic read greenhouse/+/telemetry`, `topic read secmon/#` | `Cdashboard`: `acop=34` (RETRIEVE + DISCOVER) on telemetry containers & `/Mobius/grpLatest` | Reads telemetry & security streams |
-| **Operator** (`operator`) | Named Linux & Grafana user (`operator`) | Scoped sudo only (`/usr/bin/systemctl status mobius, status nginx, restart mobius`); excluded from SSH `AllowGroups sudo` | None | Indirect read-only via Dashboard | Grafana **Viewer** (`200` read, `403` edit) |
-| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users; only `labadmin` has an SSH key and can log in; EC P-256 `CN=admin` cert | `sudo` group (`AllowGroups sudo` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
-| **Auditor** (`auditor`) | Named Linux & Grafana user (`auditor`) | Groups `adm,systemd-journal` (read logs only); `sudo -l` **explicitly refused**; excluded from SSH `AllowGroups sudo` | None | Reviews ACPs via admin/audit exports | Grafana **Viewer** (security panels) |
+| **Operator** (`operator`) | Named Linux & Grafana user (`operator`) | Scoped sudo only (`/usr/bin/systemctl status mobius, status nginx, restart mobius`); SSH login with its own key, tunnel to Grafana only | None | Indirect read-only via Dashboard | Grafana **Viewer** (`200` read, `403` edit) |
+| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users; each has its own SSH key; EC P-256 `CN=admin` cert | `sudo` group (`AllowGroups sudo` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
+| **Auditor** (`auditor`) | Named Linux & Grafana user (`auditor`) | Groups `adm,systemd-journal` (read logs only); `sudo -l` **explicitly refused**; SSH login with its own key, tunnel to Grafana only | None | Reviews ACPs via admin/audit exports | Grafana **Viewer** (security panels) |
 
 ### 1.4 Minimised / Disabled Services & SBOM (Part D)
 
@@ -258,10 +258,20 @@ Evidence: `.local/evidence/esp32-2026-12-30/` (`lab4-vm-state.txt` for the VM).
 **Lab 4 (VM).** An all-port scan shows only 22 and 8443. UFW denies by default, `fail2ban` runs, password login is refused (`publickey`), `MaxAuthTries 3`, root login is off, `auditor` may not use sudo, time is synchronised and 5 package updates are waiting. Lynis was not run again.
 
 **Lab 4 gaps.**
-- `secadmin`, `operator` and `auditor` are locked accounts without an SSH key: `labadmin` is the only working admin login.
+- `secadmin`, `operator` and `auditor` had no SSH key until 30 December 2026, 12:45. Each now logs in with its own Ed25519 key; password login stays off. `secadmin` has no sudo password yet, so `labadmin` still does the administration.
 - `platform.key` was `640 root:www-data`; since 30 December 2026 it is `600 root:root`, as the sheet asks (`logshipper.key` is `600` as well).
 - The bridge does not run as a dedicated service user, and no Mobius identity exists for operator or auditor.
 - The Windows laptop, which is the gateway, was measured from the VM on 30 December 2026. Before: 135, 445 and 8787 answered. After the block rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot`: no answer on 135, 139, 445, 5040, 5357, 8787, 28252, 49664 and 49668. The rules cover only the two lab networks; the Private profile (home and campus network) stays off by decision of the owner. A scan from a second hotspot device is not done.
+
+**Lab 4 roles (30 December 2026, 12:45).** Tested over SSH with the key of each account:
+
+| Account | Allowed | Refused |
+| --- | --- | --- |
+| `secadmin` | Login | `sudo` without a password |
+| `operator` | Login, `sudo systemctl status mobius` and `status nginx`, tunnel to Grafana `:3000` | `sudo cat /etc/shadow`, `sudo systemctl restart nginx`, tunnel to `:7579`, `:1880`, `:3306`, shell from the pager |
+| `auditor` | Login, `/var/log/auth.log`, `journalctl -u ssh`, tunnel to Grafana `:3000` | `sudo -l`, `mobius-secret.json`, `platform.key`, tunnel to `:7579`, `:1880`, `:3306` |
+
+The tunnel limit is a `Match Group operator,auditor` block with `PermitOpen` in the SSH drop-in (`deploy/platform/bootstrap.sh`). `sudo systemctl restart mobius` was not tested. Evidence: `.local/evidence/lab4-roles-2026-12-30/`.
 
 **Lab 5.** `verify-platform.py` 14 of 14. N3: `Csensor02` reading `sensor01/config/la` gets `403 / 4103`, and so do `Csensor02b`, `Cdashboard`, `Cbridge` and `Chacker`; `Csensor01` gets `200 / 2000`. N4: `Chacker` reading `sensor01/telemetry/la` gets `403 / 4103`. nginx does not accept sensor certificates, so N3 and N4 were sent on the VM itself, to Mobius on `127.0.0.1:7579`. Evidence of N3: `.local/evidence/lab5-config-2026-12-30/`. The `telemetry-rate-sub` subscriptions deliver 12 to 13 notifications a minute for each sensor (`platform_rate`).
 

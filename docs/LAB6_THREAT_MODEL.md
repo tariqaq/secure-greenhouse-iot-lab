@@ -12,7 +12,7 @@ The system separates six trust boundaries:
 1. **Physical Device Location (`TB1`)**: ESP32-S3 firmware as `sensor01` (`1.0`), DHT22 and DHT11 (`E3`), board flash with key, certificate and Wi-Fi password (`D1`), USB setup PC (`E5`). Flash encryption and Secure Boot are off.
 2. **Windows Host Gateway (`TB2`, `192.168.56.1` / `192.168.137.1`)**: TLS relay (`10.0`, `src/relay.py`), Mosquitto mTLS broker (`:8883`), MQTT to oneM2M bridge (`src/bridge.py`), Python simulators (`9.0`, `sensor02b`; `sensor01` outside `ESP32` mode), Windows log shipper, Control Panel (`127.0.0.1:8788`, `8.0`), laptop archive (`D6`), PKI CA (`.local/pki/`).
 3. **Ubuntu Server VM Platform & Monitoring (`TB3`, `192.168.56.10`)**: nginx mTLS reverse proxy (`:8443`), Mobius 3.0.1 CSE (`*:7579`, UFW-blocked externally), MySQL (`127.0.0.1:3306`), Ubuntu log shipper, and Docker monitoring stack (Node-RED `127.0.0.1:1880`, Grafana `127.0.0.1:3000`, internal InfluxDB `influxdb:8086`).
-4. **Admin / Operator (`TB4`)**: Named accounts (`secadmin`, `operator`, `auditor`). VM SSH (`:22`) is key-only and restricted to the `sudo` group, so `operator` and `auditor` have no SSH login; monitoring UIs are bound to `127.0.0.1` and reached over SSH tunnels.
+4. **Admin / Operator (`TB4`)**: Named accounts (`secadmin`, `operator`, `auditor`). VM SSH (`:22`) is key-only for `sudo`, `operator` and `auditor`; the last two may only open a tunnel to Grafana (since 30 December 2026); monitoring UIs are bound to `127.0.0.1` and reached over SSH tunnels.
 5. **Hotspot IoT Network (`TB5`, `192.168.137.0/24`)**: Windows mobile hotspot of the laptop (`11.0`), WPA2/WPA3. The board's default gateway is the laptop.
 6. **Internet (`TB6`)**: Public NTP servers (`E4`).
 

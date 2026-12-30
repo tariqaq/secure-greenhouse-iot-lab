@@ -78,6 +78,8 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Web app: zone B marked everywhere as virtual simulator data, bold "ESP32", 3D view with a drawn virtual sensor for zone B and the DHT11 as backup check of the DHT22 (30 December 2026).
 - [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`) and exports the Lab 6 PDF.
 - [x] Threat model opened in OWASP Threat Dragon 2.6.2, missing labels added (30 December 2026).
+- [x] Lab 4: own SSH key for `secadmin`, `operator` and `auditor`, tunnel limited to Grafana, roles tested (30 December 2026).
+- [ ] Lab 4: set a sudo password for `secadmin` (by hand, on the VM).
 - [x] Lab 5: `config` container and own ACP for `sensor01` and `sensor02b`, N3 of the sheet tested (30 December 2026).
 - [ ] Scan the laptop from a second device on the hotspot.
 - [x] Presentation PDF exported again with the ESP32 pictures (30 December 2026).

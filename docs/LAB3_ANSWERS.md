@@ -178,4 +178,5 @@ Evidence: `.local/evidence/esp32-2026-12-30/`.
   | Version 4 sent again | `ERR rollback: version 4 is not newer than 4` |
 
   Evidence: `.local/evidence/esp32-2026-12-30/lab3-signed-board-update.json`. Limit: without Secure Boot, a person with the board can still flash any firmware with esptool over USB.
-- **Open:** `ca.key` is on the gateway laptop; the board and the simulator both hold a valid `sensor01` certificate; flash encryption and Secure Boot are off; the USB serial commands need no login.
+- **Accepted by Tariq on 30 December 2026:** flash encryption and Secure Boot stay off, and `ca.key` stays on the gateway laptop (encrypted). For field use both have to change.
+- **Open:** the board and the simulator both hold a valid `sensor01` certificate; the USB serial commands need no login.
