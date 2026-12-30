@@ -112,7 +112,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - `G01` stays at 8, because the setup package with unencrypted keys stays on the laptop (user decision, 25 December).
 - The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. On 30 December the JSON was opened in Threat Dragon 2.6.2. It loaded, but every element had the default name, because the display labels were missing. Labels, line routes and threat numbers were added; risk values did not change. The diagram and the report show all 21 threats (`.local/evidence/lab6-threat-dragon-2026-12-30/`).
 - `G15` to `G21`: Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). `G20` stays at 15 (High).
-- `G03` (Amjad), `G04` and `G14` (Dasuki) and `G13` (Tariq): Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+- `G03` (Amjad), `G04`, `G07` and `G14` (Dasuki), `G09` (Fadhil) and `G13` (Tariq): Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 
 ### VM settings (user instruction, 23 Dec 2026)
 

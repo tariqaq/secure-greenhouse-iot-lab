@@ -90,7 +90,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - `SR-13`: the test with a heated or cooled real sensor was dropped (decision of Tariq, 30 December 2026). The rule is tested with crafted readings only.
 - [ ] Test on the real board: hotspot turned off and on during operation.
 - [x] `G03` (Amjad), `G04` and `G14` (Dasuki), `G13` (Tariq): Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
-- [ ] Review `G07` and `G09` for the relay on the hotspot.
+- [x] `G07` (Dasuki) and `G09` (Fadhil) for the relay on the hotspot: reviewed by the risk owners on 30 December 2026, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->
