@@ -37,6 +37,8 @@ services:
       - ./settings.js:/data/settings.js:ro
       - ${DASHBOARD_PKI_DIR}:/pki:ro
       - /var/log/nginx:/logs/nginx:ro
+    # Group adm of the VM: may read the nginx log, which others may not
+    group_add: ["4"]
     networks: [private, egress]
   grafana:
     image: grafana/grafana:11.4.0

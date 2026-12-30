@@ -297,11 +297,12 @@ class ScriptTests(unittest.TestCase):
                 (".local/pki/revoked.crl", "/etc/greenhouse/pki/revoked.crl"),
                 ("deploy/platform/nginx.conf", "/etc/nginx/conf.d/greenhouse.conf"),
                 ("deploy/platform/grub-greenhouse.cfg", "/etc/default/grub.d/99-greenhouse.cfg"),
+                ("deploy/platform/journald-greenhouse.conf", "/etc/systemd/journald.conf.d/99-greenhouse.conf"),
                 ("deploy/platform/greenhouse-logshipper.service", "/etc/systemd/system/greenhouse-logshipper.service"),
             )) + ")"
         code, out = functions(f"(VmApplyScript {files} 'stamp') -join [char]10")
         self.assertEqual(code, 0, out)
-        for part in ("nginx -t", "update-grub", "docker compose restart nodered", "systemctl daemon-reload",
+        for part in ("nginx -t", "update-grub", "docker compose restart nodered", "systemctl daemon-reload", "systemctl restart systemd-journald",
                      "/var/backups/greenhouse-sync/etc_nginx_conf.d_greenhouse.conf.bak-stamp"):
             self.assertIn(part, out)
         self.assertNotIn("restart grafana", out)

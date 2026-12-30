@@ -814,6 +814,8 @@ function VmFiles {
     $map += , @('.local\pki\revoked.crl', '/etc/greenhouse/pki/revoked.crl')
     $map += , @('deploy\platform\nginx.conf', '/etc/nginx/conf.d/greenhouse.conf')
     $map += , @('deploy\platform\grub-greenhouse.cfg', '/etc/default/grub.d/99-greenhouse.cfg')
+    $map += , @('deploy\platform\logrotate-greenhouse', '/etc/logrotate.d/greenhouse')
+    $map += , @('deploy\platform\journald-greenhouse.conf', '/etc/systemd/journald.conf.d/99-greenhouse.conf')
     foreach ($name in @('greenhouse-backup.service', 'greenhouse-backup.timer')) { $map += , @("deploy\monitoring\$name", "/etc/systemd/system/$name") }
     $map += , @('.local\backup\backup.crt', '/etc/greenhouse/backup.crt')
     $map += , @('src\logshipper.py', '/opt/greenhouse-logshipper/logshipper.py')
@@ -875,6 +877,7 @@ function VmApplyScript($Files, [string]$Stamp) {
     }
     $names = @($Files | ForEach-Object { $_.Local })
     if ($names -match 'grub-greenhouse\.cfg$') { "update-grub >/dev/null 2>&1 || { echo 'FAIL update-grub failed'; fail=1; }" }
+    if ($names -match 'journald-greenhouse\.conf$') { "systemctl restart systemd-journald || { echo 'FAIL the journal did not restart'; fail=1; }" }
     if ($names -match 'greenhouse-logshipper\.service$') { 'systemctl daemon-reload || fail=1' }
     if ($names -match 'greenhouse-backup\.(service|timer)$') {
         'systemctl daemon-reload || fail=1'
