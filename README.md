@@ -15,7 +15,7 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
   <img src="docs/img/architecture-light.svg" alt="Sensors, Mosquitto and the bridge on the Windows laptop, nginx and Mobius on the Ubuntu VM, with Node-RED and Grafana for monitoring" width="100%">
 </picture>
 
-1. Two sensors publish readings to **Mosquitto** over mutual TLS. Both are Python simulators, and a real ESP32-S3 (DHT22 and DHT11) can replace `sensor01` with the `ESP32` switch. It connects over the laptop hotspot through a relay that does not decrypt. An ACL limits each sensor to its own topic.
+1. Two sensors publish readings to **Mosquitto** over mutual TLS. Both are Python simulators, and a real ESP32-S3 (DHT22 and DHT11) can replace `sensor01` with the `ESP32` switch. It connects over the laptop hotspot through a relay that does not decrypt, accepts only the board and gives it the time. An ACL limits each sensor to its own topic.
 2. The **bridge** validates every JSON payload and forwards it over HTTPS with its own certificate.
 3. **nginx** checks that the certificate matches the oneM2M origin, then passes the request to **Mobius**, which stores it in MySQL.
 4. **Node-RED** reads the security events and raises alerts. **Grafana** and the **Control Panel** show them.
@@ -24,8 +24,10 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 
 | Layer | Control |
 |---|---|
-| Device identity | X.509 certificate for each device, 90-day CRL, tested revocation |
+| Device identity | X.509 certificate for each device and simulator, 90-day CRL, tested revocation |
+| ESP32 board | PIN for USB commands, relay limited to the address of the board |
 | MQTT | Mutual TLS on 8883 only, one ACL entry per device, plain 1883 closed |
+| Old data | The bridge refuses old, future or repeated readings |
 | Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs |
 | Server | UFW allows only 22 and 8443 from the laptop, SSH keys only, fail2ban |
 | Overload | Limits in Mosquitto, the bridge, nginx and the containers |
@@ -133,6 +135,6 @@ This prints the plan without changing anything. See the [setup guide](docs/REPRO
 
 ## Status
 
-Labs 1 to 7 are built; some lab sheet items are only partly met ([lab audit](docs/LAB_AUDIT_REPORT.md)). The ESP32-S3 with a DHT22 and a DHT11 sensor runs as `sensor01` since 30 December 2026. Open: a test with a disturbed real sensor (`SR-13`), and the cardboard enclosure is not built yet.
+Labs 1 to 7 are built; some lab sheet items are only partly met ([lab audit](docs/LAB_AUDIT_REPORT.md)). The ESP32-S3 with a DHT22 and a DHT11 sensor runs as `sensor01` since 30 December 2026. Secure Boot and flash encryption are off by decision; a real installation would need both and a locked enclosure. Open: the demo attack commands are still in the board firmware behind the PIN, a test with a disturbed real sensor (`SR-13`), and the cardboard enclosure is not built yet.
 
 Private keys, passwords, course material and raw captures are not in this repository.

@@ -108,7 +108,7 @@ CHECK_IDS = tuple(item["id"] for item in CHECK_CATALOG)
 
 
 def sensor_cert_name(pki_dir) -> str:
-    """Certificate of the virtual sensor01. Older key packages have only the shared one."""
+    """Certificate of the virtual sensor01. Older key packages have only sensor01, revoked on 30 December 2026."""
     pki = Path(pki_dir)
     own = all((pki / f"sensor01-sim.{ext}").is_file() for ext in ("crt", "key"))
     return "sensor01-sim" if own else "sensor01"

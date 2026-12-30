@@ -26,7 +26,7 @@ Baseline finding **F5** (unhardened platform host, exposed services, default acc
 ```mermaid
 flowchart LR
     subgraph Z1["Zone 1: Sensor / Device Zone (Host-Only 192.168.56.1)"]
-        S1["sensor01: simulator, or ESP32-S3 via hotspot and relay :18883 (CN=sensor01)"]
+        S1["sensor01: simulator (CN=sensor01-sim), or ESP32-S3 via hotspot and relay :18883 (CN=sensor01)"]
         S2["sensor02b (EC P-256 cert CN=sensor02b)"]
     end
 
@@ -70,12 +70,12 @@ flowchart LR
 
 | Role | Identity Type | Gateway / Platform Linux (VM `192.168.56.10`) | MQTT Broker (`deploy/broker/acl`) | Mobius oneM2M CSE (`provision_resources.py`) | Monitoring / Dashboard (`Lab 7`) |
 | --- | --- | --- | --- | --- | --- |
-| **Sensor Device** (`sensor01`, `sensor02b`) | Unique EC P-256 X.509 cert (`CN=sensor01`, `CN=sensor02b`) | No OS account / no login | `topic write greenhouse/<device>/telemetry` only | No direct CSE access (blocked by nginx CN allow-list) | None |
+| **Sensor Device** (`sensor01`, `sensor02b`) | Unique EC P-256 X.509 cert (`CN=sensor01`, `CN=sensor01-sim`, `CN=sensor02b`) | No OS account / no login | `topic write greenhouse/<device>/telemetry` only (`sensor01-sim`: that of `sensor01`) | No direct CSE access (blocked by nginx CN allow-list) | None |
 | **Bridge Service** (`bridge`) | EC P-256 X.509 cert (`CN=bridge`) | Runs on Windows Host (`192.168.56.1`) under Control Panel, with the normal rights of the signed-in user (25 December 2026); optional hardened VM unit authored in `deploy/platform/install-bridge.sh` (`User=greenhouse-bridge`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`) | `topic read greenhouse/+/telemetry` | `Cbridge`: `acop=1` (CREATE only) on `/Mobius/sensor*/telemetry` via `/Mobius/telemetry-acp` | None |
 | **Log Shipper** (`logshipper`) | EC P-256 X.509 cert (`CN=logshipper`) | Dedicated unprivileged Linux user `logshipper` (`/usr/sbin/nologin`) via `greenhouse-logshipper.service` | `topic write secmon/+/events` | No CSE access | Feeds Node-RED -> InfluxDB |
 | **Dashboard Service** (`dashboard`) | EC P-256 X.509 cert (`CN=dashboard`) | No OS login | `topic read greenhouse/+/telemetry`, `topic read secmon/#` | `Cdashboard`: `acop=34` (RETRIEVE + DISCOVER) on telemetry containers & `/Mobius/grpLatest` | Reads telemetry & security streams |
 | **Operator** (`operator`) | Named Linux & Grafana user (`operator`) | Scoped sudo only (`/usr/bin/systemctl status mobius, status nginx, restart mobius`); SSH login with its own key, tunnel to Grafana only | None | Indirect read-only via Dashboard | Grafana **Viewer** (`200` read, `403` edit) |
-| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users; each has its own SSH key; EC P-256 `CN=admin` cert | `sudo` group (`AllowGroups sudo` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
+| **Platform / Security Admin** (`secadmin`, `labadmin`) | Named Linux users; each has its own SSH key; EC P-256 `CN=admin` cert | `sudo` group (allowed by `AllowGroups` in sshd); manages UFW, nginx, PKI/CRL, Mobius | Manages `secure.conf`, `acl`, CRL | `Cadmin` (+ sealed `superUser`): `acop=63` (all) in `pv` and `pvs` of `admin-acp` & `telemetry-acp` | Grafana **Admin**; Node-RED `adminAuth` editor |
 | **Auditor** (`auditor`) | Named Linux & Grafana user (`auditor`) | Groups `adm,systemd-journal` (read logs only); `sudo -l` **explicitly refused**; SSH login with its own key, tunnel to Grafana only | None | Reviews ACPs via admin/audit exports | Grafana **Viewer** (security panels) |
 
 ### 1.4 Minimised / Disabled Services & SBOM (Part D)

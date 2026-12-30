@@ -109,7 +109,7 @@ The 3D view sent packets on a timer (every 2.1 s for each sensor and 2.6 s for t
 - `stage`: `broker`, `bridge`, `platform`, `host`, `alert`
 - `verdict`: `accepted`, `denied`, `failed` (reading not delivered), `alert`
 - `lane`: `sensor01`, `sensor02b`, `uplink` or `external`
-- `reason`: `ACL denied`, `No certificate`, `Unknown CA`, `Certificate revoked`, `Certificate rejected`, `TLS failed`, `Invalid reading`, `Rate limit`, `Not delivered`, `Origin mismatch`, `Access denied`, `SSH login failed`, `Firewall blocked`, `Address banned`, or the alert rule
+- `reason`: `ACL denied`, `No certificate`, `Unknown CA`, `Certificate revoked`, `Certificate rejected`, `TLS failed`, `Invalid reading`, `Old reading`, `Rate limit`, `Not delivered`, `Origin mismatch`, `Access denied`, `SSH login failed`, `Firewall blocked`, `Address banned`, or the alert rule
 - `/api/state` gains `event_totals`: accepted, denied and failed for each stage, and the rate over the last 10 s.
 - `detail` never holds a payload, key or password.
 - Under load the server joins equal events within 100 ms into one with `count` above 1. Totals stay exact.

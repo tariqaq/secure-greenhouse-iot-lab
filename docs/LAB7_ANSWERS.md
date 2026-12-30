@@ -28,9 +28,11 @@ Seconds from the start of the attack to the alert on the Control Panel, measured
 | A4 | oneM2M origin mismatch | 1.7 s |
 | A5 | ACP change | 0.49 s |
 | A6 | The board sends 99.9 °C | 0.06 s (also raises `sensor-mismatch`) |
-| A7 | SSH failed logins | Not repeated: fail2ban would block the laptop |
+| A7 | SSH failed logins | 6 tries as `attacker_lab7` from the laptop, the first at 19:01:31.1 (local time). `brute-force` alert at 19:01:32 (5 failures in 60 s); `fail2ban` banned `192.168.56.1` at 19:01:32.751, about 1.6 s after the first try. A one-time timer on the VM lifted the ban at 19:02:16; afterwards no address was banned and SSH worked. The protection was never switched off |
 
 Defense Checks passed 10 of 10 with the board connected.
+
+The A2, A3 and A6 attacks from the board were repeated later the same day with firmware `greenhouse-5`: writing to the other topic was denied by the ACL and raised `brute-force`; the flood was cut by the rate limit and raised `rate-anomaly` (615 messages/min); the fake reading raised `implausible-value` and `sensor-mismatch`.
 
 Node-RED now has seven alert rules: `brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`, `disk-full`, `sensor-mismatch` and `sensor-stale`.
 

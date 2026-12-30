@@ -40,7 +40,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 | **G16** | Faked or blocked time | 1×3 = 3 (Very Low) | Time from the relay. The answer is not signed. |
 | **G17** | USB serial commands | 1×4 = 4 (Very Low) | PIN. `esptool` goes around it; demo attack commands stay until after the demo. |
 | **G18** | Board and simulator not told apart | 1×3 = 3 (Very Low) | Certificate `sensor01-sim`. The board address in the broker log is that of the relay. |
-| **G19** | Old readings sent again | 1×3 = 3 (Very Low) | 60 s window, no repeats. An authorised sensor can still invent values. |
+| **G19** | Old readings sent again | 1×3 = 3 (Very Low) | 60 s window, no repeats; kept in memory, so after a bridge restart a replay younger than 60 s passes once. An authorised sensor can still invent values. |
 | **G20** | Own firmware flashed over USB | 3×5 = 15 (High) | Unchanged. Secure Boot and flash encryption are supported but off by decision of Tariq: eFuses cannot be undone and there is one board. |
 | **G21** | Silent sensor | 1×3 = 3 (Very Low) | `sensor-stale` runs. |
 
@@ -59,7 +59,7 @@ Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G1
 
 | Baseline / MTSFB Control | Control Objective | Compliance Status | Verified Evidence Pointer |
 |---|---|---|---|
-| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Partly** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md`; the zone A simulator has its own certificate `sensor01-sim`, the board keeps `sensor01` |
+| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Yes** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md`; the zone A simulator has its own certificate `sensor01-sim`, the board keeps `sensor01`; the old simulator certificate is revoked |
 | **M2** (Controls 4, 6) | MQTT mTLS `:8883`; plaintext `:1883` closed | **Compliant** | `deploy/broker/secure.conf`, `.local/evidence/lab3-broker/verify-mqtt.json`, `lab3_tls.pcapng`, `nmap-gateway.txt` |
 | **M3** (Controls 1, 3) | Per-device least-privilege broker ACLs & validation | **Compliant** | `deploy/broker/acl`, `verify-mqtt.json`, `src/bridge.py`, `tests/test_bridge.py` |
 | **M4** (Control 9) | Signed updates & persistent anti-rollback | **Partly** | `src/updater.py`, `.local/evidence/lab3-broker/updater-live.json`, `tests/test_updater.py`; board: `scripts/update_esp32.py`, tested 30 December 2026; no Secure Boot |

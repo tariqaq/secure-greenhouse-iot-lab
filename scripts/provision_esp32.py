@@ -114,11 +114,13 @@ class Board:
         raise SystemExit(f'no "{start}" from the board')
 
     def status(self):
-        self.command('status')
-        try:
-            status = json.loads(self.expect('STATUS ')[len('STATUS '):])
-        except ValueError:
-            status = None
+        for _ in range(3):  # the USB line can lose a character
+            self.command('status')
+            try:
+                status = json.loads(self.expect('STATUS ')[len('STATUS '):])
+                break
+            except ValueError:
+                status = None
         if not isinstance(status, dict):
             raise SystemExit('the board sent an unreadable status')
         mac = str(status.get('mac', '')).lower()

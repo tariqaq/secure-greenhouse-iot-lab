@@ -76,7 +76,10 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Lab 5A: bulb exercise, Newman run and Part F table on a throwaway VM (30 December 2026). Never loosen the project Mobius for it.
 - [x] Lab 1: missing screenshots, Wireshark capture and full scans recreated on the throwaway VM (30 December 2026).
 - [x] Web app: zone B marked everywhere as virtual simulator data, bold "ESP32", 3D view with a drawn virtual sensor for zone B and the DHT11 as backup check of the DHT22 (30 December 2026).
-- [ ] Team agrees the proposed threats `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`) and exports the Lab 6 PDF.
+- [x] Fixes for `G15` to `G19`, approved by Tariq, live tested: relay accepts only the board, time from the relay, USB PIN, own simulator certificate `sensor01-sim` with the old one revoked, bridge refuses old readings; firmware `greenhouse-5` (30 December 2026, see `STATE.md`).
+- [x] Lab 7 A7 (SSH) repeated: `fail2ban` ban after about 1.6 s, lifted by a timer on the VM (30 December 2026).
+- [ ] Team agrees the values and owners of `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`) and then exports the Lab 6 submission PDF.
+- [ ] Remove the demo attack commands from the firmware after the demo.
 - [x] Threat model opened in OWASP Threat Dragon 2.6.2, missing labels added (30 December 2026).
 - [x] Lab 4: own SSH key for `secadmin`, `operator` and `auditor`, tunnel limited to Grafana, roles tested (30 December 2026).
 - [x] Lab 4: sudo password for `secadmin` set (30 December 2026).

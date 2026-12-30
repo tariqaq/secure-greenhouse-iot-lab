@@ -27,9 +27,9 @@
 1. **Contain:** turn `ESP32` mode off in the Control Panel (this closes the relay).
 2. **Revoke:** `.\.local\Scripts\python.exe scripts\manage_crl.py --revoke sensor01-esp32`, then launcher **Start** (deploys the list).
 3. If the board is lost, change the hotspot password: the board flash holds it unencrypted.
-4. **Recover:** send `newkey` on the serial port, run `scripts\provision_esp32.py cert`, then reboot the board.
+4. **Recover:** send `newkey` on the serial port (first `unlock <PIN>`; `scripts\provision_esp32.py showpin` shows the PIN), run `scripts\provision_esp32.py cert` (the scripts unlock by themselves), then reboot the board. If the Windows account is lost, so is the PIN: erase the board and set it up again.
 
-Keep `user sensor01` in the broker ACL: the simulator uses it too. Behind the relay, Mosquitto sees the laptop address; the relay output is the only record of the board address. An ACP on Mobius can be restored only by the sealed superuser, because Mobius refuses the change by `Cadmin`.
+Keep `user sensor01` in the broker ACL: the board uses it. The zone A simulator has its own certificate `sensor01-sim` and ACL entry and is revoked on its own (`--revoke sensor01-sim`). The old simulator certificate `sensor01` was revoked on 30 December 2026. Behind the relay, Mosquitto sees the laptop address; the relay output is the only record of the board address. An ACP on Mobius can be restored only by the sealed superuser, because Mobius refuses the change by `Cadmin`.
 
 Board revocation drill: done on 30 December 2026 with the real board. Certificate revoked and list deployed; Mosquitto refused the board from 02:57:57 (last reading 02:57:47), `sensor02b` kept sending. New key made on the board, new certificate installed, first reading at 02:58:42. Recovery took 8 s, counted from the start of the key change. The revoked certificate stays on the list.
 

@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
    - Installs Eclipse Mosquitto (`C:\Program Files\mosquitto\`) if missing.
    - Creates scoped Windows Firewall rule `GreenhouseLab-MQTT-HostOnly` allowing TCP `8883` strictly from `192.168.56.0/24` to `192.168.56.1` (and auto-creates/configures the VirtualBox Host-Only adapter at `192.168.56.1/24` if missing).
    - Does not edit the Windows `hosts` file: clients connect to `192.168.56.1`, which is in the broker certificate's SAN together with `gw.greenhouse.lab`.
-   - Generates a fresh EC P-256 PKI (`scripts/generate_pki.py`, with `SubjectKeyIdentifier`, `AuthorityKeyIdentifier`, `KeyUsage`, and certificate inventory locations) and a 90-day CRL that revokes `sensor02` (`scripts/manage_crl.py --revoke sensor02`) in `.local/pki/` (refuses to overwrite if `.local/pki/ca.crt` already exists).
+   - Generates a fresh EC P-256 PKI (`scripts/generate_pki.py`, with `SubjectKeyIdentifier`, `AuthorityKeyIdentifier`, `KeyUsage`, and certificate inventory locations) and a 90-day CRL that revokes `sensor02` (`scripts/manage_crl.py --revoke sensor02`) in `.local/pki/` (refuses to overwrite if `.local/pki/ca.crt` already exists). The zone A simulator gets the certificate `sensor01-sim`; the name `sensor01` is for the ESP32 board (`scripts/provision_esp32.py`).
    - Deploys `deploy/broker/secure.conf` (`tls_version tlsv1.2`, `per_listener_settings true`) and `deploy/broker/acl` via `scripts/configure-secure-broker.ps1` (mTLS `8883` only; port `1883` closed).
    - `src/bridge.py` (`Cbridge`) runs on the **Windows Host** (`192.168.56.1`) under `src/control_panel/server.py`, bridging local Mosquitto `:8883` to VM nginx `https://192.168.56.10:8443/Mobius` (an optional hardened Linux systemd template `deploy/platform/install-bridge.sh` is also provided for headless Linux deployments).
 
@@ -85,6 +85,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
    - Confirms `1883` closed, `8883` open, `8443` open, `7579` blocked externally, Grafana tunnel `3000`, Node-RED tunnel `1880`, and Control Panel `8788` reachable, and runs the offline Python unit test suite (`tests/`). The phase ends with an error when a check or a test fails.
 
 The script starts the panel and tunnel for this computer only.
+
+The ESP32 board is optional and not part of these phases. Flash or update its firmware (not in this repository), provision it with `scripts\provision_esp32.py setup`, then run `scripts\provision_esp32.py pin` once. The USB tools need a Python with pyserial. Details: `share/SETUP.md`.
 
 ---
 

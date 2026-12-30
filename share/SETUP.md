@@ -78,11 +78,18 @@ The file holds the password as text. Keep the stick away from the laptop. To use
 
 A real ESP32-S3 with a DHT22 (GPIO 4) and a DHT11 (GPIO 5) can replace the simulated `sensor01`. It is set up only on the original laptop: the certificate is signed with the CA key, which is not in the shared package, and the board firmware is not in this repository.
 
-1. Turn on the Windows mobile hotspot, band 2.4 GHz. It needs internet access, because the board gets its time from NTP.
-2. Connect the board over USB. Install the serial library once with `.\.local\Scripts\python.exe -m pip install pyserial`, then run `.\.local\Scripts\python.exe scripts\provision_esp32.py setup` in the `iotproject` folder. Other commands: `status`, `wifi`, `cert`, `monitor`.
-3. Click **Start**, then turn on the `ESP32` switch in the Control Panel.
+1. Turn on the Windows mobile hotspot, band 2.4 GHz. The board gets its time from the laptop, not from the internet.
+2. Connect the board over USB. The USB tools need a Python with pyserial. Install it once in the `iotproject` folder with `.\.local\Scripts\python.exe -m pip install pyserial`.
+3. Flash the firmware, or send a signed update with `scripts\update_esp32.py`. The firmware must be `greenhouse-5` or newer.
+4. Provision the board: `.\.local\Scripts\python.exe scripts\provision_esp32.py setup`.
+5. Once, set the PIN for the USB commands: `.\.local\Scripts\python.exe scripts\provision_esp32.py pin`.
+6. Click **Start**, then turn on the `ESP32` switch in the Control Panel.
 
-The launcher runs the relay `src\relay.py` only on a laptop with `.local\pki\sensor01-esp32.crt`. The relay listens only while the `ESP32` switch is on and does not decrypt. If the board is lost, revoke it with `.\.local\Scripts\python.exe scripts\manage_crl.py --revoke sensor01-esp32` and click **Start**. The board has no flash encryption, so a person with the board can read its key and the hotspot password.
+Other commands of `provision_esp32.py`: `status`, `wifi`, `cert`, `showpin`, `monitor`.
+
+**PIN.** `pin` sets a random 8-digit PIN on the board and keeps it encrypted (Windows DPAPI) in `.local\pki\esp32_pin.enc`. The USB scripts unlock the board by themselves; `showpin` shows the PIN. By hand, send `unlock` and the PIN. The board locks again 10 minutes after the last command and after a restart. Only `status`, `stop` and `unlock` work without it. After 5 wrong PINs it waits 60 s. The web panel never asks for it. If the Windows account is lost, the PIN is lost too, and the board must be erased and set up again. `esptool` goes around the PIN.
+
+The launcher runs the relay `src\relay.py` only on a laptop with `.local\pki\sensor01-esp32.crt`. The relay listens only while the `ESP32` switch is on and does not decrypt the MQTT traffic. It also gives the board the time, on the same port; this answer is not signed. It accepts only the MAC address in `.local\esp32_mac.txt`, which `provision_esp32.py` writes when it reads the board status. Without the file it accepts every address. If the board is lost, revoke it with `.\.local\Scripts\python.exe scripts\manage_crl.py --revoke sensor01-esp32` and click **Start**. Secure Boot and flash encryption are off, so a person with the board can read its key and the hotspot password.
 
 ## Every setting
 
@@ -223,11 +230,13 @@ Click **Check** first.
 | `UNPROTECTED PRIVATE KEY FILE` | Use an NTFS drive and run the setup again |
 | Stop says that a program is still running | Close the program that the message names, then click Stop again |
 | Port 8788, 3000 or 1880 is in use | Close the other program |
-| Certificate errors | Check the Windows clock. The certificates in the shared package end in June 2027, its CRL on 22 March 2027. For a newer CRL, put the new `revoked.crl` in `iotproject\.local\pki` and click Start |
+| `Old reading` in the Control Panel | The bridge refuses a reading older than 60 s, more than 10 s in the future, or not newer than the last accepted one of that sensor. Check the Windows clock |
+| Certificate errors | Check the Windows clock. The certificates in the shared package end in June 2027, its CRL in March 2027. For a newer CRL, put the new `revoked.crl` in `iotproject\.local\pki` and click Start |
 
 ## Good to know
 
 - The keys in the Drive ZIP files are not encrypted. **Start** encrypts your copy.
+- The zone A simulator uses the certificate `sensor01-sim`. An `iotproject.zip` from before 30 December 2026 does not have it; the simulator then uses the older `sensor01` certificate, which still works with the revocation list of that package.
 - Everyone who uses the Drive files has the same keys. Run the lab only on your own laptop.
 - The CA private key is not included, so you cannot issue or revoke certificates. Ask the owner.
 - Your readings and changes stay on your laptop. Nothing syncs back.
