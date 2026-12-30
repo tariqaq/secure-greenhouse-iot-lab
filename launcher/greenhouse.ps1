@@ -320,6 +320,8 @@ function RotateBrokerLog {
             Where-Object { $_.Name -match '^mosquitto-(\d{8}-\d{6})\.log\.gz$' -and [string]::CompareOrdinal($Matches[1], $limit) -lt 0 } |
             Remove-Item -ErrorAction SilentlyContinue
         if (-not (Test-Path -LiteralPath $BrokerLog) -or -not (LogDue)) { return }
+        # Mosquitto creates its log for SYSTEM only: Administrators may change that, but cannot write to it yet
+        if (IsAdmin) { & icacls $BrokerLog /grant '*S-1-5-32-544:F' /Q | Out-Null }
         # Others may only read while it is open here, so no line is lost between the copy and the emptying
         try { $log = [IO.File]::Open($BrokerLog, 'Open', 'ReadWrite', 'Read') }
         catch [UnauthorizedAccessException] { Info 'The Mosquitto log is rotated only with administrator rights'; return }

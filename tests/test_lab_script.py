@@ -715,7 +715,8 @@ class UpdateTests(Base):
 class LogRotationTests(Base):
     def rotate(self, extra="", times=1):
         mocks = (f"$BrokerData='{self.tmp}';$BrokerLog='{self.tmp}\\mosquitto.log';$LabUser='{SID}';"
-                 "function icacls{$global:LASTEXITCODE=0};function Good($T){\"OK $T\"|Write-Host};"
+                 "function icacls{$global:LASTEXITCODE=0;\"ACL $args\"|Out-File '{self.tmp}\\acl.txt' -Append};".replace("{self.tmp}", str(self.tmp)) +
+                 "function IsAdmin{$true};function Good($T){\"OK $T\"|Write-Host};"
                  "function Warn($T){\"WARN $T\"|Write-Host};function Info($T){\"INFO $T\"|Write-Host};")
         code, out = functions(mocks + extra + "RotateBrokerLog;" * times)
         self.assertEqual(code, 0, out)
@@ -734,6 +735,8 @@ class LogRotationTests(Base):
             self.assertEqual(log.read_bytes(), b"")
             [archive] = self.archives()
             self.assertEqual(gzip.decompress(archive.read_bytes()), data)
+        # Mosquitto creates the log without rights for Administrators
+        self.assertIn(f"ACL {log} /grant *S-1-5-32-544:F", (self.tmp / "acl.txt").read_text("utf-16"))
 
     def test_a_small_new_log_stays_and_only_old_archives_are_deleted(self):
         log = self.tmp / "mosquitto.log"
