@@ -565,7 +565,17 @@ class RevocationListTests(Base):
         run = lambda script, *args: subprocess.run([sys.executable, str(ROOT / "scripts" / script), *args], cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(run("generate_pki.py").returncode, 0)
         pki = self.mine.parent
-        shutil.copy(pki / "sensor01.crt", pki / "sensor03.crt")
+        shutil.copy(pki / "sensor01-sim.crt", pki / "sensor03.crt")
+        # One missing certificate from the same CA: nothing else changes, and it is not overwritten
+        (pki / "sensor01-sim.crt").unlink(); (pki / "sensor01-sim.key").unlink()
+        before = {path.name: path.read_bytes() for path in pki.iterdir() if path.name != "inventory.json"}
+        self.assertEqual(run("generate_pki.py", "--issue", "sensor01-sim").returncode, 0)
+        self.assertNotEqual(run("generate_pki.py", "--issue", "sensor01-sim").returncode, 0)
+        self.assertEqual({name: (pki / name).read_bytes() for name in before}, before)
+        cert = x509.load_pem_x509_certificate((pki / "sensor01-sim.crt").read_bytes())
+        cert.verify_directly_issued_by(x509.load_pem_x509_certificate((pki / "ca.crt").read_bytes()))
+        self.assertEqual(cert.subject.rfc4514_string(), "CN=sensor01-sim")
+        self.assertIn(str(cert.serial_number), (pki / "inventory.json").read_text())
         for name in ("ca", "broker", "platform", "nobody", "../pki/sensor01"):
             self.assertNotEqual(run("manage_crl.py", "--revoke", name).returncode, 0, name)
         self.assertFalse(self.mine.exists())

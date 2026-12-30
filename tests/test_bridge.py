@@ -2,7 +2,7 @@ import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
-from src.bridge import RateLimiter, validate_payload, watch_connection
+from src.bridge import Freshness, RateLimiter, validate_payload, watch_connection
 
 class RateLimitTests(unittest.TestCase):
     def test_bucket_and_one_line_in_ten_seconds(self):
@@ -37,6 +37,20 @@ class ValidationTests(unittest.TestCase):
         for name, where, raw in cases:
             with self.subTest(name), self.assertRaises(ValueError):
                 validate_payload(where, raw, {"sensor01"})
+
+class FreshnessTests(unittest.TestCase):
+    def test_only_a_current_and_newer_reading_passes(self):
+        freshness = Freshness(clock=lambda: 1000.0)
+        reading = lambda ts, device="sensor01": {"device": device, "ts": ts}
+        freshness.check(reading(990))
+        freshness.check(reading(990))  # not stored, so it may be sent again
+        freshness.stored(reading(990))
+        for ts, device in ((990.5, "sensor01"), (940, "sensor02b"), (1010, "sensor02b")):
+            with self.subTest(ts=ts):
+                freshness.check(reading(ts, device))
+        for ts, reason in ((990, "repeated"), (989, "repeated"), (939, "old"), (1011, "future")):
+            with self.subTest(ts=ts), self.assertRaisesRegex(ValueError, reason):
+                freshness.check(reading(ts))
 
 class ConnectionTests(unittest.TestCase):
     def test_one_line_when_lost_back_or_refused(self):

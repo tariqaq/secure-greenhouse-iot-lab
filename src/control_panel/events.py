@@ -19,6 +19,7 @@ except ImportError:
 
 STAGES = ("broker", "bridge", "platform", "host", "alert")
 DEVICES = ("sensor01", "sensor02b")
+SIMULATOR = "sensor01-sim"  # certificate of the virtual sensor01
 SERVICES = ("bridge", "dashboard", "logshipper", "admin", "platform", "broker")
 BUFFER_SIZE = 500
 JOIN_SECONDS = 0.1
@@ -35,6 +36,8 @@ def clean(value, limit=120) -> str:
 
 def lane_of(name: str) -> str:
     """The lane for a verified certificate name."""
+    if name == SIMULATOR:
+        return "sensor01"
     if name in DEVICES:
         return name
     return "uplink" if name in SERVICES else "external"
@@ -209,7 +212,8 @@ class BrokerParser:
             if kind == "Denied":
                 return [event("broker", "denied", name or client, lane, "ACL denied", topic)]
             if self.TELEMETRY.fullmatch(topic):
-                return [event("broker", "accepted", name or client, lane)]
+                # The feed joins the stages of a reading by source, so this one is the device
+                return [event("broker", "accepted", lane if name == SIMULATOR else name or client, lane)]
         elif self.errors and (match := self.DISCONNECTED.match(text)):
             client, address = match.groups()
             return self._tls(address, self.names.get(client) if client != address else None)
@@ -230,6 +234,7 @@ class BrokerParser:
 INVALID_READING = ("invalid or unauthorised topic", "invalid JSON", "missing required fields",
                    "device does not match topic", "invalid numeric value", "invalid humidity or unit",
                    "invalid Unix timestamp")
+OLD_READING = ("old timestamp", "timestamp in the future", "repeated timestamp")
 
 
 def parse_bridge(line: str):
@@ -248,6 +253,8 @@ def parse_bridge(line: str):
     source, lane = (found.group(1), found.group(1)) if found else ("bridge", "uplink")
     if error in INVALID_READING:
         return event("bridge", "denied", source, lane, "Invalid reading", error)
+    if error in OLD_READING:
+        return event("bridge", "denied", source, lane, "Old reading", error)
     status = re.match(r"(\d{3}) (?:Client|Server) Error", error)
     if status:
         detail = f"HTTP {status.group(1)}"

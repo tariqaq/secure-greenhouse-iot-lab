@@ -1,15 +1,19 @@
 """Carries TCP bytes from the hotspot to the MQTT broker while the web app is in ESP32 mode.
 
 TLS stays between the board and the broker: this program holds no keys and reads no messages.
+It also tells the board the time. With .local/esp32_mac.txt only the board is accepted.
 """
 
 import argparse
 import asyncio
+import ctypes
 import json
 import socket
+import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 POLL = 1.0
 RETRY = 2.0  # between attempts to listen
@@ -19,6 +23,18 @@ IDLE = 90.0
 MAX_TOTAL = 4
 MAX_PER_CLIENT = 2
 TLS_HANDSHAKE = b"\x16"
+TIME_REQUEST = b"T"  # followed by 16 random bytes, which the answer repeats
+MAC_FILE = Path(__file__).resolve().parents[1] / ".local" / "esp32_mac.txt"
+MAC_CACHE = 10.0
+
+
+def arp_mac(address):
+    """The MAC address of an IPv4 neighbour as Windows knows it, or None."""
+    mac, size = (ctypes.c_ubyte * 6)(), ctypes.c_ulong(6)
+    target = ctypes.c_ulong(int.from_bytes(socket.inet_aton(address), sys.byteorder))
+    if ctypes.windll.iphlpapi.SendARP(target, 0, mac, ctypes.byref(size)) or size.value != 6:
+        return None
+    return bytes(mac).hex(":")
 
 
 def panel_mode(url):
@@ -48,13 +64,16 @@ async def pipe(reader, writer, seen):
 
 class Relay:
     def __init__(self, listen, port, broker, broker_port, mode_source, *, poll=POLL, retry=RETRY, check=CHECK,
-                 first_byte=FIRST_BYTE, idle=IDLE, max_total=MAX_TOTAL, max_per_client=MAX_PER_CLIENT, out=None):
+                 first_byte=FIRST_BYTE, idle=IDLE, max_total=MAX_TOTAL, max_per_client=MAX_PER_CLIENT, out=None,
+                 mac_file=None, lookup=arp_mac):
         self.listen, self.port = listen, port
         self.broker, self.broker_port = broker, broker_port
         self.mode_source = mode_source
         self.poll, self.retry, self.check = poll, retry, check
         self.first_byte, self.idle = first_byte, idle
         self.max_total, self.max_per_client = max_total, max_per_client
+        self.mac_file, self.lookup = mac_file, lookup
+        self.boards = {}  # (address, MAC) that matched -> valid until
         self.out = out or (lambda line: print(line, flush=True))
         self.open = False
         self.server = None
@@ -186,12 +205,45 @@ class Relay:
 
         task.add_done_callback(done)
 
+    async def is_board(self, address):
+        """True without a MAC file. A failed lookup counts as another device."""
+        if not self.mac_file:
+            return True
+        try:
+            wanted = self.mac_file.read_text("utf-8-sig").strip().lower()
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            return False
+        if time.monotonic() < self.boards.get((address, wanted), 0):
+            return True
+        try:
+            found = await asyncio.to_thread(self.lookup, address)
+        except Exception:
+            return False
+        if found != wanted:
+            return False
+        self.boards[address, wanted] = time.monotonic() + MAC_CACHE
+        return True
+
     async def serve(self, reader, writer, address):
         broker = None
         pipes = []
         try:
+            if not await self.is_board(address):
+                self.say("refused: not the board", "stranger")
+                return
             async with asyncio.timeout(self.first_byte):
                 first = await reader.read(1)
+                if first == TIME_REQUEST:
+                    nonce = await reader.readexactly(16)
+            if first == TIME_REQUEST:
+                writer.write(nonce + (time.time_ns() // 1_000_000).to_bytes(8, "big"))
+                async with asyncio.timeout(2):
+                    writer.close()
+                    await writer.wait_closed()
+                self.say(f"{address} asked for the time", "time", 10)
+                return
             if first != TLS_HANDSHAKE:
                 return
             try:
@@ -216,7 +268,7 @@ class Relay:
                     for stream in (broker, writer):
                         stream.close()
                         await stream.wait_closed()
-        except OSError:
+        except (OSError, EOFError):  # EOFError: a time request cut short
             pass
         finally:
             for task in pipes:
@@ -237,7 +289,8 @@ def main():
     args = parser.parse_args()
 
     async def start():
-        await Relay(args.listen, args.port, args.broker, args.broker_port, panel_mode(args.panel)).run()
+        await Relay(args.listen, args.port, args.broker, args.broker_port, panel_mode(args.panel),
+                    mac_file=MAC_FILE).run()
 
     try:
         asyncio.run(start())

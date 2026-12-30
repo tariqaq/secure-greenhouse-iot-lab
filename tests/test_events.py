@@ -51,6 +51,10 @@ class BrokerTests(unittest.TestCase):
                            "1797938241: Sending PUBACK to verify-sensor01 (m2, rc135)")
         self.assertEqual([(e["reason"], e["source"], e["lane"], e["detail"]) for e in out],
                          [("ACL denied", "sensor01", "sensor01", "greenhouse/sensor02/telemetry")])
+        # The simulator has its own certificate and shares the lane of sensor01
+        out = parse_broker(connected("sensor01", "sensor01-sim"), publish("Received", "sensor01", "greenhouse/sensor01/telemetry"),
+                           publish("Denied", "sensor01", "greenhouse/sensor02b/telemetry"))
+        self.assertEqual([(e["source"], e["lane"]) for e in out], [("sensor01", "sensor01"), ("sensor01-sim", "sensor01")])
         # A client id alone gives no lane
         out = parse_broker(publish("Denied", "sensor01", "greenhouse/sensor02b/telemetry"))
         self.assertEqual(out[0]["lane"], "external")
@@ -98,6 +102,9 @@ class OtherParserTests(unittest.TestCase):
         self.assertEqual(odd["verdict"], "failed")
         limited = events.parse_bridge("rejected or failed: rate limit exceeded, 12 dropped (device sensor01)")
         self.assertEqual((limited["reason"], limited["lane"], limited["detail"]), ("Rate limit", "sensor01", "12 dropped"))
+        for error in ("old timestamp", "timestamp in the future", "repeated timestamp"):
+            old = events.parse_bridge(f"rejected or failed: {error} (device sensor01)")
+            self.assertEqual((old["verdict"], old["reason"], old["lane"], old["detail"]), ("denied", "Old reading", "sensor01", error))
         self.assertIsNone(events.parse_bridge("Traceback (most recent call last):"))
 
     def test_platform(self):

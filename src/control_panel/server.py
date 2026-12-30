@@ -407,13 +407,14 @@ class ProcessManager:
         env["PYTHONUNBUFFERED"] = "1"
         ca = str(PKI_DIR / "ca.crt")
         if target == "sensor01":
+            cert = security_checks.sensor_cert_name(PKI_DIR)
             env.update({
                 "DEVICE_ID": "sensor01",
                 "MQTT_HOST": "192.168.56.1",
                 "MQTT_PORT": "8883",
                 "MQTT_CA": ca,
-                "MQTT_CERT": str(PKI_DIR / "sensor01.crt"),
-                "MQTT_KEY": str(PKI_DIR / "sensor01.key"),
+                "MQTT_CERT": str(PKI_DIR / f"{cert}.crt"),
+                "MQTT_KEY": str(PKI_DIR / f"{cert}.key"),
                 "INTERVAL_SECONDS": "5",
             })
             return [PYTHON_BIN, str(REPO_ROOT / "src" / "simulator.py")], env

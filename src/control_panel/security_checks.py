@@ -107,6 +107,13 @@ CHECK_CATALOG = [
 CHECK_IDS = tuple(item["id"] for item in CHECK_CATALOG)
 
 
+def sensor_cert_name(pki_dir) -> str:
+    """Certificate of the virtual sensor01. Older key packages have only the shared one."""
+    pki = Path(pki_dir)
+    own = all((pki / f"sensor01-sim.{ext}").is_file() for ext in ("crt", "key"))
+    return "sensor01-sim" if own else "sensor01"
+
+
 def list_checks() -> list[dict]:
     """Return a fresh copy of the security check catalog."""
     return [dict(item) for item in CHECK_CATALOG]
@@ -324,7 +331,7 @@ class SecurityCheckRunner:
     def _publish_for_event(
         self, client_id: str, topic: str, payload: str, passed_detail: str, **want
     ) -> tuple[bool, str]:
-        cert, key = self._cert_pair("sensor01")
+        cert, key = self._cert_pair(sensor_cert_name(self.pki_dir))
         mark = self._mark()
         state = self._mqtt_action(client_id, cert=cert, key=key, publishes=[(topic, payload)])
         if state == "unreachable":
@@ -373,7 +380,7 @@ class SecurityCheckRunner:
     def _run_acl_mismatch(self) -> tuple[bool, str]:
         return self._publish_for_event(
             "chk-acl", "greenhouse/sensor02b/telemetry", "acl-check", "blocked: ACL denied",
-            stage="broker", verdict="denied", reason="ACL denied", source="sensor01",
+            stage="broker", verdict="denied", reason="ACL denied", source=sensor_cert_name(self.pki_dir),
             detail="greenhouse/sensor02b/telemetry")
 
     def _run_origin_mismatch(self) -> tuple[bool, str]:
@@ -399,7 +406,7 @@ class SecurityCheckRunner:
                 "temperature": SPIKE_C,
                 "hum": 55.0,
                 "unit": "C",
-                "ts": int(time.time()),
+                "ts": time.time(),  # whole seconds could be older than the last simulator reading
             }
         )
         return self._publish_for_event(
@@ -407,7 +414,8 @@ class SecurityCheckRunner:
             stage="alert", verdict="alert", reason="implausible-value", source="sensor01")
 
     def _run_rate_burst(self) -> tuple[bool, str]:
-        cert, key = self._cert_pair("sensor01")
+        name = sensor_cert_name(self.pki_dir)
+        cert, key = self._cert_pair(name)
         topic = "greenhouse/sensor02b/telemetry"
         publishes = [(topic, f"burst-{i}") for i in range(BURST_COUNT)]
         delay = BURST_DURATION_S / max(1, BURST_COUNT - 1)
@@ -416,7 +424,7 @@ class SecurityCheckRunner:
 
         def denial(e):
             return (e["stage"], e["verdict"], e["reason"], e["source"], e["detail"]) == (
-                "broker", "denied", "ACL denied", "sensor01", topic)
+                "broker", "denied", "ACL denied", name, topic)
 
         def alert(e):
             return (e["stage"], e["reason"], e["source"]) == ("alert", "brute-force", client_id)

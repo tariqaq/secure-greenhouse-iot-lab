@@ -10,6 +10,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 import keystore
+from control_panel.security_checks import sensor_cert_name
 
 
 def client(name, ca, cert=None, key=None):
@@ -71,11 +72,17 @@ def test_hostname_mismatch(host, port, ca, cert, key, bad_hostname="wrong-host.i
 
 def main():
     p = argparse.ArgumentParser()
-    for arg in ('ca', 'wrong-ca', 'sensor-cert', 'sensor-key', 'dashboard-cert', 'dashboard-key', 'broker-log', 'output'):
+    p.add_argument('--sensor-cert', help='default: sensor01-sim beside --ca, else sensor01')
+    p.add_argument('--sensor-key')
+    for arg in ('ca', 'wrong-ca', 'dashboard-cert', 'dashboard-key', 'broker-log', 'output'):
         p.add_argument('--' + arg, required=True)
     p.add_argument('--host', default='192.168.56.1')
     p.add_argument('--port', type=int, default=8883)
     a = p.parse_args()
+    pki = Path(a.ca).parent
+    name = sensor_cert_name(pki)
+    a.sensor_cert = a.sensor_cert or str(pki / f'{name}.crt')
+    a.sensor_key = a.sensor_key or str(pki / f'{name}.key')
     result = {'timestamp': time.time(), 'host': a.host, 'port': a.port, 'checks': {}}
 
     def reachable(port):

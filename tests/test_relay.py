@@ -1,8 +1,11 @@
 import asyncio
 import json
 import socket
+import tempfile
 import threading
+import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from src.relay import Relay, panel_mode
@@ -155,6 +158,53 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         self.relay.idle = 0.1
         reader, _ = await self.echoed()
         await self.assert_dropped(reader)
+
+    async def test_time_request(self):
+        await self.start()
+        nonce = bytes(range(16))
+        before = time.time_ns() // 1_000_000
+        reader, _ = await self.client(b"T" + nonce)
+        answer = await asyncio.wait_for(reader.read(), 5)
+        self.assertEqual((answer[:16], len(answer)), (nonce, 24))
+        self.assertTrue(before - 50 <= int.from_bytes(answer[16:], "big") <= time.time_ns() // 1_000_000 + 50)
+        reader, _ = await self.client(b"T" + nonce[:15])  # never completed
+        await self.assert_dropped(reader)
+        self.assertEqual(self.connections, 0)
+        self.assertEqual(self.lines.count("127.0.0.1 asked for the time"), 1)
+
+    async def test_only_the_board_is_accepted(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path, found = Path(folder.name) / "esp32_mac.txt", [None]
+
+        def lookup(address):
+            if isinstance(found[0], Exception):
+                raise found[0]
+            return found[0]
+
+        await self.start(mac_file=path, lookup=lookup)
+
+        async def accepted_and_closed():
+            _, writer = await self.echoed()
+            writer.close()
+            await until(lambda: not self.relay.clients)
+
+        await accepted_and_closed()  # no file: everybody
+        board, other = "02:00:00:00:00:0a", "02:00:00:00:00:0b"
+        for text, mac, accepted in ((board, other, False), (board, None, False), (board, OSError(), False),
+                                    ("", None, False), (board.upper() + "\n", board, True),
+                                    (other, board, False)):  # the changed file counts at once
+            with self.subTest(text=text, mac=mac):
+                path.write_text(text)
+                found[0] = mac
+                if accepted:
+                    await accepted_and_closed()
+                else:
+                    reader, _ = await self.client()
+                    await self.assert_dropped(reader)
+                    await until(lambda: not self.relay.clients)
+        self.assertEqual(self.connections, 2)
+        self.assertEqual(self.lines.count("refused: not the board"), 1)
 
     async def test_connection_limits(self):
         for name, options, accepted in (("per client", {}, 2), ("in total", {"max_per_client": 10}, 4)):

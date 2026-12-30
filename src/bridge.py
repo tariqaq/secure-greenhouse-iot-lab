@@ -18,6 +18,8 @@ DEVICE = re.compile(r"[A-Za-z0-9_-]+\Z")
 RATE = 1.0  # messages per second for one device
 BURST = 10
 REPORT_SECONDS = 10
+MAX_AGE = 60  # seconds
+MAX_AHEAD = 10
 
 
 class RateLimiter:
@@ -72,6 +74,26 @@ def validate_payload(topic, raw, allowed_devices):
     return {key: data[key] for key in ("device", "temperature", "hum", "unit", "ts")}
 
 
+class Freshness:
+    """Refuses a stale or replayed reading. `stored` is separate, so a failed delivery can be sent again."""
+
+    def __init__(self, clock=time.time):
+        self.clock = clock
+        self.last = {}
+
+    def check(self, data):
+        age = self.clock() - data["ts"]
+        if age > MAX_AGE:
+            raise ValueError("old timestamp")
+        if age < -MAX_AHEAD:
+            raise ValueError("timestamp in the future")
+        if data["ts"] <= self.last.get(data["device"], -math.inf):
+            raise ValueError("repeated timestamp")
+
+    def stored(self, data):
+        self.last[data["device"]] = data["ts"]
+
+
 def watch_connection(client):
     """Subscribes on each connection; prints one line when the broker is lost and one when it is back."""
     down = False
@@ -102,18 +124,21 @@ def main():
     allowed = set(os.environ["ALLOWED_DEVICES"].split(","))
     session = keystore.https_session(os.environ["CSE_CA"], os.environ["CSE_CERT"], os.environ["CSE_KEY"])
     limiter = RateLimiter()
+    freshness = Freshness()
     base = os.getenv("CSE_BASE", "https://192.168.56.10:8443/Mobius").rstrip("/")
     def on_message(client, userdata, message):
         if not limiter.allow(message.topic.split("/")[1]):
             return
         try:
             data = validate_payload(message.topic, message.payload, allowed)
+            freshness.check(data)
             url = f'{base}/{quote(data["device"], safe="")}/telemetry'
             expiry=(datetime.now(timezone.utc)+timedelta(days=30)).strftime('%Y%m%dT%H%M%S')
             response = session.post(url, json={"m2m:cin": {"con": json.dumps(data),"et":expiry}}, headers={"X-M2M-Origin": "Cbridge", "X-M2M-RVI": "3", "X-M2M-RI": os.urandom(12).hex(), "Content-Type": "application/json;ty=4"}, timeout=10)
             response.raise_for_status()
             if response.headers.get("X-M2M-RSC") != "2001":
                 raise ValueError("unexpected oneM2M response status")
+            freshness.stored(data)
             print("forwarded", data["device"], flush=True)
         except (ValueError, requests.RequestException) as exc:
             print("rejected or failed:", exc, f'(device {message.topic.split("/")[1]})', flush=True)

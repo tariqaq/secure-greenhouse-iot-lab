@@ -88,6 +88,7 @@ class SecurityCheckRunnerTests(unittest.TestCase):
 def make_runner(**kwargs):
     kwargs.setdefault("event_timeout", 0.01)
     kwargs.setdefault("sequence_pause", 0)
+    kwargs.setdefault("pki_dir", "no-pki")  # not the keys of this laptop
     return security_checks.SecurityCheckRunner(sleep_fn=lambda _: None, **kwargs)
 
 
@@ -166,6 +167,15 @@ class CheckVerdictTests(unittest.TestCase):
                 self.assertEqual(self.run_check(check_id, "connected", [event]), (True, detail))
                 self.assertFalse(self.run_check(check_id, "connected")[0])
                 self.assertFalse(self.run_check(check_id, "unreachable", [event])[0])
+
+    def test_the_simulator_certificate_is_used_when_it_exists(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(security_checks.sensor_cert_name(folder), "sensor01")
+            for ext in ("crt", "key"):
+                (Path(folder) / f"sensor01-sim.{ext}").write_text("x")
+            event = denied("ACL denied", "sensor01-sim", "greenhouse/sensor02b/telemetry")
+            runner = make_runner(hub=events.EventHub(), pki_dir=folder)
+            self.assertTrue(self.run_check("acl-mismatch", "connected", [event], runner)[0])
 
     def test_rate_burst_needs_all_denials_and_its_own_alert(self):
         own = lambda client_id: alert("brute-force", client_id)

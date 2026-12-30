@@ -39,8 +39,10 @@ def hotspot_answer(ssid='Lab Spot', password=SECRET, band=1, code=0):
 class FakeSerial:
     """Answers like the firmware, with a log line before every answer line."""
 
-    def __init__(self, csr=b'', fw='greenhouse-1', errors=None):
+    def __init__(self, csr=b'', fw='greenhouse-1', errors=None, pin=None):
+        """pin: None for firmware without PIN, '' while none is set."""
         self.csr, self.fw, self.errors = csr, fw, errors or {}
+        self.pin, self.unlocked = pin, False
         self.sent, self.saved, self.output, self.upload = [], {}, [], None
         self.closed = False
 
@@ -58,10 +60,22 @@ class FakeSerial:
                 self.upload = None
             else:
                 self.saved[self.upload] = self.saved.get(self.upload, '') + line + '\n'
-        elif word in self.errors:
-            self.reply(self.errors[word])
+        elif word.split(' ')[0] in self.errors:
+            self.reply(self.errors[word.split(' ')[0]])
         elif word == 'status':
-            self.reply('STATUS ' + json.dumps({'fw': self.fw}))
+            status = {'fw': self.fw}
+            if self.pin is not None:
+                status |= {'pin': bool(self.pin), 'unlocked': self.unlocked, 'mac': '02:00:00:AA:BB:CC'}
+            self.reply('STATUS ' + json.dumps(status))
+        elif word.startswith('unlock '):
+            self.unlocked = word[7:] == self.pin
+            self.reply('OK unlocked' if self.unlocked else 'ERR wrong PIN')
+        elif self.pin and not self.unlocked:
+            self.reply('ERR locked, send unlock and the PIN')
+        elif word.startswith('setpin '):
+            self.stored = p.read_pins()
+            self.pin = word[7:]
+            self.reply('OK PIN saved')
         elif word == 'csr':
             self.reply('CSR', *self.csr.decode('ascii').splitlines(), 'END')
         elif word.startswith('put '):
@@ -102,7 +116,8 @@ class ProvisionEsp32Tests(unittest.TestCase):
         (self.pki / 'ca.key').write_bytes(self.ca_key.private_bytes(
             PEM, serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(b'test-only')))
         (self.pki / 'inventory.json').write_text('[]')
-        for target, name, value in ((p.keystore, 'password_for', lambda path: 'test-only'), (p, 'PKI', self.pki)):
+        for target, name, value in ((p.keystore, 'password_for', lambda path: 'test-only'), (p, 'PKI', self.pki),
+                                    (p, 'MAC', self.pki / 'esp32_mac.txt')):
             patcher = patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -231,6 +246,44 @@ class ProvisionEsp32Tests(unittest.TestCase):
         fake.write = lambda data: None
         with self.assertRaisesRegex(SystemExit, 'no "STATUS "'):
             p.Board(fake, timeout=0.05).status()
+
+    def test_pin_is_stored_before_it_is_set_and_only_showpin_prints_it(self):
+        fake = FakeSerial(pin='')
+        out, error = self.run_main(fake, 'pin')
+        self.assertIsNone(error)
+        self.assertRegex(fake.pin, r'^\d{8}$')
+        self.assertEqual((fake.stored, p.read_pins()), ([fake.pin], [fake.pin]))
+        self.assertNotIn(fake.pin, out)
+        self.assertNotIn(fake.pin.encode(), (self.pki / 'esp32_pin.enc').read_bytes())
+        self.assertEqual((self.pki / 'esp32_mac.txt').read_text(), '02:00:00:aa:bb:cc\n')
+        self.assertIn(fake.pin, self.run_main(FakeSerial(), 'showpin')[0])
+
+    def test_locked_board_is_unlocked_with_the_old_or_the_new_pin(self):
+        for has in ('11111111', '22222222'):
+            p.write_pins('22222222', '11111111')  # a run that stopped before the confirmation
+            fake = FakeSerial(make_csr()[0], pin=has)
+            out, error = self.run_main(fake, 'cert')
+            self.assertIsNone(error)
+            self.assertEqual(sorted(fake.saved), ['ca', 'cert'])
+            self.assertNotIn(has, out)
+
+    def test_old_pin_is_kept_until_the_board_confirms(self):
+        p.write_pins('11111111')
+        out, error = self.run_main(FakeSerial(pin='11111111', errors={'setpin': 'ERR not saved'}), 'pin')
+        self.assertEqual(error, 'board: ERR not saved')
+        new, old = p.read_pins()
+        self.assertEqual(old, '11111111')
+        self.assertNotIn(new, out + error)
+
+    def test_no_pin_action_without_pin_support_or_with_a_wrong_pin(self):
+        out, error = self.run_main(FakeSerial(), 'pin')
+        self.assertIn('no PIN', error)
+        self.assertEqual(p.read_pins(), [])
+        p.write_pins('11111111')
+        fake = FakeSerial(pin='33333333')
+        out, error = self.run_main(fake, 'pin')
+        self.assertEqual(error, 'board: ERR wrong PIN')
+        self.assertEqual((fake.sent, p.read_pins()), (['status', 'unlock 11111111'], ['11111111']))
 
     def test_port_is_found_by_usb_vendor(self):
         def port(device, vid):

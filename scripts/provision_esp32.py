@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -20,6 +21,8 @@ import keystore
 PKI = Path('.local/pki')
 DEVICE = 'sensor01'
 CERT = 'sensor01-esp32'
+MAC = Path('.local/esp32_mac.txt')  # read by src/relay.py
+PIN_FILE = 'esp32_pin.enc'
 USB_VENDORS = (0x0403, 0x1A86, 0x10C4, 0x303A)
 BASE64 = re.compile(r'[A-Za-z0-9+/=]+\Z')
 
@@ -52,6 +55,19 @@ def find_port(ports=None):
     if len(found) != 1:
         raise SystemExit(f'several boards found ({", ".join(found)}); use --port' if found else 'no board found; connect it or use --port')
     return found[0]
+
+
+def read_pins():
+    """[PIN], or [new, old] while the board has not confirmed the new one."""
+    path = PKI / PIN_FILE
+    if not path.is_file():
+        return []
+    return keystore._dpapi('CryptUnprotectData', path.read_bytes()).decode('ascii').split()
+
+
+def write_pins(*pins):
+    data = keystore._dpapi('CryptProtectData', ' '.join(pins).encode('ascii'))
+    keystore._write_atomic(PKI / PIN_FILE, data, os.replace)
 
 
 def open_port(name):
@@ -105,11 +121,34 @@ class Board:
             status = None
         if not isinstance(status, dict):
             raise SystemExit('the board sent an unreadable status')
+        mac = str(status.get('mac', '')).lower()
+        if re.fullmatch('([0-9a-f]{2}:){5}[0-9a-f]{2}', mac) and MAC.parent.is_dir():
+            replace_file(MAC, f'{mac}\n'.encode('ascii'))
         return status
 
     def check_firmware(self):
-        if not str(self.status().get('fw', '')).startswith('greenhouse'):
+        """Status of a greenhouse board. A board that is locked by a PIN gets unlocked."""
+        status = self.status()
+        if not str(status.get('fw', '')).startswith('greenhouse'):
             raise SystemExit('the board does not run the greenhouse firmware; nothing written')
+        if status.get('pin') and not status.get('unlocked'):
+            self.unlock()
+        return status
+
+    def unlock(self):
+        """Send the stored PIN and return it."""
+        pins = read_pins()
+        if not pins:
+            raise SystemExit(f'the board is locked and there is no PIN in {PKI / PIN_FILE}')
+        # The older one first: it is the one the board last confirmed.
+        for pin in reversed(pins):
+            self.command(f'unlock {pin}')
+            try:
+                self.expect('OK unlocked')
+                return pin
+            except SystemExit as exc:
+                if str(exc) != 'board: ERR wrong PIN' or pin == pins[0]:
+                    raise
 
     def csr(self):
         self.command('csr')
@@ -239,6 +278,29 @@ def reboot(board):
     board.expect('OK restarting')
 
 
+def set_pin(board):
+    status = board.check_firmware()
+    if 'pin' not in status:
+        raise SystemExit('this firmware has no PIN; update the board to greenhouse-5 first')
+    # Unlock also an open board: only that tells which of two stored PINs it has.
+    old = [board.unlock()] if status['pin'] and read_pins() else []
+    pin = f'{secrets.randbelow(10 ** 8):08d}'
+    write_pins(pin, *old)  # before setpin, so that a crash cannot lose the PIN of the board
+    board.command(f'setpin {pin}')
+    board.expect('OK PIN saved')
+    write_pins(pin)
+    print('New PIN saved on the board and on this laptop')
+
+
+def show_pin():
+    pins = read_pins()
+    if not pins:
+        raise SystemExit('no PIN is stored on this laptop')
+    print(f'PIN: {pins[0]}')
+    if pins[1:]:
+        print(f'The board did not confirm this PIN. The one before: {pins[1]}')
+
+
 def wait_for_wifi(board, reopen, timeout=60):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -267,12 +329,15 @@ def monitor(board, seconds):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('status', 'wifi', 'cert', 'setup', 'monitor'))
+    parser.add_argument('command', choices=('status', 'wifi', 'cert', 'setup', 'pin', 'showpin', 'monitor'),
+                        help='pin makes and sets a new PIN for the USB commands, showpin shows it')
     parser.add_argument('seconds', nargs='?', type=float, help='for monitor')
     parser.add_argument('--port', help='for example COM5')
     args = parser.parse_args(argv)
     if (args.command == 'monitor') != (args.seconds is not None):
         parser.error('give SECONDS with monitor only')
+    if args.command == 'showpin':
+        return show_pin()
     name = args.port or find_port()
     try:
         board = Board(open_port(name))
@@ -281,6 +346,8 @@ def main(argv=None):
                 print(json.dumps(board.status(), indent=2))
             elif args.command == 'monitor':
                 monitor(board, args.seconds)
+            elif args.command == 'pin':
+                set_pin(board)
             else:
                 if args.command in ('wifi', 'setup'):
                     set_wifi(board)

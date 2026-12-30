@@ -3,16 +3,13 @@
 <rect x="0" y="0" width="2080" height="980" fill="#f8fafc"/>
 <rect x="0" y="0" width="2080" height="58" fill="#0f172a"/>
 <text x="24" y="28" font-size="18" fill="#fff" font-weight="700" text-anchor="start">Smart Greenhouse IoT Security DFD (STRIDE, OWASP Threat Dragon v2 Model: grp-greenhouse)</text>
-<text x="24" y="47" font-size="11.5" fill="#94a3b8" font-weight="400" text-anchor="start">IIB20804 Lab 6 · 6 Trust Boundaries · Processes 1.0–11.0 · ESP32-S3 as sensor01, sensor02b simulator · Every flow: protocol and protection</text>
+<text x="24" y="47" font-size="11.5" fill="#94a3b8" font-weight="400" text-anchor="start">IIB20804 Lab 6 · 5 Trust Boundaries · Processes 1.0–11.0 · ESP32-S3 as sensor01, sensor02b simulator · Every flow: protocol and protection</text>
 <rect x="20" y="78" width="300" height="852" rx="10" fill="#fffbeb" stroke="#ca8a04" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="32" y="100" font-size="13.5" fill="#854d0e" font-weight="700" text-anchor="start">TB1: Physical Device Location</text>
 <text x="32" y="116" font-size="11" fill="#854d0e" font-weight="400" text-anchor="start">ESP32-S3 as sensor01</text>
 <rect x="340" y="78" width="235" height="462" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="352" y="100" font-size="13.5" fill="#5b21b6" font-weight="700" text-anchor="start">TB5: Hotspot IoT Network</text>
 <text x="352" y="116" font-size="11" fill="#5b21b6" font-weight="400" text-anchor="start">192.168.137.0/24, WPA2/WPA3</text>
-<rect x="340" y="560" width="235" height="170" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8" stroke-dasharray="7 4"/>
-<text x="352" y="582" font-size="13.5" fill="#334155" font-weight="700" text-anchor="start">TB6: Internet</text>
-<text x="352" y="598" font-size="11" fill="#334155" font-weight="400" text-anchor="start">Public servers</text>
 <rect x="595" y="78" width="600" height="852" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="7 4"/>
 <text x="607" y="100" font-size="13.5" fill="#1e40af" font-weight="700" text-anchor="start">TB2: Windows Host Gateway</text>
 <text x="607" y="116" font-size="11" fill="#1e40af" font-weight="400" text-anchor="start">192.168.56.1 and 192.168.137.1 (Relay, Mosquitto, Bridge, Panel, PKI CA)</text>
@@ -76,7 +73,7 @@
 <rect x="355" y="310" width="205" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="457.5" y="340" font-size="13" fill="#0f172a" font-weight="700" text-anchor="middle">3.0 Python Bridge</text>
 <text x="457.5" y="358" font-size="10.5" fill="#1e293b" font-weight="400" text-anchor="middle">src/bridge.py (Cbridge)</text>
-<text x="457.5" y="375" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(Schema checks · G11, G19)</text>
+<text x="457.5" y="375" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(Schema, age · G11, G19)</text>
 <rect x="355" y="575" width="205" height="80" rx="40" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="457.5" y="603" font-size="13" fill="#0f172a" font-weight="700" text-anchor="middle">4.0 Win Logshipper</text>
 <text x="457.5" y="621" font-size="10.5" fill="#1e293b" font-weight="400" text-anchor="middle">src/logshipper.py (mTLS)</text>
@@ -142,11 +139,12 @@
 <path d="M95,340 V246" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
 <path d="M170,244 V458" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)" marker-start="url(#a1e293b)"/>
 <path d="M228,840 H262 V270 H200 V246" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)" marker-start="url(#a1e293b)"/>
-<path d="M224,222 H300 V665 H362" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)" marker-start="url(#a1e293b)"/>
 <path d="M214,236 H450 V328" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
 <path d="M625,215 H610 V760 H943" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
 <path d="M815,482 H862 V230 H944" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#a0f766e)"/>
 <path d="M935,745 H720 V526" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)"/>
+<path d="M138,160 V134 H720 V153" fill="none" stroke="#1e293b" stroke-width="1.6" marker-end="url(#a1e293b)" marker-start="url(#a1e293b)"/>
+<text x="450" y="130" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle">F19 time request :18883, not signed (G16)</text>
 <text x="450" y="162" font-size="10" fill="#134e4a" font-weight="700" text-anchor="middle">F1 MQTT/TLS 1.2 mTLS :18883</text>
 <text x="450" y="190" font-size="9.5" fill="#134e4a" font-weight="400" text-anchor="middle">over Wi-Fi (G03, G07)</text>
 <text x="875" y="176" font-size="9.5" fill="#134e4a" font-weight="700" text-anchor="middle">F18 same TLS</text>
@@ -154,8 +152,7 @@
 <text x="89" y="292" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 89 292)">F17 GPIO 4, 5</text>
 <text x="108" y="292" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 108 292)">no protection</text>
 <text x="183" y="385" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 183 385)">F24 NVS, not encrypted</text>
-<text x="256" y="690" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 256 690)">F20 USB serial 115200, no login</text>
-<text x="294" y="450" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 294 450)">F19 NTP UDP 123, unauthenticated (G16)</text>
+<text x="256" y="690" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 256 690)">F20 USB serial 115200, PIN</text>
 <text x="458" y="283" font-size="9.5" fill="#0f172a" font-weight="700" text-anchor="start">F22 Wi-Fi join</text>
 <text x="458" y="297" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">WPA2/WPA3 password</text>
 <text x="605" y="520" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 605 520)">F21 HTTP :8788 mode poll, loopback, no TLS</text>
@@ -166,7 +163,7 @@
 <text x="1378" y="282" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">F27 JSON log write, local</text>
 <rect x="48" y="160" width="180" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="138" y="190" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">1.0 ESP32-S3 Firmware</text>
-<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-4</text>
+<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-5</text>
 <text x="138" y="224" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G04, G13, G17, G20)</text>
 <rect x="40" y="340" width="110" height="80" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="95" y="368" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">E3 Sensors</text>
@@ -179,23 +176,19 @@
 <text x="137" y="519" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">not encrypted (G14)</text>
 <rect x="48" y="800" width="180" height="80" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="138" y="828" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">E5 USB Setup PC</text>
-<text x="138" y="845" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">serial commands</text>
+<text x="138" y="845" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">serial commands, PIN</text>
 <text x="138" y="861" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">physical access</text>
 <rect x="362" y="330" width="190" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="457" y="360" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">11.0 Mobile Hotspot</text>
 <text x="457" y="378" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">laptop Wi-Fi AP + NAT</text>
 <text x="457" y="394" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G15)</text>
-<rect x="362" y="625" width="190" height="80" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
-<text x="457" y="653" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">E4 Public NTP</text>
-<text x="457" y="670" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">pool.ntp.org and others</text>
-<text x="457" y="686" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G16)</text>
 <rect x="625" y="155" width="190" height="90" rx="45" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="720" y="188" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">10.0 TLS Relay</text>
 <text x="720" y="206" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">src/relay.py :18883</text>
-<text x="720" y="222" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(no keys · G15)</text>
+<text x="720" y="222" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">no keys · board MAC only (G15)</text>
 <rect x="625" y="440" width="190" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="720" y="470" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">9.0 Python Simulators</text>
-<text x="720" y="488" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor02b, sensor01</text>
+<text x="720" y="488" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor02b, sensor01-sim</text>
 <text x="720" y="504" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(host updater state)</text>
-<text x="24" y="958" font-size="10.5" fill="#475569" font-weight="400" text-anchor="start">Legend: Rounded = Process (1.0–11.0) · Parallel lines = Data Store (D1–D6) · Rectangle = External Entity (E1–E5) · Dashed box = Trust Boundary (TB1–TB6) · Teal arrow = TLS/SSH encrypted · Dark arrow = no TLS (serial, GPIO, loopback, local) · Two heads = both directions</text>
+<text x="24" y="958" font-size="10.5" fill="#475569" font-weight="400" text-anchor="start">Legend: Rounded = Process (1.0–11.0) · Parallel lines = Data Store (D1–D6) · Rectangle = External Entity (E1–E3, E5) · Dashed box = Trust Boundary (TB1–TB5) · Teal arrow = TLS/SSH encrypted · Dark arrow = no TLS (serial, GPIO, loopback, local) · Two heads = both directions</text>
 </svg>
