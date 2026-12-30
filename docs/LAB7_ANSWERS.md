@@ -1,6 +1,19 @@
-# Lab 7 Reflection Answers & Attack Table — Smart Greenhouse Project
+# Lab 7: Monitoring and Incident Response — Smart Greenhouse Project
 
 Updated 30 December 2026. The main attack table is the run of 30 December with the ESP32 board and simulators. The run of 18 December (simulators only) was the first run.
+
+## Monitoring Stack
+
+| Part | Where | Job |
+|---|---|---|
+| Log shippers (`src/logshipper.py`) | Windows laptop and Ubuntu VM | Send broker and host events to Mosquitto over mutual TLS, each with its own certificate |
+| nginx log and ACP subscriptions | Ubuntu VM | Platform events: refusals and access policy changes |
+| Node-RED 5.0.10 | `127.0.0.1:1880` | Reads the events and telemetry and raises the alerts |
+| InfluxDB 2.7 | Internal Docker network only | Stores events and alerts for 30 days |
+| Grafana 11.4.0 | `127.0.0.1:3000` | Dashboard with accounts `secadmin`, `operator` and `auditor` |
+| Control Panel | `127.0.0.1:8788` | Shows events and alerts live and keeps a hash-chained log copy on the laptop |
+
+Files: `deploy/monitoring/` (compose file, Node-RED flows, Grafana dashboard, backup script).
 
 ## Attack Table: Run with the ESP32 Board (30 December 2026)
 
@@ -60,6 +73,20 @@ The counters are held in Node-RED memory and start again after a restart. A1 to 
 
 **Revocation drill with the board (30 December 2026):** revoked at 02:54:18; refused by the broker from 02:57:57 (`certificate verify failed`) after the list was deployed; new key and certificate; first reading at 02:58:42. `sensor02b` kept sending. Timeline: `docs/INCIDENT_PLAYBOOK.md`.
 
+## Incident Response and Revocation
+
+The playbook follows the six phases of NIST SP 800-61: detect, analyse, contain, eradicate, recover and lessons learned. Steps, roles, commands and the full timelines: [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
+
+Containment is layered: revoke the certificate and deploy the list to Mosquitto and nginx, then remove the device from the broker ACL and the Mobius access policies. Both drills were planned; no alert started them.
+
+| Drill | Result |
+|---|---|
+| `sensor02` as a stolen node (15 December 2026) | Replaced by `sensor02b`, delivering again 6.35 s after the broker revocation; platform restored 4 min 29 s after the broker step |
+| `sensor02` checked again (30 December 2026) | Refused on 8883 and on 8443 (`HTTP 400`) (`.local/evidence/report-2026-12-30/revoked-sensor02.txt`) |
+| ESP32 board (30 December 2026) | Refused after the list was deployed; new key and certificate; readings back 4 min 24 s after the revocation and 8 s after the start of the key change. `sensor02b` kept sending |
+
+A revocation has no effect until the list is deployed: the revoked board still delivered a reading 3 min 29 s after the revocation.
+
 ## Reflection Questions (Section 10)
 
 1. **Which attack was hardest to detect, and what extra telemetry would help?**  
@@ -80,5 +107,5 @@ The counters are held in Node-RED memory and start again after a restart. A1 to 
    - **Informational** (single denied probe, normal `tls_connect`, or routine service restart): logged to InfluxDB/Grafana dashboard without paging to avoid alert fatigue.
 
 <!-- live-checkpoint -->
-Checked on 25 December 2026, ESP32 path on 30 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
+Checked on 30 December 2026. Measured results are kept as recorded on their test dates. Current state: `STATE.md`.
 <!-- /live-checkpoint -->

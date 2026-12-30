@@ -31,7 +31,7 @@
 - **Node-RED flow:** laid out from left to right in five labelled groups: Inputs, Detection, Storage and two replies.
 - **Second-laptop package:** `D:\iot_secure_gh\Share_With_Friends` (outside git; contains private keys) with `iot_ubuntu_server.zip` (VM of 23 Dec, 22:47, with the boot fix), `iotproject.zip` (26 key files, no code) and `SETUP.md`. Code comes from GitHub through `Greenhouse.exe`. `ca.key` is left out. The first version, with batch files, was tested on this laptop and worked on the other members' laptops.
 - **First try on a different laptop (23 Dec):** setup worked up to the log shipper, which stopped with `PermissionError`. Mosquitto creates a new `mosquitto.log` for SYSTEM only; the original laptop had an extra read permission from earlier. Reproduced here with a new log. `greenhouse.ps1` and `scripts/configure-secure-broker.ps1` now grant the user read access, `4_Check.bat` checks it, and a program that stops at start shows its real error. The fixed script passed here from the same broken state, and it then worked on the other members' laptops.
-- **Lab 7:** the submitted report is `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README show it.
+- **Lab 7:** the submitted report was `docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf`; the Docs tab and the README showed it. It was removed from the repository on 30 December 2026; the current Lab 7 document is `docs/LAB7_ANSWERS.md`.
 
 ## Launcher and Live 3D Events (23 Dec 2026)
 

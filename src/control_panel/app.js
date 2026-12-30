@@ -1909,20 +1909,15 @@
   async function loadDoc(name) {
     DOC_WANTED = name;
     let html;
-    if (name.endsWith(".pdf")) {
-      html = `<iframe src="/${name}" title="${name.split("/").pop()}"></iframe>`;
-    } else {
-      try {
-        const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
-        const data = await res.json();
-        html = renderMarkdown(data.content || data.error || "Document not found.");
-      } catch {
-        html = "<p>Failed to load document.</p>";
-      }
+    try {
+      const res = await fetch("/api/doc?name=" + encodeURIComponent(name));
+      const data = await res.json();
+      html = renderMarkdown(data.content || data.error || "Document not found.");
+    } catch {
+      html = "<p>Failed to load document.</p>";
     }
     if (name !== DOC_WANTED) return;
     const body = document.getElementById("doc-body");
-    body.classList.toggle("is-pdf", name.endsWith(".pdf"));
     body.innerHTML = html;
     body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease" });
     if (CURRENT_TAB === "docs") window.scrollTo({ top: 0, behavior: "instant" });

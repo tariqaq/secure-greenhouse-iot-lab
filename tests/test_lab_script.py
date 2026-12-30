@@ -1,5 +1,6 @@
 """Tests for launcher/greenhouse.ps1. Nothing here touches the running lab."""
 import base64
+import gzip
 import hashlib
 import os
 import shutil
@@ -711,6 +712,57 @@ class UpdateTests(Base):
         self.assertIn("Could not reach GitHub", lines[1])
 
 
+class LogRotationTests(Base):
+    def rotate(self, extra="", times=1):
+        mocks = (f"$BrokerData='{self.tmp}';$BrokerLog='{self.tmp}\\mosquitto.log';$LabUser='{SID}';"
+                 "function icacls{$global:LASTEXITCODE=0};function Good($T){\"OK $T\"|Write-Host};"
+                 "function Warn($T){\"WARN $T\"|Write-Host};function Info($T){\"INFO $T\"|Write-Host};")
+        code, out = functions(mocks + extra + "RotateBrokerLog;" * times)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def archives(self):
+        return sorted((self.tmp / "log-archive").glob("*.log.gz"))
+
+    def test_an_old_or_large_log_is_archived_once_and_emptied(self):
+        log = self.tmp / "mosquitto.log"
+        for data in (b"1000000000: old line\n", f"{int(time.time())}: x\n".encode() * 500000):
+            shutil.rmtree(self.tmp / "log-archive", ignore_errors=True)
+            log.write_bytes(data)
+            out = self.rotate(times=2)
+            self.assertEqual(out.count("OK Mosquitto log rotated"), 1, out)
+            self.assertEqual(log.read_bytes(), b"")
+            [archive] = self.archives()
+            self.assertEqual(gzip.decompress(archive.read_bytes()), data)
+
+    def test_a_small_new_log_stays_and_only_old_archives_are_deleted(self):
+        log = self.tmp / "mosquitto.log"
+        data = f"{int(time.time())}: new line\n".encode()
+        log.write_bytes(data)
+        (self.tmp / "log-archive").mkdir()
+        names = [f"mosquitto-{datetime.now() - timedelta(days=age):%Y%m%d-%H%M%S}.log.gz" for age in (31, 29)]
+        for name in names:
+            (self.tmp / "log-archive" / name).write_bytes(b"x")
+        self.assertEqual(self.rotate(), "")
+        self.assertEqual(log.read_bytes(), data)
+        self.assertEqual([p.name for p in self.archives()], names[1:])
+
+    def test_a_failure_leaves_the_log_untouched(self):
+        log = self.tmp / "mosquitto.log"
+        data = b"1000000000: old line\n"
+        log.write_bytes(data)
+        # The copy does not verify, then the folder cannot be restricted
+        for extra in ("function GzipLength{0};", "function icacls{$global:LASTEXITCODE=5};"):
+            out = self.rotate(extra)
+            self.assertIn("WARN Mosquitto log not rotated", out)
+            self.assertEqual(log.read_bytes(), data)
+            self.assertEqual(self.archives(), [])
+        # Read access only, as without administrator rights
+        log.chmod(stat.S_IREAD)
+        self.assertIn("INFO The Mosquitto log is rotated only with administrator rights", self.rotate())
+        self.assertEqual(log.read_bytes(), data)
+
+
 class KeyAndBackupTests(Base):
     def run_in(self, code):
         mocks = (f"$Repo='{self.tmp}';$Python='{sys.executable}';$LabUser=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
@@ -735,6 +787,18 @@ class KeyAndBackupTests(Base):
         self.script("keystore.py", "raise SystemExit('cannot protect the keys')\n")
         code, out = self.run_in("try{SecureKeys}catch{'STOP '+$_.Exception.Message}")
         self.assertIn("STOP cannot protect the keys", out)
+
+    def test_local_folder_is_closed_to_other_accounts(self):
+        local = self.tmp / ".local"
+        local.mkdir()
+        subprocess.run(["icacls", str(local), "/grant", "*S-1-1-0:(OI)(CI)R"], check=True, capture_output=True)
+        listing = (f"ProtectLocal;ProtectLocal;[IO.Directory]::GetAccessControl('{local}').GetAccessRules($true,$true,"
+                   "[Security.Principal.SecurityIdentifier])|ForEach-Object{$_.IdentityReference.Value};\"ME $LabUser\"")
+        code, out = self.run_in(listing)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("OK .local is readable only"), 1, out)
+        *sids, me = out.strip().splitlines()[1:]
+        self.assertEqual(set(sids), {me[3:], "S-1-5-18", "S-1-5-32-544"}, out)
 
     def copy(self, listed, fetch="'data'"):
         lines = ",".join(f"\"{line}\"" for line in listed)

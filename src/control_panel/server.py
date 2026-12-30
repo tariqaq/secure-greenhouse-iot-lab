@@ -68,6 +68,7 @@ ALLOWED_DOCS = {
     "docs/LAB3_ANSWERS.md": REPO_ROOT / "docs" / "LAB3_ANSWERS.md",
     "docs/LAB4_5_ANSWERS.md": REPO_ROOT / "docs" / "LAB4_5_ANSWERS.md",
     "docs/LAB6_THREAT_MODEL.md": REPO_ROOT / "docs" / "LAB6_THREAT_MODEL.md",
+    "docs/LAB7_ANSWERS.md": REPO_ROOT / "docs" / "LAB7_ANSWERS.md",
     "docs/INCIDENT_PLAYBOOK.md": REPO_ROOT / "docs" / "INCIDENT_PLAYBOOK.md",
     "docs/GREENHOUSE_DESIGN.md": REPO_ROOT / "docs" / "GREENHOUSE_DESIGN.md",
     "docs/MINI_PROJECT_REPORT_APPENDICES.md": REPO_ROOT / "docs" / "MINI_PROJECT_REPORT_APPENDICES.md",
@@ -99,7 +100,6 @@ STATIC_FILES = {
         "vendor/addons/utils/BufferGeometryUtils.js")},
     **{f"/fonts/{name}": (BASE_DIR / "fonts" / name, "font/woff2") for name in (
         "google-sans-latin.woff2", "google-sans-code-latin.woff2", "inter-latin.woff2")},
-    "/docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf": (REPO_ROOT / "docs" / "Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf", "application/pdf"),
 }
 
 MOSQUITTO_LOG_CANDIDATES = [

@@ -118,7 +118,7 @@ Source and full text: `docs/LAB6_THREAT_MODEL.md`. Score = L × I.
 | G07 | Eavesdropping on plaintext | 12 Medium | 1×3 = 3 Very Low | Reduce | MQTT and oneM2M are TLS only | Dasuki |
 | G08 | Unauthorised read of logs or backups | 12 Medium | 1×4 = 4 Very Low | Reduce | VM disk not encrypted; restore over live data not tested | Amjad |
 | G09 | Flood or brute-force denial of service | 16 High | 2×4 = 8 Low | Reduce, partial retain; accepted 25 December 2026 | One VM; a flooding device loses its own real readings | Fadhil |
-| G10 | Storage exhaustion | 12 Medium | 1×4 = 4 Very Low | Reduce | `mosquitto.log` has no rotation (7.3) | Amjad |
+| G10 | Storage exhaustion | 12 Medium | 1×4 = 4 Very Low | Reduce | `mosquitto.log` is rotated only when the lab starts or stops (7.3) | Amjad |
 | G11 | Bridge privilege abuse | 15 High | 1×5 = 5 Low | Reduce; accepted 25 December 2026 | Bridge runs with normal user rights on Windows | Dasuki |
 | G12 | Viewer alters protected resources | 12 Medium | 1×4 = 4 Very Low | Reduce | Web pages on loopback only | Dasuki |
 | G13 | Physical sensor tampering or fault | 12 Medium | 2×4 = 8 Low | Retain with compensating controls; signed off 22 December, reviewed 30 December 2026 | Cardboard enclosure; disagreement rule not tested with a disturbed real sensor | Tariq |
@@ -179,7 +179,7 @@ Code: MCMC MTSFB TC GXXX:2026 (draft MTSFB2511R0), Table 14.
 | nginx access log `onem2m.json` on the VM | 30 days | `deploy/platform/logrotate-greenhouse` |
 | System journal on the VM | 30 days | `deploy/platform/journald-greenhouse.conf` |
 | `auth.log` and `fail2ban.log` on the VM | 4 weekly files | Ubuntu `rsyslog` and `fail2ban` logrotate rules |
-| `mosquitto.log` on Windows | **None: no rotation, no expiry** (about 22 MB a day) | open |
+| `mosquitto.log` on Windows (about 22 MB a day) | Rotated at lab start and stop into a compressed file; archives deleted after 30 days. A lab that runs for weeks keeps one growing file | `launcher/greenhouse.ps1` (`RotateBrokerLog`), `tests/test_lab_script.py` |
 | Captures and evidence files | No expiry | kept for the assessment |
 
 Measured values: `EV/report-2026-12-30/retention.txt`. No reading with an expiry was older than 30 days at capture, so deletion of expired readings was not observed. 16 telemetry rows from tests before 30 December keep a later expiry. `operator` is refused `auth.log` and `onem2m.json` (0640); `auditor` can read them.
@@ -191,7 +191,7 @@ Measured values: `EV/report-2026-12-30/retention.txt`. No reading with an expiry
 | P1 | Secure element or eFuse key, Secure Boot V2, flash encryption, on-device keys with CSR for every node, debug interface off, tamper-evident enclosure | G14, G20, G17; controls 6, 10, 11 |
 | P1 | Remove unencrypted key copies from the setup package and the demo attack commands from the firmware | G01, G17 |
 | P2 | OTA infrastructure: signed images from a release server, staged rollout, rollback protection | G04, G20; control 9 |
-| P2 | SIEM on a separate host with write-once logs, alert on duty, web login events; rotate `mosquitto.log` | G05, G09, G10; controls 15, 17 |
+| P2 | SIEM on a separate host with write-once logs, alert on duty, web login events; rotate `mosquitto.log` also while Mosquitto runs | G05, G09, G10; controls 15, 17 |
 | P2 | Disclosure and patch process (`SECURITY.md` is the start): private reporting channel, patch record, automated SBOM per release, drill interval | G04; controls 16, 18, 20 |
 | P3 | Resilience: encrypted disks, second VM, recovery point objective, restore drill over live data, VLAN per device group, signed time | G08, G09, G10, G15, G16; controls 5, 14, 19 |
 | P4 | Certification: assessment against the MTSFB SSP code and ETSI EN 303 645, third-party penetration test, pre-installation assessment | All, first G14 and G20; control 21 |

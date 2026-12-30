@@ -137,7 +137,7 @@ All 29 controls of **MTSFB TC GXXX:2026 Table 14** evaluated (`17` selected = **
 | **4** | Data | Communication security | **Yes** | TLS 1.2+/1.3 mTLS across broker and platform; plaintext `:1883` and external `:7579` closed (`SR-02`). |
 | **5** | Data | Data management security | **Yes** | `src/bridge.py` validates JSON schema, device-topic match, numeric ranges (`0–100%` RH), strips extra fields, and sets 30-day `et` (`SR-03`, `SR-06`, `SR-12`). |
 | **6** | Data | Cryptographic data protection | **Yes** | ECDSA P-256 keys/certs; private keys stored under Windows ACL-restricted `.local/pki/`, encrypted (PKCS#8, AES-256, DPAPI) except `broker.key`, and VM `/etc/greenhouse/pki/` (`0600`); `ca.key` never copied to VM/containers (`SR-02`, `SR-07`). |
-| **7** | Data | User data privacy and protection (PDPA 2010 as benchmark) | **Yes** | Telemetry is PII-free; named accounts/audit logs restricted to `secadmin`/`auditor` and InfluxDB retention 30 days (`720h0m0s`); the laptop `mosquitto.log` has no expiry rule (`SR-06`). |
+| **7** | Data | User data privacy and protection (PDPA 2010 as benchmark) | **Yes** | Telemetry is PII-free; named accounts/audit logs restricted to `secadmin`/`auditor` and InfluxDB retention 30 days (`720h0m0s`); the laptop `mosquitto.log` is rotated at lab start and stop, and its archives are deleted after 30 days (`SR-06`). |
 | **8** | Device | Secure configuration management (no default credentials) | **Yes** | Anonymous MQTT disabled, SSH `PermitRootLogin no` / `PasswordAuthentication no`, `fail2ban`, UFW allowlist, fresh generated credentials, Lynis hardening `59 → 63` (`SR-01`, `SR-07`, `SR-08`). |
 | **9** | Device | Software and firmware update security | **Yes** | `src/updater.py` verifies ECDSA SHA-256 signatures and enforces atomic monotonic version anti-rollback persisted across restarts (`SR-09`). |
 | **10** | Device | Physical security | **Yes** *(partly met)* | Reviewed on 30 December 2026, because the ESP32-S3 (`SR-13`) now runs: supervised bench today, closed enclosure before field use. Owner: Dasuki Bin Luqman (recorded by Abdul Guddus Tariq). |
@@ -206,7 +206,7 @@ Screenshots `01`, `03` and `08` in `lab7-screenshots/` are renderings of command
 | --- | --- | --- |
 | `SR-04`, `M6` | The bridge has no Windows account of its own (decision of 30 December 2026); it runs with the normal rights of the signed-in user | `G11`: 5 (Low) |
 | `SR-06` | Deletion of expired `cin` records was not observed; `auth.log` and `fail2ban.log` are kept as 4 weekly files | Expiry rests on the `et` values and rotation settings |
-| `SR-06` | The laptop `mosquitto.log` has no expiry rule | Device names and addresses can be kept longer than 30 days |
+| `SR-06` | The laptop `mosquitto.log` is rotated only at lab start and stop; an archive is deleted 30 days after its rotation | Device names and addresses can be kept longer than 30 days |
 | `SR-07` | `broker.key` and the board flash are not encrypted; the setup package on the laptop holds unencrypted key copies; the VM disk is not encrypted | `G14`: 15 (High); `G01`: 8 (Low); `G08`: 4 (Very Low) |
 | `SR-08`, `M5` | The Windows gateway has no full scan from before hardening, only the open ports before the block rules (135, 445, 8787) | Measured improvement on the gateway is limited to those ports |
 | Control 18 | No automated SBOM, no CVE monitoring | Vulnerable packages may be noticed late |

@@ -81,7 +81,7 @@ Open, except the points marked "done".
 ## 6. Not worth it now
 
 - Splitting the long functions of `scene3d.js`, merging the two setup scripts, removing the few unused CSS rules and variables. Works today, risk before the demo.
-- Rotation of `mosquitto.log` (50 MB) and `onem2m.json` (12 MB in 10 days). The disk has 12 GB free.
+- Rotation of `mosquitto.log` (50 MB) and `onem2m.json` (12 MB in 10 days). The disk has 12 GB free. (Both were added later on 30 December 2026.)
 - A queue with retries in the bridge. Too large a change for a demo system.
 - Marking the events of Defense Checks as tests.
 - Animated numbers: they would show values that were never measured. Animations in the launcher: it behaves like a normal Windows program.

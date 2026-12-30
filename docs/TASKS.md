@@ -18,7 +18,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 | **L — 3D Speed** | `root` | Fewer draw calls, native refresh rate, 2.1 s transition, no trees in the camera path | `done` |
 | **M — Short Videos** | `root` | 1:43 English and 1:51 Malay, 1080p at 30 fps, recordings of the current Control Panel, ElevenLabs voices (third version, 25 Dec) | `done` |
 | **N — Second-Laptop Package** | `root` | `share/` guide and scripts, two ZIP files, tested from an empty folder on this laptop | `done` |
-| **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README | `done` |
+| **O — README and Lab 7 Report** | `root` | New README with a simple diagram; submitted Lab 7 PDF in the Docs tab and README. 30 December: PDF removed from the repository, both now show `docs/LAB7_ANSWERS.md` | `done` |
 | **P — Speaker Slides and Scripts** | `root` | Slides reordered to two for each member, new traceability slide, `docs/presentation/SCRIPT.md` | `done` |
 | **Q — Demo Enclosure Design** | `root` | Cardboard greenhouse for the ESP32-S3: 27 numbered part types, cutting drawings, 20-step 3D guide in `docs/enclosure/`, published with GitHub Pages | `done` |
 | **R1 — Launcher App** | `W1` | `Greenhouse.exe`: window, tray icon, status lights, supervision | `done: 29 checks against a fake lab; runs as administrator; Start and Stop clicked by the user on the real lab` |
@@ -93,7 +93,8 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] `G07` (Dasuki) and `G09` (Fadhil) for the relay on the hotspot: reviewed by the risk owners on 30 December 2026, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 - [x] Project made ready for the Mini Project Report: gaps against brief, rubric and template closed, own certificates for Control Panel and VM log shipper, limited MySQL account for Mobius, 30-day log retention on the VM, `SECURITY.md`, missing proofs captured (30 December 2026, see `STATE.md`).
 - [ ] Write the Mini Project Report. Due 31 December 2026, 5 PM, at most 2 files.
-- [ ] Rotation for `mosquitto.log` on Windows.
+- [x] Rotation for `mosquitto.log` on Windows: at lab start and stop, compressed, archives deleted after 30 days (30 December 2026, tested on temporary files).
+- [ ] Check the first rotation of the live `mosquitto.log`.
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

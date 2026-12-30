@@ -292,6 +292,57 @@ function LogReadable {
     try { [IO.File]::Open($BrokerLog, 'Open', 'Read', 'ReadWrite, Delete').Close(); $true } catch { $false }
 }
 
+# The first line starts with a unix timestamp
+function LogDue {
+    if ((Get-Item -LiteralPath $BrokerLog).Length -gt 5MB) { return $true }
+    $reader = New-Object IO.StreamReader([IO.File]::Open($BrokerLog, 'Open', 'Read', 'ReadWrite, Delete'))
+    try { $first = $reader.ReadLine() } finally { $reader.Dispose() }
+    [bool]($first -match '^(\d{9,11}):' -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$Matches[1] -gt 86400)
+}
+
+function GzipLength([string]$Path) {
+    $stream = New-Object IO.Compression.GZipStream([IO.File]::OpenRead($Path), [IO.Compression.CompressionMode]::Decompress)
+    try {
+        $buffer = New-Object byte[] 1MB
+        $total = [long]0
+        while ($read = $stream.Read($buffer, 0, $buffer.Length)) { $total += $read }
+        $total
+    } finally { $stream.Dispose() }
+}
+
+# Mosquitto on Windows cannot reopen its log, so call this only while the service is stopped. The content goes into an
+# archive and the same file is emptied, so its access list stays. Needs administrator rights and never stops the lab.
+function RotateBrokerLog {
+    try {
+        $archive = "$BrokerData\log-archive"
+        $limit = (Get-Date).AddDays(-30).ToString('yyyyMMdd-HHmmss')
+        Get-ChildItem -LiteralPath $archive -Filter 'mosquitto-*.log.gz' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^mosquitto-(\d{8}-\d{6})\.log\.gz$' -and [string]::CompareOrdinal($Matches[1], $limit) -lt 0 } |
+            Remove-Item -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath $BrokerLog) -or -not (LogDue)) { return }
+        # Others may only read while it is open here, so no line is lost between the copy and the emptying
+        try { $log = [IO.File]::Open($BrokerLog, 'Open', 'ReadWrite', 'Read') }
+        catch [UnauthorizedAccessException] { Info 'The Mosquitto log is rotated only with administrator rights'; return }
+        try {
+            if (-not (Test-Path -LiteralPath $archive)) { New-Item -ItemType Directory -Path $archive | Out-Null }
+            & icacls $archive /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${LabUser}:(OI)(CI)RX" /Q | Out-Null
+            if ($LASTEXITCODE) { throw "Could not restrict $archive" }
+            $target = "$archive\mosquitto-$(Get-Date -Format 'yyyyMMdd-HHmmss').log.gz"
+            $file = [IO.File]::Open($target, 'CreateNew', 'Write')
+            try {
+                try {
+                    Add-Type -AssemblyName System.IO.Compression
+                    $gzip = New-Object IO.Compression.GZipStream($file, [IO.Compression.CompressionMode]::Compress)
+                    try { $log.CopyTo($gzip) } finally { $gzip.Dispose() }
+                } finally { $file.Dispose() }
+                if ((GzipLength $target) -ne $log.Length) { throw 'The compressed copy is not complete' }
+            } catch { Remove-Item -LiteralPath $target -ErrorAction SilentlyContinue; throw }
+            $log.SetLength(0)
+        } finally { $log.Dispose() }
+        Good "Mosquitto log rotated to $target"
+    } catch { Warn "Mosquitto log not rotated: $($_.Exception.Message)" }
+}
+
 # Starts only what is missing, and restarts what is open to the network or has administrator rights. Returns $true when the panel was started.
 function StartServices([string[]]$Which = @('tunnel', 'shipper', 'relay', 'panel')) {
     if ($Which -contains 'tunnel' -and ((Exposed 3000, 1880) -or (Elevated (Tunnel)))) { EndProcesses (Tunnel) }
@@ -493,6 +544,8 @@ function DoAdmin {
     Good "$HostIp $HostsName"
 
     Step 'Mosquitto'
+    $service = Get-Service mosquitto -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -eq 'Stopped') { RotateBrokerLog }
     if (-not (Get-Service mosquitto -ErrorAction SilentlyContinue)) {
         if (-not (Test-Path "$BrokerDir\mosquitto.exe")) {
             $install = @('install', '--id', 'EclipseFoundation.Mosquitto', '--exact', '--silent', '--accept-source-agreements', '--accept-package-agreements')
@@ -673,6 +726,24 @@ function ProtectKey {
     if ($LASTEXITCODE) { throw 'Could not protect the SSH key. Use a folder on an NTFS drive, such as C:.' }
 }
 
+# .local holds passwords and logs: only the lab user, SYSTEM and Administrators get in. pki and lab-admin keep their own rules.
+function ProtectLocal {
+    $local = Join-Path $Repo '.local'
+    if (-not (Test-Path -LiteralPath $local)) { return }
+    try {
+        $allowed = @($LabUser, 'S-1-5-18', 'S-1-5-32-544')
+        $rules = [IO.Directory]::GetAccessControl($local).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+        $others = @($rules | Where-Object { "$($_.AccessControlType)" -eq 'Allow' } | ForEach-Object { $_.IdentityReference.Value } | Where-Object { $allowed -notcontains $_ } | Select-Object -Unique)
+        if (-not $others) { return }
+        & icacls $local /inheritance:r /grant:r "*${LabUser}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+        if ($LASTEXITCODE) { throw "icacls error $LASTEXITCODE" }
+        # Entries that were set on the folder itself stay after /inheritance:r
+        & icacls $local /remove:g @($others | ForEach-Object { "*$_" }) /Q | Out-Null
+        if ($LASTEXITCODE) { throw "icacls error $LASTEXITCODE" }
+        Good '.local is readable only by your account, SYSTEM and Administrators'
+    } catch { Warn "Could not restrict access to .local: $($_.Exception.Message)" }
+}
+
 function SetupNetwork {
     Step '4. Host-Only network'
     if (-not (AdapterName)) {
@@ -716,6 +787,7 @@ function SecureKeys {
         if (-not $LASTEXITCODE) { & icacls "$path\*" /grant "*${LabUser}:M" /T /Q | Out-Null }
         if ($LASTEXITCODE) { throw "Could not give your account access to $folder" }
     }
+    ProtectLocal
     Good 'Key files are encrypted, backup key is present'
 }
 
@@ -906,6 +978,7 @@ function SyncVm {
 function StartBroker {
     $service = Get-Service mosquitto -ErrorAction SilentlyContinue
     if ($service -and $service.Status -ne 'Running') {
+        if ($service.Status -eq 'Stopped') { RotateBrokerLog }
         try { Start-Service mosquitto } catch {
             if (-not (HasGrant)) { Grant; try { Start-Service mosquitto } catch { } }
         }
@@ -1073,6 +1146,8 @@ function StopLab {
             Good 'Mosquitto stopped'
         } catch { $failed += "Mosquitto still runs: $($_.Exception.Message)"; Warn $failed[-1] }
     } else { Good 'Mosquitto stopped' }
+    # Windows starts Mosquitto itself after a reboot, so the log is rotated here as well
+    if ((Get-Service mosquitto -ErrorAction SilentlyContinue).Status -eq 'Stopped') { RotateBrokerLog }
     if ($left) { $failed += "Still running: $($left -join ', ').$(if (-not (IsAdmin)) { ' Started as administrator, so only an administrator can stop it. Use Greenhouse.exe.' })" }
     if ($failed) { throw $failed -join ' ' }
 }

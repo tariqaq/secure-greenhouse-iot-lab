@@ -4,7 +4,7 @@ An IoT security testbed that monitors greenhouse temperature and humidity. Every
 
 Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubuntu Server VM.
 
-**[Presentation (PDF)](docs/presentation/Smart_Greenhouse_Presentation.pdf)** · **[Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf)** · **[3D enclosure build guide](https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/)** · **[Set it up on another laptop](share/SETUP.md)**
+**[Presentation (PDF)](docs/presentation/Smart_Greenhouse_Presentation.pdf)** · **[Lab 7: monitoring and incident response](docs/LAB7_ANSWERS.md)** · **[3D enclosure build guide](https://tariqaq.github.io/secure-greenhouse-iot-lab/enclosure/)** · **[Set it up on another laptop](share/SETUP.md)**
 
 ![Control Panel with the live 3D greenhouse](docs/img/panel-world.jpg)
 
@@ -49,7 +49,7 @@ Run of 30 December 2026 with the ESP32-S3 board; SSH brute force is the repeat o
 | SSH brute force | about 1.6 s | `brute-force` alert and fail2ban ban |
 | Message flood | 27.85 s | `rate-anomaly` alert, statistical rule |
 
-In the board revocation drill the board was sending again 8 s after the start of the key change. The first run, of 18 December with simulators, and the method and limits are in the [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf).
+In the board revocation drill the board was sending again 8 s after the start of the key change. The first run, of 18 December with simulators, and the method and limits are in the [Lab 7 answers](docs/LAB7_ANSWERS.md).
 
 ## Control Panel
 
@@ -62,7 +62,7 @@ The web app at `http://127.0.0.1:8788` starts and stops the sensors and bridge a
 | Logs | Mosquitto, nginx, SSH, Docker, bridge and sensor logs |
 | System | VM and laptop load, services, containers, ports |
 | Grafana, Node-RED | The real tools, embedded, with their own logins |
-| Docs | Proposal, design, lab answers, threat model, playbook and the Lab 7 report |
+| Docs | Proposal, design, lab answers, threat model and playbook |
 
 **Export** creates a CSV or ZIP of the data, or a PDF report. The **Minimal** view shows the farm as a line drawing, without the cardboard greenhouse model, with the devices, sensors, wires and direct message paths:
 
@@ -129,7 +129,7 @@ This prints the plan without changing anything. See the [setup guide](docs/REPRO
 | [Lab 3](docs/LAB3_ANSWERS.md) | PKI, mutual TLS, ACLs, signed updates |
 | [Labs 4 and 5](docs/LAB4_5_ANSWERS.md) | Server hardening, platform access control |
 | [Lab 6](docs/LAB6_THREAT_MODEL.md) | Threat model |
-| [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf) | Monitoring, attacks, incident response, as submitted |
+| [Lab 7](docs/LAB7_ANSWERS.md) | Monitoring, attacks, incident response and revocation |
 
 - **Design:** [system design](docs/GREENHOUSE_DESIGN.md), [proposal](docs/PROPOSAL_SMART_GREENHOUSE.md), [incident playbook](docs/INCIDENT_PLAYBOOK.md), [demo enclosure](docs/enclosure/README.md)
 - **Reports:** [report appendices](docs/MINI_PROJECT_REPORT_APPENDICES.md), [lab audit](docs/LAB_AUDIT_REPORT.md), [presentation script](docs/presentation/SCRIPT.md)
