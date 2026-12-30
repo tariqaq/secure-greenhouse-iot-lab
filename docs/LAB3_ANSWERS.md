@@ -172,7 +172,7 @@ PORT     STATE  SERVICE          VERSION
 
 Evidence: `.local/evidence/esp32-2026-12-30/`.
 
-**Firmware origin:** the board firmware is based on existing ESP32 code and was adapted and extended by the group. The group's own parts are the check of the certificate dates, signed updates over USB, time from the relay and the USB PIN. The key made on the board and the second sensor were already in the existing code.
+**Firmware origin:** the board firmware is based on the existing ESP32 code of the Shadow Hunter project (another group of this course) and was adapted and extended by the group. The group's own parts are the check of the certificate dates, signed updates over USB, time from the relay and the USB PIN. The key made on the board and the second sensor were already in the existing code.
 
 - **T1 to T7:** passed again (`lab3-verify-mqtt.json`).
 - **Board capture** (`lab3-esp32-tls.pcapng`, 61 packets): TLS 1.2, `ECDHE-ECDSA-AES256-GCM-SHA384`, server name `gw.greenhouse.lab`, the board sends its client certificate, no readable values. The path is board, hotspot, relay on the laptop (`192.168.137.1:18883`), Mosquitto. The relay passes encrypted bytes, so Mosquitto sees the laptop address, not the board address.

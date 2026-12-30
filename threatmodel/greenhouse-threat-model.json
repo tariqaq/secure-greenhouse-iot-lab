@@ -165,7 +165,7 @@
             "data": {
               "type": "tm.Process",
               "name": "1.0 ESP32-S3\nFirmware\n(sensor01)",
-              "description": "ESP32-S3 (N16R8) as sensor01, firmware greenhouse-6: reads DHT22 and DHT11 and publishes JSON over MQTT with mutual TLS 1.2. The private key was made on the board. It gets its time from the relay (F19).",
+              "description": "ESP32-S3 (N16R8) as sensor01, firmware greenhouse-7: reads DHT22 and DHT11 and publishes JSON over MQTT with mutual TLS 1.2. The private key was made on the board. It gets its time from the relay (F19).",
               "outOfScope": false,
               "hasOpenThreats": true,
               "threats": [
@@ -197,7 +197,7 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Elevation of privilege",
-                  "description": "A person with a USB cable changes Wi-Fi, CA or key, or starts the demo attacks (2x4=8 Low).",
+                  "description": "A person with a USB cable changes Wi-Fi, gateway, CA or key, or starts the demo attacks (2x4=8 Low).",
                   "mitigation": "Reduce: PIN of 8 digits for USB commands, stored as a salted hash; after 5 wrong tries a wait of 60 s. Gap: esptool goes around it; the demo attack commands stay in the firmware behind the PIN and are to be removed after the demo. Residual 1x4=4 Very Low. Owner: Dasuki. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 17,
                   "modelType": "STRIDE"
@@ -901,8 +901,8 @@
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F1: MQTT/TLS 1.2 mTLS :18883 over WPA2 Wi-Fi (EC P-256 + ACL)",
-              "protocol": "MQTT over TLS 1.2 (mTLS) over WPA2 Wi-Fi",
+              "name": "F1: MQTT/TLS 1.2 mTLS :18883 over WPA2/WPA3 Wi-Fi (EC P-256 + ACL)",
+              "protocol": "MQTT over TLS 1.2 (mTLS) over WPA2/WPA3 Wi-Fi",
               "isEncrypted": true,
               "isPublicNetwork": false,
               "outOfScope": false,
@@ -1821,8 +1821,8 @@
             ],
             "data": {
               "type": "tm.Flow",
-              "name": "F22: Wi-Fi join, WPA2 password",
-              "protocol": "IEEE 802.11 with WPA2",
+              "name": "F22: Wi-Fi join, WPA2/WPA3 password",
+              "protocol": "IEEE 802.11 with WPA2/WPA3",
               "isEncrypted": true,
               "isPublicNetwork": false,
               "outOfScope": false,

@@ -66,7 +66,7 @@ Evening, firmware `greenhouse-5` (commit `fb62b66`): the relay closed a TLS star
 
 Night, 20:05 to 20:35, ESP32 mode: A1 to A6 were run again and recorded on screen (run of 20:18: 0.01 to 8.80 s, A3 the slowest; the same run at 20:15 gave A3 45.98 s). Defense Checks 10/10 at 20:22. `tests/run.py --all`: OK, 156 tests in 18 files. First live rotation of `mosquitto.log` at 20:13:37 (82 MB to a 5.3 MB archive). The first try skipped the file, because Mosquitto gives Administrators no right on it; fixed in commit `5fb2d77`. `.local` is now limited to the lab user, SYSTEM and Administrators. Pictures of the running lab: `.local/evidence/screens-2026-12-30/`.
 
-Night, 22:59 to 23:07: firmware `greenhouse-6` installed by signed update. Unused code is gone (USB commands `scan` and `gw`, Wi-Fi search over 12 combinations). Demo attacks raised the same alerts, Defense Checks 10/10 in ESP32 mode. Evidence: `.local/evidence/esp32-firmware6-2026-12-30/`.
+Night, 23:14 to 23:22: firmware `greenhouse-7` installed by signed update: full radio power instead of the Wi-Fi search over 12 combinations. 5 of 5 restarts connected on the first try. Demo attacks raised the same alerts, Defense Checks 10/10 in ESP32 mode. Evidence: `.local/evidence/esp32-firmware7-2026-12-30/`.
 
 ---
 

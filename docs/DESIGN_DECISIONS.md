@@ -8,7 +8,7 @@ How to read:
 - Alternatives are compared by design reasoning. Only values with a file name or evidence name were measured. Cost is relative: effort and hardware, not money.
 - Paths without a folder are in `.local/evidence/` (kept on the lab laptop, not in the repository).
 
-The board firmware is based on existing ESP32 code and was adapted and extended by the group. Own parts: check of the certificate dates, signed updates over USB, time from the relay, USB PIN. The key made on the board and the second sensor were already in the existing code. The firmware source is not in the repository; the evidence package for the lecturer holds it.
+The board firmware is based on the existing ESP32 code of the Shadow Hunter project (another group of this course) and was adapted and extended by the group. Own parts: check of the certificate dates, signed updates over USB, time from the relay, USB PIN. The key made on the board and the second sensor were already in the existing code. The firmware source is not in the repository; the evidence package for the lecturer holds it.
 
 ## 5.1 Device security
 

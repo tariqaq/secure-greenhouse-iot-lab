@@ -154,7 +154,7 @@
 <text x="183" y="385" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 183 385)">F24 NVS, not encrypted</text>
 <text x="256" y="690" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 256 690)">F20 USB serial 115200, PIN</text>
 <text x="458" y="283" font-size="9.5" fill="#0f172a" font-weight="700" text-anchor="start">F22 Wi-Fi join</text>
-<text x="458" y="297" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">WPA2 password</text>
+<text x="458" y="297" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">WPA2/WPA3 password</text>
 <text x="605" y="520" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 605 520)">F21 HTTP :8788 mode poll, loopback, no TLS</text>
 <text x="856" y="345" font-size="9.5" fill="#0f766e" font-weight="400" text-anchor="middle" transform="rotate(-90 856 345)">F23 MQTT/TLS 1.2 mTLS :8883</text>
 <text x="714" y="640" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="middle" transform="rotate(-90 714 640)">F14 process start/stop, local</text>
@@ -163,7 +163,7 @@
 <text x="1378" y="282" font-size="9.5" fill="#0f172a" font-weight="400" text-anchor="start">F27 JSON log write, local</text>
 <rect x="48" y="160" width="180" height="84" rx="42" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="138" y="190" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">1.0 ESP32-S3 Firmware</text>
-<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-6</text>
+<text x="138" y="208" font-size="10" fill="#1e293b" font-weight="400" text-anchor="middle">sensor01, greenhouse-7</text>
 <text x="138" y="224" font-size="9.5" fill="#475569" font-weight="400" text-anchor="middle">(G04, G13, G17, G20)</text>
 <rect x="40" y="340" width="110" height="80" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
 <text x="95" y="368" font-size="12" fill="#0f172a" font-weight="700" text-anchor="middle">E3 Sensors</text>
