@@ -13,7 +13,7 @@ Updated: 30 December 2026 (Asia/Kuala_Lumpur). Historical 16 Dec bring-up notes 
 
 - **Use Case:** Advisory Smart Greenhouse Temperature & Humidity Monitoring System (no actuators).
 - **VM Allocation (Fixed):** `iot_ubuntu_server` **2048 MB RAM and 3 vCPUs** since 24 Dec 2026 (user), before that 3072 MB and 4 vCPUs (`paravirtprovider=default`, set by the user on 23 Dec 2026; IOAPIC/x2APIC/HPET on). Do not alter allocation.
-- **Sensor Hardware (`SR-13`):** Since 30 December 2026 a real ESP32-S3 with DHT22 (GPIO 4) and DHT11 (GPIO 5) can run as `sensor01` (firmware `greenhouse-5`, kept only on the laptop, outside git). `sensor02b` stays a Python simulator. The disagreement rule `sensor-mismatch` is deployed and was tested live with crafted readings.
+- **Sensor Hardware (`SR-13`):** Since 30 December 2026 a real ESP32-S3 with DHT22 (GPIO 4) and DHT11 (GPIO 5) can run as `sensor01` (firmware `greenhouse-6`, kept on the laptop and in the evidence package, outside git). `sensor02b` stays a Python simulator. The disagreement rule `sensor-mismatch` is deployed and was tested live with crafted readings.
 - **Publication Boundary:** Public repo `https://github.com/tariqaq/secure-greenhouse-iot-lab` (`main`). Publish only authored code, tests, and sanitized docs. Never stage `.local/`, `mainfiles/`, `project_context/`, `PROJECT_CONTEXT.md`, `*_handoff*.md`, keys, `.env*`, `*.zip`, or raw captures. Never print passwords, private keys, or API tokens.
 
 ---

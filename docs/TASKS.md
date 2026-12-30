@@ -80,6 +80,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Lab 7 A7 (SSH) repeated: `fail2ban` ban after about 1.6 s, lifted by a timer on the VM (30 December 2026).
 - [x] `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`): Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 - [x] Lab 6 complete, with notes (30 December 2026). Submission PDF: `.local/lab6_submission/`, outside git.
+- [x] Unused code removed from the board firmware, `greenhouse-6` installed and tested (30 December 2026, see `STATE.md`).
 - [ ] Remove the demo attack commands from the firmware after the demo.
 - [x] Threat model opened in OWASP Threat Dragon 2.6.2, missing labels added (30 December 2026).
 - [x] Lab 4: own SSH key for `secadmin`, `operator` and `auditor`, tunnel limited to Grafana, roles tested (30 December 2026).

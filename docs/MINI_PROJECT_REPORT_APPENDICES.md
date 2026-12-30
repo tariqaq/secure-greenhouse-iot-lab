@@ -11,7 +11,7 @@ Short names used below: Dasuki = Dasuki Bin Luqman, Tariq = Abdul Guddus Tariq, 
 
 ## Section 6: Implementation and Verification
 
-Firmware of the board: based on existing ESP32 code, adapted and extended by the group (own parts: TLS checks including certificate dates, key made on the board, signed updates, time from the relay, USB PIN, second sensor).
+Firmware of the board: based on existing ESP32 code, adapted and extended by the group. Own parts: check of the certificate dates, signed updates over USB, time from the relay, USB PIN. The key made on the board and the second sensor were already in the existing code. Version on the board: `greenhouse-6`. The source is in the evidence package (`firmware/`), not in the repository.
 
 ### 6.1 Requirements SR-01 to SR-13
 
@@ -64,7 +64,7 @@ Main run: 30 December 2026 with the ESP32 board. Start and alert were taken on t
 | A6 | Board sends 99.9 °C, 3 times | 02:26:10 | `implausible-value` | 0.06 s |
 | A7 | SSH failed logins, 6 tries (repeat) | 19:01:31.1 | `brute-force` at 19:01:32; fail2ban ban 19:01:32.751, unban 19:02:16 | about 1 s |
 
-The A2, A3 and A6 attacks were repeated later on 30 December with firmware `greenhouse-5` (ACL denial, rate limit, `rate-anomaly` at 615/min, `implausible-value` and `sensor-mismatch`).
+The A2, A3 and A6 attacks were repeated later on 30 December with firmware `greenhouse-5` (ACL denial, rate limit, `rate-anomaly` at 615/min, `implausible-value` and `sensor-mismatch`) and at 23:02 with `greenhouse-6` (same alerts, `rate-anomaly` at 614/min after 34.5 s; `EV/esp32-firmware6-2026-12-30/firmware-6.txt`).
 
 Recorded run, 30 December 2026 at 20:18, ESP32 board as `sensor01` and simulator `sensor02b` (`EV/screens-2026-12-30/lab7-attack-run-esp32.json`; screen recording `lab7-attack-run-esp32.mp4` with pauses shortened; one picture for each alert, `attack_A1_alert.png` to `attack_A6_alert.png`):
 
@@ -276,6 +276,7 @@ Caption every picture with its date. Check logs for MAC addresses before pasting
 | 7 | lab7-screenshots/02, 02a, 04, 05, 06, 07, 09 | Screenshots, 18 December 2026 (07: certificate inventory as of that date) |
 | 7 | lab7-monitoring/*.json, *.txt | 15 to 22 December, simulators |
 | 7 | esp32-2026-12-30/lab7-*; g15-g19-2026-12-30/a7-ssh-lockout.txt, board-attacks.txt, usb-pin.txt, defense-checks.json | Board and repeat runs, 30 December; this `defense-checks.json` was run in simulator mode (ESP32 mode: screens-2026-12-30/12_defense_checks.json) |
+| 3, 7 | esp32-firmware6-2026-12-30/firmware-6.txt, defense-checks.json | Board firmware `greenhouse-6`: signed update, refused commands, demo attacks; Defense Checks 10 of 10 in ESP32 mode, 30 December, 22:59 to 23:07 |
 | All | report-2026-12-30/ | Saved checks of 30 December: secret-scan, key-permissions, retention, web-login-checks, laptop-ports-after, firewall-rules, sensor-mismatch, normal-traffic, unit-tests, sbom-pip, sbom-dpkg, service-certificates, mysql-account, revoked-sensor02, platform-rate (.txt), acp.json; also alerts-board-attacks.jsonl, alert-a7-ssh.jsonl, architecture.png |
 | All | screens-2026-12-30/ (list below) | Windows and pages of the running lab with the ESP32 board, 30 December 2026, 20:15 to 20:30 |
 
