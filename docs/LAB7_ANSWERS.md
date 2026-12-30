@@ -28,7 +28,7 @@ Seconds from the start of the attack to the alert on the Control Panel, measured
 | A4 | oneM2M origin mismatch | 1.7 s |
 | A5 | ACP change | 0.49 s |
 | A6 | The board sends 99.9 °C | 0.06 s (also raises `sensor-mismatch`) |
-| A7 | SSH failed logins | 6 tries as `attacker_lab7` from the laptop, the first at 19:01:31.1 (local time). `brute-force` alert at 19:01:32 (5 failures in 60 s); `fail2ban` banned `192.168.56.1` at 19:01:32.751, about 1.6 s after the first try. A one-time timer on the VM lifted the ban at 19:02:16; afterwards no address was banned and SSH worked. The protection was never switched off |
+| A7 | SSH failed logins | 6 tries as `attacker_lab7` from the laptop, the first at 19:01:31.1 (local time). `brute-force` alert at 19:01:32 (5 failures in 60 s); `fail2ban` banned `192.168.56.1` at 19:01:32.751, about 1.6 s after the first try. A one-time timer on the VM lifted the ban at 19:02:16; afterwards no address was banned and SSH worked. The protection was never switched off. The ban also cut the SSH tunnel to Grafana and Node-RED until the next **Start** |
 
 Defense Checks passed 10 of 10 with the board connected.
 
