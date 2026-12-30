@@ -12,10 +12,10 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/architecture-dark.svg">
-  <img src="docs/img/architecture-light.svg" alt="Sensors, Mosquitto and the bridge on the Windows laptop, nginx and Mobius on the Ubuntu VM, with Node-RED and Grafana for monitoring" width="100%">
+  <img src="docs/img/architecture-light.svg" alt="ESP32-S3 sensor over the laptop hotspot and relay, simulators, Mosquitto, bridge and Control Panel on the Windows laptop, nginx, Mobius, MySQL, Node-RED, InfluxDB and Grafana on the Ubuntu VM, coloured by the four MTSFB SSP layers" width="100%">
 </picture>
 
-1. Two sensors publish readings to **Mosquitto** over mutual TLS. Both are Python simulators, and a real ESP32-S3 (DHT22 and DHT11) can replace `sensor01` with the `ESP32` switch. It connects over the laptop hotspot through a relay that does not decrypt, accepts only the board and gives it the time. An ACL limits each sensor to its own topic.
+1. Two sensors publish readings to **Mosquitto** over mutual TLS: `sensor01` is an ESP32-S3 with a DHT22 and a DHT11, and `sensor02b` is a Python simulator. The board connects over the laptop hotspot through a relay that does not decrypt, accepts only the board and gives it the time. A simulator (certificate `sensor01-sim`) is the spare for zone A, selected with the `ESP32` switch. An ACL limits each sensor to its own topic.
 2. The **bridge** validates every JSON payload and forwards it over HTTPS with its own certificate.
 3. **nginx** checks that the certificate matches the oneM2M origin, then passes the request to **Mobius**, which stores it in MySQL.
 4. **Node-RED** reads the security events and raises alerts. **Grafana** and the **Control Panel** show them.
@@ -24,30 +24,32 @@ Built for IIB20804 (Labs 1 to 7). It runs on one Windows 11 laptop with an Ubunt
 
 | Layer | Control |
 |---|---|
-| Device identity | X.509 certificate for each device and simulator, 90-day CRL, tested revocation |
+| Identity | X.509 certificate for each device, simulator and service (no two services share one), 90-day CRL, tested revocation |
 | ESP32 board | PIN for USB commands, relay limited to the address of the board |
 | MQTT | Mutual TLS on 8883 only, one ACL entry per device, plain 1883 closed |
 | Old data | The bridge refuses old, future or repeated readings |
-| Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs |
+| Platform | nginx mutual TLS on 8443, certificate name bound to origin, Mobius ACPs, MySQL account limited to the Mobius database |
 | Server | UFW allows only 22 and 8443 from the laptop, SSH keys only, fail2ban |
 | Overload | Limits in Mosquitto, the bridge, nginx and the containers |
-| Monitoring | Seven alert rules in Node-RED, 30-day retention, Grafana roles |
+| Monitoring | Seven alert rules in Node-RED (four exercised by the attacks A1 to A7), 30-day retention, Grafana roles |
 | Stored data | Encrypted key files (except the broker key), encrypted daily VM backups, hash-chained log copy on the laptop |
 | Updates | Signed updates, verified before they are read |
 
 ### Measured results
 
+Run of 30 December 2026 with the ESP32-S3 board; SSH brute force is the repeat of the same day.
+
 | Attack | Time | Detected as |
 |---|---|---|
-| ACP change on Mobius | 0.24 s | Critical alert |
-| SSH brute force | 0.28 s | fail2ban ban |
-| Connection without a client certificate | 0.38 s | Security event |
-| Publishing to another sensor's topic | 0.55 s | Alert |
-| Injected 99.9 °C reading | about 1 s | Alert, clocks not exact |
-| Spoofed oneM2M origin | 2.04 s | Alert |
-| Message flood | 58.00 s | Alert, statistical rule |
+| Injected 99.9 °C reading | 0.06 s | `implausible-value` alert |
+| Publishing to another sensor's topic | 0.38 s | `brute-force` alert |
+| ACP change on Mobius | 0.49 s | `acp-changed` alert, critical |
+| Connection without a client certificate | 0.50 s | `brute-force` alert |
+| Spoofed oneM2M origin | 1.70 s | `brute-force` alert |
+| SSH brute force | about 1.6 s | `brute-force` alert and fail2ban ban |
+| Message flood | 27.85 s | `rate-anomaly` alert, statistical rule |
 
-After `sensor02` was treated as stolen and revoked, its replacement was sending to the broker again in 6.35 s. Method, evidence and limits: [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf).
+In the board revocation drill the board was sending again 8 s after the start of the key change. The first run, of 18 December with simulators, and the method and limits are in the [Lab 7 report (PDF)](docs/Lab7_IoT_Security_Monitoring_and_Incident_Response.pdf).
 
 ## Control Panel
 

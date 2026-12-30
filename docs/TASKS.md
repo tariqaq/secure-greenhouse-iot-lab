@@ -91,6 +91,9 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [ ] Test on the real board: hotspot turned off and on during operation.
 - [x] `G03` (Amjad), `G04` and `G14` (Dasuki), `G13` (Tariq): Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
 - [x] `G07` (Dasuki) and `G09` (Fadhil) for the relay on the hotspot: reviewed by the risk owners on 30 December 2026, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+- [x] Project made ready for the Mini Project Report: gaps against brief, rubric and template closed, own certificates for Control Panel and VM log shipper, limited MySQL account for Mobius, 30-day log retention on the VM, `SECURITY.md`, missing proofs captured (30 December 2026, see `STATE.md`).
+- [ ] Write the Mini Project Report. Due 31 December 2026, 5 PM, at most 2 files.
+- [ ] Rotation for `mosquitto.log` on Windows.
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

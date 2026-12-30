@@ -31,7 +31,13 @@ Updated: 30 December 2026 (Asia/Kuala_Lumpur). Older results, by date: [docs/arc
 - **Web app and project review (30 December 2026, 04:15 to 04:45):** zone B is marked "Virtual sim live" everywhere, the 3D view draws a virtual sensor for it, and the DHT11 is linked to the DHT22 as backup check with its live values. CSV, PDF report, README and slide pictures match. Looked at on the running lab with the board; all exports tested. Findings of the review: `docs/CODE_REVIEW.md`, section 11.
 - **Second round (30 December 2026, 04:50 to 05:10):** the points left open by the review are fixed (`docs/CODE_REVIEW.md`, section 11), Lab 5 has its settings containers, the threat model was opened in Threat Dragon. On the running lab with the board: Defense Checks 10/10, `verify-platform.py` 14/14, launcher Check "Everything matches", and the 99.9 °C check does not show as a board reading any more.
 - **Offline tests (30 December 2026):** `python tests/run.py --all` is OK: 152 tests in 18 files. Before the clean-up: 242 tests, about 95 s one after another. Line coverage stayed at 72 %. Check with faults put into a copy of the code: of 272 faults in the Python code the old tests found 196, the new ones 197; of 48 faults in `launcher/greenhouse.ps1` the new tests found 27, and the old tests found none of the other 21.
-- **Mini Project Report Readiness:** `docs/MINI_PROJECT_REPORT_APPENDICES.md` authored (§7 Residual Risk, MTSFB SSP Compliance Summary, Prioritised Roadmap, and Appendix E Individual Contribution & AI-Use Declaration).
+- **Ready for the Mini Project Report (30 December 2026, evening):** the whole project was checked against the brief, the rubric and the report template. Where each chapter finds its material:
+  - Chapter 1: `docs/GREENHOUSE_DESIGN.md`, figure `docs/img/architecture-light.svg`. Chapter 2: `docs/LAB2_RTM.md`. Chapter 3: `docs/LAB1_BASELINE.md`. Chapter 4: `docs/LAB6_THREAT_MODEL.md`, `threatmodel/`. Chapter 5: `docs/DESIGN_DECISIONS.md`. Chapters 6 to 8, references and appendices: `docs/MINI_PROJECT_REPORT_APPENDICES.md`.
+  - New proofs: `.local/evidence/report-2026-12-30/` (README there lists 20 files by requirement).
+- **Own identity for each service (30 December 2026, 19:41 to 19:48, live):** new certificates `panel` (Control Panel) and `logshipper-vm` (log shipper of the VM); `dashboard` is now used by Node-RED and the platform tests, `logshipper` only by the Windows log shipper. Each log shipper can write only its own topic. Denials seen in the broker log.
+- **Mobius without MySQL root (30 December 2026, live):** account `mobius` with SELECT, INSERT, UPDATE and DELETE on `mobiusdb` only. MySQL root has a new password in `/etc/greenhouse/mysql-admin.json` (root only), used by the backup. For an older VM: `sudo bash bootstrap.sh mysql-account`. `/etc/greenhouse` belongs to root now.
+- **Log retention on the VM (30 December 2026, live):** `onem2m.json` was never rotated before; now daily, 30 days, mode 640 (Node-RED reads it through group `adm`). System journal: 30 days.
+- **Laptop scanned from the VM (30 December 2026, 19:48):** 65534 ports filtered, 8883 (left out of the scan) is the only open one.
 
 ## ESP32 board (checked 30 Dec 2026, 01:26 to 02:39 +08:00)
 
@@ -107,7 +113,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 
 ### Risk assessment (25 Dec 2026, 03:05 +08:00)
 
-- `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same 14 residual values: 1 High (`G14`), 1 Medium (`G04`), 5 Low, 7 Very Low. The values of 22 December stay listed in the Lab 6 document.
+- `docs/LAB6_THREAT_MODEL.md`, `docs/MINI_PROJECT_REPORT_APPENDICES.md` and `threatmodel/greenhouse-threat-model.json` have the same residual values. `G01` to `G14`: 1 High (`G14`), 1 Medium (`G04`), 5 Low, 7 Very Low. All 21 threats since 30 December: 2 High (`G14`, `G20`), 1 Medium, 6 Low, 12 Very Low. Dasuki accepted `G20` as its owner on 30 December (recorded by Abdul Guddus Tariq, Context & Risk Lead). The values of 22 December stay listed in the Lab 6 document.
 - `G04`, `G11` and `G14` are accepted by the risk owner Dasuki, `G09` by the risk owner Fadhil (25 December, agreement reported by the user).
 - `G01` stays at 8, because the setup package with unencrypted keys stays on the laptop (user decision, 25 December).
 - The DFD has the Control Panel (`8.0`) and the laptop archive (`D6`). Its source is `threatmodel/greenhouse-dfd.svg`. On 30 December the JSON was opened in Threat Dragon 2.6.2. It loaded, but every element had the default name, because the display labels were missing. Labels, line routes and threat numbers were added; risk values did not change. The diagram and the report show all 21 threats (`.local/evidence/lab6-threat-dragon-2026-12-30/`).
@@ -133,7 +139,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/`. Verdict for each sheet: `docs/LAB
 - The revocation list ends on 30 March 2027. `scripts/manage_crl.py` without `--revoke` makes a new one, the next Start deploys it. Tested with the real system on 30 December 2026.
 - `rate-anomaly` never accepts a higher message rate by itself: it alerts once an hour. After an intended faster interval, restart Node-RED.
 - Two full Defense Check runs within 45 s give a `brute-force` alert for the source `unknown`, because Mosquitto writes no address for a failed TLS handshake.
-- `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level.
+- `mosquitto.log` grows by about 22 MB a day, because Mosquitto writes ACL denials only at debug level. It has no rotation; the 30-day limit does not hold for this one file.
 - ESP32 board: flash encryption is off, so a person with the board can read its key and the hotspot password.
 - ESP32 board: the time comes from the relay and the answer is not signed, so a person inside the hotspot network could fake it. The MAC address check of the relay can be passed with a copied address.
 - ESP32 board: `esptool` over USB goes around the PIN and the signed update. The ESP32-S3 supports Secure Boot and flash encryption; both are off for good on this board (final decision of Tariq: they cannot be undone, one board). In real production: locked enclosure, Secure Boot and flash encryption; this project has a cardboard enclosure.
