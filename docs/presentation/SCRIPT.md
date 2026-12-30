@@ -39,7 +39,7 @@ Second, no authentication. The broker accepted anonymous clients. We published a
 
 Third, no identity check. Sensor 01 could publish on sensor 02's topic. On the platform side, Mobius accepted any origin name that the client claimed.
 
-From these findings I built the threat model. I drew a data flow diagram with four trust boundaries and applied STRIDE to it. That gave us 14 threats, each scored by likelihood times impact. Spoofing a sensor scored 16 out of 25, which is in the high band. In the attack tree, the cheapest path was simply an anonymous connection to port 1883.
+From these findings I built the threat model. I drew a data flow diagram with five trust boundaries and applied STRIDE to it. That gave us 14 threats, each scored by likelihood times impact, and we added seven more for the ESP32 board. Spoofing a sensor scored 16 out of 25, which is in the high band. In the attack tree, the cheapest path was simply an anonymous connection to port 1883.
 
 After we added the controls and tested again, we rate that risk 8 out of 25, in the low band. The private keys on the laptop are encrypted now, but the setup package for our team still has them without a password.
 
@@ -50,7 +50,7 @@ Amjad will now show you how the system is built.
 - **Why did you use STRIDE?**
   It gives six threat types to check on each part of the data flow diagram: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. This makes it harder to miss one.
 - **Which risk is still the highest?**
-  A stolen device key, at 15 out of 25, in the high band. The keys are files, and the key on the ESP32 board is stored in flash without encryption. We can revoke a stolen key, and we tested that with the real board, but that does not prevent extraction.
+  Two risks stay at 15 out of 25, in the high band. One is a stolen device key: the key on the ESP32 board is stored in flash without encryption. We can revoke a stolen key, and we tested that with the real board, but that does not prevent extraction. The other is new firmware flashed over USB, because Secure Boot stays off: it cannot be undone once enabled.
 - **Does the system hold personal data?**
   The sensor readings do not. Account names and login records do, so access to them is limited and the security events are deleted after 30 days.
 

@@ -20,7 +20,7 @@ The real VM has the permanent fix (`deploy/platform/grub-greenhouse.cfg`), and t
 2. The GRUB menu appears after an unfinished boot. Press `e`.
 3. Go to the line that starts with `linux`, press `End`, add: `modprobe.blacklist=raid456,raid6_pq,btrfs,dm_raid`
 4. Press `Ctrl+X`. The VM boots.
-5. Make it permanent: **Start** in the launcher copies the file. By hand: copy `deploy/platform/grub-greenhouse.cfg` to `/etc/default/grub.d/greenhouse.cfg` on the VM and run `sudo update-grub`.
+5. Make it permanent: **Start** in the launcher copies the file. By hand: copy `deploy/platform/grub-greenhouse.cfg` to `/etc/default/grub.d/99-greenhouse.cfg` on the VM and run `sudo update-grub`.
 
 ## 2. Soft lockup
 

@@ -56,6 +56,8 @@ Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 I
 
 *(Expanded with course MTSFB mappings, owners, target residuals, and 6 measured baseline-vs-current validations in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).)*
 
+`G15` to `G21` for the ESP32 path are in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md). Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+
 | ID | Category / Element | Threat | L × I | Implemented Treatment & Verification |
 | --- | --- | --- | --- | --- |
 | G01 | Spoofing / device | Attacker impersonates a sensor | 4 × 4 | Unique mTLS identity & per-device ACL; reject unknown/revoked certs (`verify-mqtt.py` `9/9`). Laptop keys encrypted, except `broker.key`. |
@@ -70,7 +72,7 @@ Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 I
 | G10 | Denial of service / VM | Disk exhaustion stops ingestion | 3 × 4 | Verified 30-day (`720h0m0s`) InfluxDB retention, 30-day Mobius `et`, and backup pruning (`backup.sh`, daily). `disk-full` alert from 80 %. |
 | G11 | Elevation of privilege / bridge | Compromised bridge alters platform administration | 3 × 5 | Least-privilege `Cbridge` identity & scoped `/telemetry-acp` (delete denied `403/4103`). |
 | G12 | Elevation of privilege / dashboard | Viewer changes protected resources | 3 × 4 | Separate roles & default deny: `Cdashboard` create denied `403/4103`; Grafana `operator` edit `403`. |
-| G13 | Tampering / physical sensor | Sensor is disconnected or manipulated | 3 × 4 | Supervised bench; planned enclosure. DHT22 + DHT11 disagreement rule deployed, tested live with crafted readings (`SR-13`). The hardware now runs; the risk owners still have to review the values. |
+| G13 | Tampering / physical sensor | Sensor is disconnected or manipulated | 3 × 4 | Supervised bench; planned enclosure. DHT22 + DHT11 disagreement rule deployed, tested live with crafted readings (`SR-13`). The hardware now runs. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). |
 | G14 | Information disclosure / device | Physical access exposes private key | 3 × 5 | Restrict physical access, keep `ca.key` encrypted and only on the laptop, and rehearse layered CRL revocation (`6.35 s`); residual extraction risk documented. The ESP32 key is made on the board; flash encryption is off. |
 
 **Attack Tree (`G01` — Produce a false trusted reading):** (1) steal a valid sensor private key and publish under its identity, (2) install tampered or rolled-back firmware/config, (3) intercept/modify a reading in transit, or (4) physically manipulate a sensor. CRL revocation (`SR-12`), signed updates (`SR-09`), mTLS (`SR-02`), and dual-sensor disagreement (`SR-13`) address distinct branches; no single control alone guarantees reading integrity.
@@ -84,7 +86,7 @@ Per Mini Project Brief §5 & §7 (Week 4 Design Specification), each of the 10 I
 3. **Lab 3:** EC P-256 PKI, Mosquitto mTLS `:8883` + ACL + CRL (`verify-mqtt.py` `9/9`), PSK `:8884` comparison, and `updater.py` (`5/5`) in `.local/evidence/lab3-broker/`.
 4. **Lab 4:** Pre/post VM `nmap` & Lynis (`59 → 63`), SSH key-only, `fail2ban`, UFW segmentation, and named RBAC in `.local/evidence/lab4-pre-hardening/` & `lab4-post-hardening/`.
 5. **Lab 5 & 5A:** nginx `:8443` mTLS CN-to-origin binding, explicit Mobius ACPs (`verify-platform.py` `14/14`, `.local/evidence/lab5-config-2026-12-30/`), structured `onem2m.json`, and secure E2E telemetry in `.local/evidence/lab5-platform/`.
-6. **Lab 6:** DFD, 14 rated STRIDE risks, `G01` attack tree, and 6 measured baseline-vs-current comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).
+6. **Lab 6:** DFD, 21 rated STRIDE risks (`G01`–`G21`), `G01` attack tree, and 6 measured baseline-vs-current comparisons in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).
 7. **Lab 7:** 4-layer security monitoring, 4 alert rules all firing `< 60 s` in Wave 3 (`A5` `0.243 s`, `A2` `0.552 s`, `A6` `< 1 s`, `A4` `2.035 s` + `4103` `0.999 s`, `A3` Welford `58.001 s` `n=11`), 10 high-res screenshots, and layered `sensor02` → `sensor02b` revocation/recovery (`6.35 s` broker + nginx CRL + Mobius) in [LAB7_ANSWERS.md](LAB7_ANSWERS.md), [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md), & `.local/evidence/lab7-monitoring/`.
 
 <!-- live-checkpoint -->

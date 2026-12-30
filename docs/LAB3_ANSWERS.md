@@ -179,5 +179,5 @@ Evidence: `.local/evidence/esp32-2026-12-30/`.
   | Version 4 sent again | `ERR rollback: version 4 is not newer than 4` |
 
   Evidence: `.local/evidence/esp32-2026-12-30/lab3-signed-board-update.json`. Limit: without Secure Boot, a person with the board can still flash any firmware with esptool over USB.
-- **Accepted by Tariq on 30 December 2026:** flash encryption and Secure Boot stay off, and `ca.key` stays on the gateway laptop (encrypted). For field use both have to change.
+- **Accepted by Tariq on 30 December 2026:** Secure Boot and flash encryption stay off for good on this board: final decision, because it cannot be undone. The hardware supports them. `ca.key` stays on the gateway laptop (encrypted). For field use both points have to change.
 - **Closed later on 30 December 2026:** the zone A simulator has its own certificate `sensor01-sim`, and its old `sensor01` certificate is revoked. USB serial commands need a PIN (`esptool` goes around it).

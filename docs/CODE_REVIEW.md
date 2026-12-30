@@ -72,8 +72,8 @@ Open, except the points marked "done".
 - **Alert evasion:** Node-RED counts ACL denials for each client ID, and the client chooses it. A new ID after 4 attempts avoids the `brute-force` alert. Real, but the fix touches the log shipper, the rule and one Defense Check (M).
 - PowerShell and git run every 10 s in the panel for two values that only the export uses. **Half done:** git runs only at the start and for an export. PowerShell stays, because the launcher reads its value.
 - The 3D view draws at full rate also when its window is visible but not in use. **Done:** about 30 frames per second.
-- Alert when a sensor sends nothing for 2 minutes. Useful for the stolen sensor case (`G14`).
-- A script to issue a new device certificate, only if a replacement is shown live.
+- Alert when a sensor sends nothing for 2 minutes. Useful for the stolen sensor case (`G14`). **Done:** `sensor-stale`, 30 December.
+- A script to issue a new device certificate, only if a replacement is shown live. **Done:** `scripts/generate_pki.py --issue`.
 - `/events` in Node-RED has no login. It can only be reached from the VM and through the tunnel.
 - Interrupted Ubuntu download is used again by `setup-all.ps1`. **Done.**
 - Fade for switching the 3D view off, for the event labels in 3D and for "Jump to latest". **Done.**

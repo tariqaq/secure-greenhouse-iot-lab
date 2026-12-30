@@ -55,6 +55,8 @@ If setup stops, the window shows the reason. Fix it and click the button again. 
 | Newest backup copy | `2 days or less` |
 | Log archive | `intact` |
 | Revocation list on Mosquitto and nginx | `14 days or more` |
+| Other services blocked, HostOnly and Hotspot (only with the board) | `yes`; these two firewall rules are set by hand |
+| ESP32 relay (only with the board) | `running` |
 
 | Page | Address | Login |
 |---|---|---|

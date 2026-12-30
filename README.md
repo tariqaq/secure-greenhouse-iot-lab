@@ -135,6 +135,6 @@ This prints the plan without changing anything. See the [setup guide](docs/REPRO
 
 ## Status
 
-Labs 1 to 7 are built; some lab sheet items are only partly met ([lab audit](docs/LAB_AUDIT_REPORT.md)). The ESP32-S3 with a DHT22 and a DHT11 sensor runs as `sensor01` since 30 December 2026. Secure Boot and flash encryption are off by decision; a real installation would need both and a locked enclosure. Open: the demo attack commands are still in the board firmware behind the PIN, a test with a disturbed real sensor (`SR-13`), and the cardboard enclosure is not built yet.
+Labs 1 to 7 are built; some lab sheet items are only partly met ([lab audit](docs/LAB_AUDIT_REPORT.md)). The ESP32-S3 with a DHT22 and a DHT11 sensor runs as `sensor01` since 30 December 2026. Secure Boot and flash encryption stay off for good on this board, because they cannot be undone; a real installation would need both and a locked enclosure. Open: the demo attack commands are still in the board firmware behind the PIN (to be removed after the demo), the cardboard enclosure, the final report and the untested points in [STATE.md](STATE.md).
 
 Private keys, passwords, course material and raw captures are not in this repository.

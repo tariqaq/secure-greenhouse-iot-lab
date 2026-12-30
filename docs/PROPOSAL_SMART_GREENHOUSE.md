@@ -13,7 +13,7 @@
 | **Semester** | October 2026 |
 | **Lecturers** | Prof. Dr. Shahrulniza Musa; Ts. Noor Hazlina Abdul Mutalib |
 | **Project Title** | Secure Smart Greenhouse Temperature & Humidity Monitoring System |
-| **Updated Date** | 25 December 2026 |
+| **Updated Date** | 30 December 2026 |
 
 | Member | Student ID | Role & Responsibility |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ flowchart LR
 - **oneM2M Resource Hierarchy:** Per-device AEs and containers (`/Mobius/sensor01/telemetry`, `/Mobius/sensor02b/telemetry`), service AEs (`/Mobius/bridge`, `/Mobius/dashboard`), and explicit Access Control Policies (`/Mobius/admin-acp`, `/Mobius/telemetry-acp`).
 
 ### 3.2 Sensor Deployment Strategy (Simulators and the ESP32 Node)
-- **Current Verified Setup:** Two Python random-data sensor simulators (`sensor01` and `sensor02b`, replacing revoked `sensor02`) publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates.
+- **Current Verified Setup:** Two sensor nodes publishing over MQTT mTLS 8883 with unique EC P-256 X.509 certificates: `sensor01` (the ESP32-S3 board, or a Python simulator with certificate `sensor01-sim`) and the simulator `sensor02b` (replacing revoked `sensor02`).
 - **Physical Hardware Integration (`SR-13`, partly verified; the text below is the plan as proposed):** Replace virtual `sensor01` with a physical **ESP32-S3** equipped with **a DHT22 and a DHT11 sensor** (implementing dual-sensor disagreement checks for hardware fault/tamper detection) while retaining virtual `sensor02b` as the second node. The Control Panel includes an `ESP32` switch that stops virtual `sensor01` cleanly to prevent identity collision when hardware connects. **Update 30 December 2026:** the board is integrated as `sensor01` and was tested live; current state in `STATE.md`.
 
 ---
@@ -144,7 +144,7 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **T-P-2** | Unauthorised data sharing & disclosure | A9, A10, A11 | Unauthorized access to logs/dashboards exposes staff account identities and shift schedules. | F1, F4, F5 |
 | **T-P-7** | Data retention beyond purpose | A2, A8, A10, A11 | Default `20991231` expiry retains telemetry and user audit trails indefinitely. | `baseline-resources.json` |
 
-*(Expanded into 14 STRIDE-rated threats `G01`–`G14` and a `G01` spoofing attack tree in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md).)*
+*(Expanded into 14 STRIDE-rated threats `G01`–`G14` and a `G01` spoofing attack tree in [LAB6_THREAT_MODEL.md](LAB6_THREAT_MODEL.md), with `G15`–`G21` for the ESP32 path.)*
 
 ---
 
@@ -184,14 +184,14 @@ Four trust boundaries separate: (1) **Sensors ↔ Mosquitto Broker** (mTLS `:888
 | **SR-01** (`M1`) | Every device and service SHALL authenticate with a unique CA-signed EC P-256 X.509 cert (SKI/AKI); anonymous, wrong-CA, and revoked certs SHALL be rejected. | SSP C1, C2, C8; ETSI 5.1-1 | T-Sec-3, G01 | Device / Gateway / Platform | `inventory.json` check + `verify-mqtt.py` negative mTLS tests | Lab 3 | **Verified** |
 | **SR-02** (`M2, M8`) | Device-to-broker traffic SHALL use MQTT mTLS `:8883` and platform traffic SHALL use HTTPS mTLS `:8443`; plaintext `:1883` and external `:7579` SHALL be closed. | SSP C1, C4, C6; ETSI 5.5-1 | T-Sec-4, G03, G07 | Communication | `verify-mqtt.py` (`9/9`), PSK `:8884` closed, `verify-platform.py` `:7579` timeout | Lab 3, 5 | **Verified** |
 | **SR-03** (`M3`) | Broker ACLs SHALL confine each sensor to `greenhouse/<cn>/telemetry`, and `src/bridge.py` SHALL validate JSON schema, identity match, numeric types, and humidity `0–100%`. | SSP C1, C3, C5 | T-Sec-3, T-Sec-4 | Gateway | `verify-mqtt.py` cross-topic deny + `test_bridge.py` + live E2E | Lab 3, 5 | **Verified** |
-| **SR-04** (`M6`) | VM and Grafana access SHALL enforce named RBAC (`secadmin`, `operator`, `auditor`), and Node-RED SHALL enforce `adminAuth` (`401` unauthenticated). | SSP C3; ETSI 5.1-3 | T-Sec-3, T-Sec-6 | Gateway / Platform | VM `controls-post.txt`, Grafana `200`/`403` role checks, Node-RED `401` probe | Lab 4, 7 | **Partly verified** (`docs/LAB2_RTM.md`) |
-| **SR-05** (`M7, M8`) | Each Mobius AE/container SHALL link to an explicit ACP returning `403/4103` on unauthorized ops, and nginx `:8443` SHALL enforce `CN == X-M2M-Origin` (`403` mismatch, `400` no cert). | SSP C1, C3, C4 | T-Sec-3, G02, G11 | Platform | `provision_resources.py` + `verify-platform.py` (`12/12`) + `onem2m.json` | Lab 5 | **Verified** |
+| **SR-04** (`M6`) | VM and Grafana access SHALL enforce named RBAC (`secadmin`, `operator`, `auditor`), and Node-RED SHALL enforce `adminAuth` (`401` unauthenticated). | SSP C3; ETSI 5.1-3 | T-Sec-3, T-Sec-6 | Gateway / Platform | VM `controls-post.txt`, Grafana `200`/`403` role checks, Node-RED `401` probe | Lab 4, 7 | **Verified** |
+| **SR-05** (`M7, M8`) | Each Mobius AE/container SHALL link to an explicit ACP returning `403/4103` on unauthorized ops, and nginx `:8443` SHALL enforce `CN == X-M2M-Origin` (`403` mismatch, `400` no cert). | SSP C1, C3, C4 | T-Sec-3, G02, G11 | Platform | `provision_resources.py` + `verify-platform.py` (`14/14`) + `onem2m.json` | Lab 5 | **Verified** |
 | **SR-06** (`M12`) | Telemetry SHALL contain zero PII, named logs SHALL be RBAC-restricted, and InfluxDB/Mobius SHALL enforce 30-day (`720h0m0s`) retention/expiry. | SSP C5, C7; PDPA 2010 | T-P-2, T-P-7 | Data / Platform | Schema audit, InfluxDB bucket retention (`720h0m0s`), `bridge.py` `et` check | Lab 2, 5, 7 | **Verified** |
 | **SR-07** | Private keys, passwords, and tokens SHALL remain excluded from source/Git under restricted local storage (`.local/`, `/etc/greenhouse/` `0640`), with `ca.key` never copied to VM/containers. | SSP C6, C8; ETSI 5.4-1 | T-Sec-2, T-Sec-3 | All | Git scan, ACL/permission inspection, evidence zip secret scan (0 leaks) | Lab 1, 3, 4 | **Partly verified** (`docs/LAB2_RTM.md`) |
 | **SR-08** (`M5`) | Ubuntu VM SHALL enforce SSH key-only login, active `fail2ban`, UFW `22`/`8443` host-only, loopback MySQL `:3306`, and measured pre/post Lynis & `nmap` hardening. | SSP C8, C14, C15, C16 | T-Sec-1, T-Sec-3, T-Sec-6 | Gateway / Network | Pre vs post `nmap`/`lynis` (`59 → 63`), `ufw`, live A7 `fail2ban` ban | Lab 4 | **Verified** |
 | **SR-09** (`M4`) | `src/updater.py` SHALL verify ECDSA SHA-256 signatures and SHALL reject tampered, replayed, or lower-version updates across restarts. | SSP C9; ETSI 5.3-1 | T-Sec-2, G04 | Device | `test_updater.py` + live 5-step restart verification (`updater-live.json`) | Lab 3 | **Verified** |
 | **SR-10** (`M10`) | Monitoring SHALL ingest ≥2 layers and fire ≥3 alert rules (incl. Welford statistical rule) within `60 s` (`TTD < 60 s`). | SSP C15, C17 | T-Sec-1, T-Sec-3 | Monitoring | `monitoring.test.cjs`, live A1–A7 TTDs (`attacks-a1-a7.json`), Grafana screenshots | Lab 7 | **Verified** |
-| **SR-11** (`M9`) | Threat model SHALL document a DFD, ≥12 rated STRIDE threats, an attack tree, and ≥4 measured baseline-vs-current comparisons. | SSP Cl. 8.1–8.3 | All (`G01`–`G14`) | All | Audit `docs/LAB6_THREAT_MODEL.md` (14 threats, `G01` tree, 6 comparisons) | Lab 6 | **Verified** |
+| **SR-11** (`M9`) | Threat model SHALL document a DFD, ≥12 rated STRIDE threats, an attack tree, and ≥4 measured baseline-vs-current comparisons. | SSP Cl. 8.1–8.3 | All (`G01`–`G14`) | All | Audit `docs/LAB6_THREAT_MODEL.md` (`G01`–`G21`, `G01` tree, 6 comparisons) | Lab 6 | **Verified** |
 | **SR-12** (`M11`) | A 1-page NIST SP 800-61 playbook SHALL guide layered `sensor02` revocation and `sensor02b` recovery within 10 min without interrupting `sensor01`. | SSP C2, C19, C20 | T-Sec-3, G01, G14 | All | `docs/INCIDENT_PLAYBOOK.md` + live CRL drill (`6.35 s` broker + nginx/Mobius) | Lab 7 | **Verified** |
 | **SR-13** | Physical ESP32-S3 + DHT22 + DHT11 SHALL flag paired disagreement `> 2 °C` or `> 10 % RH` and stale readings. | SSP C5, C10 | G13 | Device | Bench test via the Control Panel `ESP32` switch | Post-Lab 7 | **Partly verified** (30 December 2026) |
 

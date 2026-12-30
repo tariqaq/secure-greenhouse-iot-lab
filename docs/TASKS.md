@@ -78,7 +78,8 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Web app: zone B marked everywhere as virtual simulator data, bold "ESP32", 3D view with a drawn virtual sensor for zone B and the DHT11 as backup check of the DHT22 (30 December 2026).
 - [x] Fixes for `G15` to `G19`, approved by Tariq, live tested: relay accepts only the board, time from the relay, USB PIN, own simulator certificate `sensor01-sim` with the old one revoked, bridge refuses old readings; firmware `greenhouse-5` (30 December 2026, see `STATE.md`).
 - [x] Lab 7 A7 (SSH) repeated: `fail2ban` ban after about 1.6 s, lifted by a timer on the VM (30 December 2026).
-- [ ] Team agrees the values and owners of `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`) and then exports the Lab 6 submission PDF.
+- [x] `G15` to `G21` (`docs/LAB6_THREAT_MODEL.md`): Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+- [x] Lab 6 complete, with notes (30 December 2026). Submission PDF: `.local/lab6_submission/`, outside git.
 - [ ] Remove the demo attack commands from the firmware after the demo.
 - [x] Threat model opened in OWASP Threat Dragon 2.6.2, missing labels added (30 December 2026).
 - [x] Lab 4: own SSH key for `secadmin`, `operator` and `auditor`, tunnel limited to Grafana, roles tested (30 December 2026).
@@ -88,7 +89,8 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Presentation PDF exported again with the ESP32 pictures (30 December 2026).
 - `SR-13`: the test with a heated or cooled real sensor was dropped (decision of Tariq, 30 December 2026). The rule is tested with crafted readings only.
 - [ ] Test on the real board: hotspot turned off and on during operation.
-- [ ] Risk owners review `G03`, `G04`, `G13` and `G14` now that the hardware runs. Review `G07` and `G09` for the relay on the hotspot.
+- [x] `G03` (Amjad), `G04` and `G14` (Dasuki), `G13` (Tariq): Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).
+- [ ] Review `G07` and `G09` for the relay on the hotspot.
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
 
 <!-- live-checkpoint -->

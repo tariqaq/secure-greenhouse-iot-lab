@@ -176,7 +176,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "Attacker installs tampered or rolled-back update package (MTSFB T-Sec-2; Initial 3x5=15 High -> Residual 2x5=10 Medium, assessed 25 December 2026).",
-                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot on the running ESP32. In real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
+                  "mitigation": "ECDSA SHA-256 signature check before parsing and anti-rollback version state in src/updater.py (SR-09, Lab 3). Gap: the version state is a file. No eFuse or Secure Boot on the running ESP32. In real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 4,
                   "modelType": "STRIDE"
                 },
@@ -187,7 +187,7 @@
                   "severity": "Medium",
                   "type": "Tampering",
                   "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained residual 2x4=8 Low; signed off by the Risk Owner on 22 December 2026).",
-                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and the DHT22 + DHT11 disagreement check (SR-13), which runs since 30 December 2026, tested with crafted readings. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption.",
+                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and the DHT22 + DHT11 disagreement check (SR-13), which runs since 30 December 2026, tested with crafted readings. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 13,
                   "modelType": "STRIDE"
                 },
@@ -197,8 +197,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Elevation of privilege",
-                  "description": "A person with a USB cable changes Wi-Fi, gateway, CA or key, or starts the demo attacks (2x4=8 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: PIN of 8 digits for USB commands, stored as a salted hash; after 5 wrong tries a wait of 60 s. Gap: esptool goes around it; the demo attack commands stay in the firmware behind the PIN and are to be removed after the demo. Proposed residual 1x4=4 Very Low. Owner (proposed): Dasuki. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "A person with a USB cable changes Wi-Fi, gateway, CA or key, or starts the demo attacks (2x4=8 Low).",
+                  "mitigation": "Reduce: PIN of 8 digits for USB commands, stored as a salted hash; after 5 wrong tries a wait of 60 s. Gap: esptool goes around it; the demo attack commands stay in the firmware behind the PIN and are to be removed after the demo. Residual 1x4=4 Very Low. Owner: Dasuki. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 17,
                   "modelType": "STRIDE"
                 },
@@ -208,8 +208,8 @@
                   "status": "Open",
                   "severity": "High",
                   "type": "Tampering",
-                  "description": "A person with the board flashes own firmware with esptool over USB, which goes around the signature and rollback check of the board updates (MTSFB T-Sec-2; 3x5=15 High). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: signed updates with rollback check on the board. The ESP32-S3 supports Secure Boot V2 and flash encryption; both are off by decision of Tariq (30 December 2026), because burning the eFuses cannot be undone and there is one board. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Proposed residual 3x5=15 High, unchanged. Owner (proposed): Dasuki. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "A person with the board flashes own firmware with esptool over USB, which goes around the signature and rollback check of the board updates (MTSFB T-Sec-2; 3x5=15 High).",
+                  "mitigation": "Reduce: signed updates with rollback check on the board. The ESP32-S3 supports Secure Boot V2 and flash encryption; both stay off for good on this board, final decision of Tariq (30 December 2026), because burning the eFuses cannot be undone. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Residual 3x5=15 High, unchanged. Owner: Dasuki. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 20,
                   "modelType": "STRIDE"
                 }
@@ -247,7 +247,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Extraction of the device private key from a stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
-                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
+                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 14,
                   "modelType": "STRIDE"
                 }
@@ -306,8 +306,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Spoofing",
-                  "description": "Both certificates were valid as sensor01 and the broker sees the relayed board as the laptop, so messages could not be attributed (STRIDE S, R; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: the simulator has its own certificate sensor01-sim; the board keeps sensor01. Gap: the board address in the broker log is still that of the relay. Proposed residual 1x3=3 Very Low. Owner (proposed): Dasuki. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "Both certificates were valid as sensor01 and the broker sees the relayed board as the laptop, so messages could not be attributed (STRIDE S, R; 3x3=9 Low).",
+                  "mitigation": "Reduce: the simulator has its own certificate sensor01-sim; the board keeps sensor01. Gap: the board address in the broker log is still that of the relay. Residual 1x3=3 Very Low. Owner: Dasuki. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 18,
                   "modelType": "STRIDE"
                 }
@@ -355,8 +355,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Tampering",
-                  "description": "An authorised client sends old readings again (2x3=6 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: TLS stops replay by an on-path attacker; the bridge refuses readings older than 60 s, more than 10 s in the future, or not newer than the last accepted one of the same device. Gap: an authorised sensor can still invent new values. Proposed residual 1x3=3 Very Low. Owner (proposed): Amjad. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "An authorised client sends old readings again (2x3=6 Low).",
+                  "mitigation": "Reduce: TLS stops replay by an on-path attacker; the bridge refuses readings older than 60 s, more than 10 s in the future, or not newer than the last accepted one of the same device. Gap: an authorised sensor can still invent new values. Residual 1x3=3 Very Low. Owner: Amjad. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 19,
                   "modelType": "STRIDE"
                 }
@@ -596,8 +596,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Denial of service",
-                  "description": "The board or a sensor stops and nobody notices; the web app shows the board as awaiting after 30 s (SR-13; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: sensor-stale after two minutes without readings, sensor-mismatch when the second sensor does not answer. Proposed residual 1x3=3 Very Low. Owner (proposed): Fadhil. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "The board or a sensor stops and nobody notices; the web app shows the board as awaiting after 30 s (SR-13; 3x3=9 Low).",
+                  "mitigation": "Reduce: sensor-stale after two minutes without readings, sensor-mismatch when the second sensor does not answer. Residual 1x3=3 Very Low. Owner: Fadhil. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 21,
                   "modelType": "STRIDE"
                 }
@@ -803,7 +803,7 @@
             "zIndex": 2,
             "data": {
               "type": "tm.Process",
-              "name": "9.0 Python\nSimulators\n(sensor02b,\nsensor01)",
+              "name": "9.0 Python\nSimulators\n(sensor02b,\nsensor01-sim)",
               "description": "Python sensor simulators on the laptop. sensor01 is simulated only when the web app is not in ESP32 mode, with its own certificate sensor01-sim. src/updater.py and its version file also run on the host.",
               "outOfScope": false,
               "hasOpenThreats": false,
@@ -811,7 +811,7 @@
             },
             "attrs": {
               "text": {
-                "text": "9.0 Python\nSimulators\n(sensor02b,\nsensor01)"
+                "text": "9.0 Python\nSimulators\n(sensor02b,\nsensor01-sim)"
               }
             }
           },
@@ -840,8 +840,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Denial of service",
-                  "description": "An unknown hotspot device uses the relay or fills its connections, or the Wi-Fi is jammed, so the board cannot send (MTSFB T-Sec-1; 3x3=9 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: the relay accepts only the MAC address of the board, limits connections and is open only in ESP32 mode; WPA2/WPA3 password. Gap: a MAC address can be copied; jamming cannot be prevented and is only noticed (sensor-stale). Proposed residual 2x3=6 Low. Owner (proposed): Fadhil. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "An unknown hotspot device uses the relay or fills its connections, or the Wi-Fi is jammed, so the board cannot send (MTSFB T-Sec-1; 3x3=9 Low).",
+                  "mitigation": "Reduce: the relay accepts only the MAC address of the board, limits connections and is open only in ESP32 mode; WPA2/WPA3 password. Gap: a MAC address can be copied; jamming cannot be prevented and is only noticed (sensor-stale). Residual 2x3=6 Low. Owner: Fadhil. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 15,
                   "modelType": "STRIDE"
                 }
@@ -915,7 +915,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "On-path attacker alters sensor readings between node and broker (MTSFB T-Sec-4; Initial 4x4=16 High -> Residual 2x4=8 Low, assessed 25 December 2026).",
-                  "mitigation": "TLS with mutual authentication on :8883 and :8443, bridge schema and range validation, Node-RED implausible-value alert (SR-02, SR-03, SR-10). Gap: a compromised authorised sensor can still send plausible values. The comparison of two sensors (SR-13) runs since 30 December 2026, tested with crafted readings.",
+                  "mitigation": "TLS with mutual authentication on :8883 and :8443, bridge schema and range validation, Node-RED implausible-value alert (SR-02, SR-03, SR-10). Gap: a compromised authorised sensor can still send plausible values. The comparison of two sensors (SR-13) runs since 30 December 2026, tested with crafted readings. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 3,
                   "modelType": "STRIDE"
                 },
@@ -1684,8 +1684,8 @@
                   "status": "Mitigated",
                   "severity": "Low",
                   "type": "Tampering",
-                  "description": "The time answer is blocked or faked, so readings stop or carry wrong timestamps (2x3=6 Low). Likelihood and impact: proposed, to be agreed by the team.",
-                  "mitigation": "Reduce: the board gets its time from the relay, not from internet NTP; the answer repeats the 16 random bytes of the request. Gap: the answer is not signed, a person inside the hotspot network could fake it. Proposed residual 1x3=3 Very Low. Owner (proposed): Amjad. Fixes approved by Tariq, 30 December 2026; values to be agreed by the team.",
+                  "description": "The time answer is blocked or faked, so readings stop or carry wrong timestamps (2x3=6 Low).",
+                  "mitigation": "Reduce: the board gets its time from the relay, not from internet NTP; the answer repeats the 16 random bytes of the request. Gap: the answer is not signed, a person inside the hotspot network could fake it. Residual 1x3=3 Very Low. Owner: Amjad. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 16,
                   "modelType": "STRIDE"
                 }

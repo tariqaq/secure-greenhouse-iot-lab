@@ -38,8 +38,9 @@ Status: **built** (approved by the user and completed on 23 December 2026). Setu
 
 ### 3.2 Window
 
-- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact. It also shows the days left on the revocation lists of Mosquitto and nginx; fewer than 14 days fails the check.
+- Buttons: Start, Stop, Open (Control Panel, Grafana, Node-RED), Update, Check. Check also tests that the VM backup timer is active, that the three pages listen on `127.0.0.1` only, that the key files are encrypted, that the newest backup copy is at most 2 days old, and that the log archive is intact. It also shows the days left on the revocation lists of Mosquitto and nginx; fewer than 14 days fails the check. On a laptop with the ESP32 board, Check also shows the relay firewall rule, the two rules that block other services, and the relay.
 - Start and Update deploy a revocation list that is newer than the one on Mosquitto or nginx.
+- On a laptop with the ESP32 board, Start also runs the relay `src/relay.py`, and Stop ends it.
 - Start encrypts the private key files. Start and Stop copy new VM backups to the laptop, kept 30 days.
 - Status light for each: Mosquitto, VM, VM services, tunnel, log shipper, Control Panel, sensors and bridge.
 - The VM services row counts the services. If a service is not active or a container is not up, it names the first one and how many more, for example `mobius +2 down`.
@@ -156,7 +157,7 @@ This was the plan for the build; the present rules are in `AGENTS.md`. The main 
 
 **Regression:** all existing Python and Node tests, and the CSV and PDF exports.
 
-**Not testable here:** installing on a laptop that has nothing yet, and the real ESP32. These are recorded as untested until a member tries them.
+**Not testable here:** installing on a laptop that has nothing yet; recorded as untested until a member tries it. The real ESP32 was tested on 30 December 2026 (`STATE.md`).
 
 ## 7. Documents to update
 
