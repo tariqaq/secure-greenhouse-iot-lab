@@ -260,7 +260,7 @@ Evidence: `.local/evidence/esp32-2026-12-30/` (`lab4-vm-state.txt` for the VM).
 **Lab 4 gaps.**
 - `secadmin`, `operator` and `auditor` had no SSH key until 30 December 2026, 12:45. Each now logs in with its own Ed25519 key; password login stays off. `secadmin` has no sudo password yet, so `labadmin` still does the administration.
 - `platform.key` was `640 root:www-data`; since 30 December 2026 it is `600 root:root`, as the sheet asks (`logshipper.key` is `600` as well).
-- The bridge does not run as a dedicated service user, and no Mobius identity exists for operator or auditor.
+- The bridge does not run as a dedicated service user. Exception accepted by Tariq on 30 December 2026: it runs on Windows with the normal rights of the signed-in user, not as administrator, and no extra Windows account is wanted. No Mobius identity exists for operator or auditor.
 - The Windows laptop, which is the gateway, was measured from the VM on 30 December 2026. Before: 135, 445 and 8787 answered. After the block rules `GreenhouseLab-Block-HostOnly` and `GreenhouseLab-Block-Hotspot`: no answer on 135, 139, 445, 5040, 5357, 8787, 28252, 49664 and 49668. The rules cover only the two lab networks; the Private profile (home and campus network) stays off by decision of the owner. A scan from a second hotspot device is not done.
 
 **Lab 4 roles (30 December 2026, 12:45).** Tested over SSH with the key of each account:

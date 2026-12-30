@@ -83,7 +83,7 @@ Updated: 30 December 2026 — **Labs 1–7 built and running with a real ESP32-S
 - [x] Lab 5: `config` container and own ACP for `sensor01` and `sensor02b`, N3 of the sheet tested (30 December 2026).
 - [ ] Scan the laptop from a second device on the hotspot.
 - [x] Presentation PDF exported again with the ESP32 pictures (30 December 2026).
-- [ ] `SR-13`: test the rule by heating or cooling one real sensor.
+- `SR-13`: the test with a heated or cooled real sensor was dropped (decision of Tariq, 30 December 2026). The rule is tested with crafted readings only.
 - [ ] Test on the real board: hotspot turned off and on during operation.
 - [ ] Risk owners review `G03`, `G04`, `G13` and `G14` now that the hardware runs. Review `G07` and `G09` for the relay on the hotspot.
 - [ ] Week 12–14 final Mini Project Report PDF assembly, Week 13 rehearsal (slides ready), and individual Week 14 peer evaluation forms.
