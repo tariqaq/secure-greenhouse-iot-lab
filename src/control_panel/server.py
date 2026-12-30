@@ -1201,8 +1201,10 @@ def main():
     HUB.sink = log_archive.add_event
     CACHE.start()
     BROKER.start()
+    # A setup package from before 30 December 2026 has no certificate for the panel
+    own = "panel" if all((PKI_DIR / f"panel.{ext}").is_file() for ext in ("crt", "key")) else "dashboard"
     MQTT_EVENTS = events.start_subscriber(HUB, MANAGER.record_hardware, log_archive.add, "192.168.56.1", 8883,
-                                          PKI_DIR / "ca.crt", PKI_DIR / "dashboard.crt", PKI_DIR / "dashboard.key")
+                                          PKI_DIR / "ca.crt", PKI_DIR / f"{own}.crt", PKI_DIR / f"{own}.key")
     print(f"Smart Greenhouse Control Panel listening on http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()

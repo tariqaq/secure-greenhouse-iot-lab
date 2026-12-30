@@ -4,6 +4,7 @@ import socket
 import sys
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import requests
 
@@ -30,7 +31,8 @@ def main():
             actual={'error':type(exc).__name__}
             passed=expected=='tlsfail' and isinstance(exc, requests.exceptions.SSLError)
         results.append({'test':name,'expected':expected,'observed':actual,'seconds':round(time.monotonic()-started,3),'passed':passed})
-    cin={'m2m:cin':{'con':json.dumps({'device':'sensor01','temperature':25,'hum':60,'unit':'C','ts':time.time()})}}
+    cin={'m2m:cin':{'con':json.dumps({'device':'sensor01','temperature':25,'hum':60,'unit':'C','ts':time.time()}),
+        'et':(datetime.now(timezone.utc)+timedelta(days=30)).strftime('%Y%m%dT%H%M%S')}}
     acp_tamper={'m2m:acp':{'pv':{'acr':[{'acor':['Cdashboard'],'acop':63}]}}}
     check('dashboard retrieve','GET','/sensor01/telemetry','dashboard','Cdashboard','2000')
     check('dashboard discover (P3)','GET','/sensor01/telemetry?fu=1&ty=4&lim=5','dashboard','Cdashboard','2000')

@@ -41,7 +41,7 @@ def nginx(cn, origin, method, uri, status, rsc):
 class BrokerTests(unittest.TestCase):
     def test_publishes_and_disconnects(self):
         out = parse_broker(connected("sensor01", "sensor01"), publish("Received", "sensor01", "greenhouse/sensor01/telemetry"),
-                           publish("Received", "logshipper-windows", "secmon/windows/events"),
+                           connected("dashboard-panel", "panel"), publish("Received", "logshipper-windows", "secmon/windows/events"),
                            "1797938241: Sending PUBLISH to bridge (d0, q1, r0, m1, 'greenhouse/sensor01/telemetry', ... (43 bytes))",
                            "1797938241: Client sensor02b [192.168.56.1:2] disconnected: connection closed by client.")
         self.assertEqual([(e["verdict"], e["lane"]) for e in out], [("accepted", "sensor01")])

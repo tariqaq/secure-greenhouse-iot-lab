@@ -8,8 +8,13 @@ topic read greenhouse/+/telemetry
 user dashboard
 topic read greenhouse/+/telemetry
 topic read secmon/#
+user panel
+topic read greenhouse/+/telemetry
+topic read secmon/#
 user logshipper
-topic write secmon/+/events
+topic write secmon/windows/events
+user logshipper-vm
+topic write secmon/greenhouse/events
 
 user sensor02b
 topic write greenhouse/sensor02b/telemetry

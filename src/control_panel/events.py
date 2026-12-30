@@ -20,7 +20,7 @@ except ImportError:
 STAGES = ("broker", "bridge", "platform", "host", "alert")
 DEVICES = ("sensor01", "sensor02b")
 SIMULATOR = "sensor01-sim"  # certificate of the virtual sensor01
-SERVICES = ("bridge", "dashboard", "logshipper", "admin", "platform", "broker")
+SERVICES = ("bridge", "dashboard", "panel", "logshipper", "logshipper-vm", "admin", "platform", "broker")
 BUFFER_SIZE = 500
 JOIN_SECONDS = 0.1
 RATE_SECONDS = 10

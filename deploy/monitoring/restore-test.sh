@@ -6,20 +6,20 @@ umask 077
 
 SOURCE="${1:?usage: restore-test.sh FOLDER}"
 INFLUX_CONTAINER="${INFLUX_CONTAINER:-monitoring-influxdb-1}"
-MOBIUS_SECRET_FILE="${MOBIUS_SECRET_FILE:-/etc/greenhouse/mobius-secret.json}"
+MYSQL_SECRET_FILE="${MYSQL_SECRET_FILE:-/etc/greenhouse/mysql-admin.json}"
 MYSQL_USER="${MYSQL_USER:-root}"
 SCRATCH="restore_test_$(date -u +%Y%m%dT%H%M%S)_$$"
 DUMP="${SOURCE}/mobiusdb.sql.gz"
 ARCHIVE="${SOURCE}/influxdb-security.tar.gz"
 
-for required in "${DUMP}" "${ARCHIVE}" "${MOBIUS_SECRET_FILE}"; do
+for required in "${DUMP}" "${ARCHIVE}" "${MYSQL_SECRET_FILE}"; do
   if [ ! -r "${required}" ]; then
     echo "ERROR: ${required} not readable" >&2
     exit 1
   fi
 done
 
-MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MOBIUS_SECRET_FILE}")"
+MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MYSQL_SECRET_FILE}")"
 export MYSQL_PWD
 sql() { mysql -h 127.0.0.1 -u "${MYSQL_USER}" -N -B "$@"; }
 # runs one influx command in the container, token from the container environment

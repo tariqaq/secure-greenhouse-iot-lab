@@ -8,7 +8,7 @@ MONITORING_DIR="${MONITORING_DIR:-/home/labadmin/monitoring}"
 BACKUP_ROOT="${BACKUP_ROOT:-/home/labadmin/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 INFLUX_CONTAINER="${INFLUX_CONTAINER:-monitoring-influxdb-1}"
-MOBIUS_SECRET_FILE="${MOBIUS_SECRET_FILE:-/etc/greenhouse/mobius-secret.json}"
+MYSQL_SECRET_FILE="${MYSQL_SECRET_FILE:-/etc/greenhouse/mysql-admin.json}"
 BACKUP_CERT="${BACKUP_CERT:-/etc/greenhouse/backup.crt}"
 BACKUP_GROUP="${BACKUP_GROUP:-labadmin}"
 MYSQL_USER="${MYSQL_USER:-root}"
@@ -25,7 +25,7 @@ set -a +u
 . "${MONITORING_DIR}/.env"
 set +a -u
 
-for required in "${MOBIUS_SECRET_FILE}" "${BACKUP_CERT}"; do
+for required in "${MYSQL_SECRET_FILE}" "${BACKUP_CERT}"; do
   if [ ! -r "${required}" ]; then
     echo "ERROR: ${required} not readable" >&2
     exit 1
@@ -69,7 +69,7 @@ echo "${FROM} ${TO} ${VALUES}" > "${WORK}/influxdb/points"
 tar -czf "${WORK}/${INFLUX_ARCHIVE}" -C "${WORK}" influxdb
 
 # 2. Mobius MySQL dump (MYSQL_PWD loaded from secret file, never passed on CLI)
-MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MOBIUS_SECRET_FILE}")"
+MYSQL_PWD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dbpass"])' "${MYSQL_SECRET_FILE}")"
 export MYSQL_PWD
 mysqldump --single-transaction --routines --triggers -h 127.0.0.1 -u "${MYSQL_USER}" "${MYSQL_DB}" \
   | gzip -c > "${WORK}/${MYSQL_DB}.sql.gz"

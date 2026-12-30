@@ -13,7 +13,7 @@ from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 import keystore
 
-LEAVES = ('broker','platform','sensor01-sim','sensor02','sensor02b','bridge','dashboard','logshipper','admin')
+LEAVES = ('broker','platform','sensor01-sim','sensor02','sensor02b','bridge','dashboard','panel','logshipper','logshipper-vm','admin')
 
 
 def main(argv=None):
@@ -50,15 +50,17 @@ def main(argv=None):
     ca_aki = x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key())
     inventory = []
     locations = {
-        'ca': 'Offline CA host (.local/pki/ca.crt; ca.key kept offline)',
+        'ca': 'Laptop of the CA owner (.local/pki/ca.crt; ca.key encrypted there, never on the VM or the broker)',
         'broker': 'Windows host gateway (C:/ProgramData/greenhouse-lab/pki/broker.crt)',
         'platform': 'Ubuntu VM nginx reverse proxy (/etc/greenhouse/pki/platform.crt)',
         'sensor01-sim': 'Sensor node 1 simulator (.local/pki/sensor01-sim.crt)',
         'sensor02': 'Sensor node 2 (.local/pki/sensor02.crt; revoked)',
         'sensor02b': 'Sensor node 2 replacement (.local/pki/sensor02b.crt; simulated)',
         'bridge': 'Bridge service (.local/pki/bridge.crt)',
-        'dashboard': 'Dashboard/Node-RED client (.local/pki/dashboard.crt & VM monitoring)',
-        'logshipper': 'Windows & Ubuntu logshipper services (.local/pki/logshipper.crt & /etc/greenhouse/pki/)',
+        'dashboard': 'Node-RED (VM monitoring) and platform read tests (.local/pki/dashboard.crt)',
+        'panel': 'Control Panel, MQTT read only (.local/pki/panel.crt)',
+        'logshipper': 'Windows log shipper (.local/pki/logshipper.crt)',
+        'logshipper-vm': 'Ubuntu log shipper (/etc/greenhouse/pki/logshipper.crt)',
         'admin': 'Admin verification client (.local/pki/admin.crt)',
     }
     def save_key(label, key):

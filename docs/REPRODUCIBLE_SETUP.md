@@ -64,8 +64,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1 -Phase verify
 
 3. **`platform` (oneM2M Platform & VM Hardening)**:
    - Waits for the `labadmin` SSH login (up to 45 minutes for a new VM, 5 minutes for a known one), then records the VM host key as `greenhouse-installed` in `.local/known_hosts`. The key is trusted on this first login.
-   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper.crt`, `logshipper.key` — **never** `ca.key`) into `/etc/greenhouse/pki/` (`0600 root:root` for `platform.key`, `0600 logshipper:logshipper` for `logshipper.key`).
-   - Runs `deploy/platform/bootstrap.sh install` (Mobius 3.0.1 `cd6aa2a` + MySQL 8.0 bound to `127.0.0.1:3306`; skipped when `mobius.service` exists) and `bootstrap.sh secure`:
+   - Transfers `deploy/platform/*`, `src/logshipper.py`, and **only** the required non-CA PKI files (`ca.crt`, `platform.crt`, `platform.key`, `revoked.crl`, `logshipper-vm.crt`, `logshipper-vm.key`, stored there as `logshipper.crt` and `logshipper.key` — **never** `ca.key`) into `/etc/greenhouse/pki/` (`0600 root:root` for `platform.key`, `0600 logshipper:logshipper` for `logshipper.key`).
+   - Runs `deploy/platform/bootstrap.sh install` (Mobius 3.0.1 `cd6aa2a` + MySQL 8.0 bound to `127.0.0.1:3306`; Mobius uses the MySQL account `mobius`, which can only change rows of `mobiusdb`; skipped when `mobius.service` exists) and `bootstrap.sh secure`:
      - nginx HTTPS mTLS `:8443` + CN-to-`X-M2M-Origin` regex binding + CRL + `/var/log/nginx/onem2m.json`, and removes unused `/etc/nginx/sites-enabled/default` (`*:80`).
      - GRUB settings from `deploy/platform/grub-greenhouse.cfg` in `/etc/default/grub.d/99-greenhouse.cfg`, then `update-grub`.
      - SSH hardening drop-in (`/etc/ssh/sshd_config.d/99-greenhouse-hardening.conf`: `PermitRootLogin no`, `PasswordAuthentication no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `AllowGroups sudo operator auditor`; the last two may only open a tunnel to Grafana).

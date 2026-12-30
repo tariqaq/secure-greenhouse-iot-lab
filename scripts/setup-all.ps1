@@ -323,11 +323,11 @@ function Invoke-PlatformPhase {
         $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'deploy\platform') -File | ForEach-Object { 'deploy/platform/' + $_.Name })
         & scp @sshBase @files 'src/logshipper.py' "labadmin@${VmIp}:~/platform/"
         Assert-Exit 'Copying deploy/platform'
-        foreach ($f in @('ca.crt', 'platform.crt', 'revoked.crl', 'logshipper.crt')) {
+        foreach ($f in @('ca.crt', 'platform.crt', 'revoked.crl', 'logshipper-vm.crt')) {
             & scp @sshBase ".local/pki/$f" "labadmin@${VmIp}:~/pki/"
             Assert-Exit "Copying $f"
         }
-        Copy-VmKeys @('platform', 'logshipper') $sshBase "labadmin@${VmIp}:~/pki/"
+        Copy-VmKeys @('platform', 'logshipper-vm') $sshBase "labadmin@${VmIp}:~/pki/"
     }
 
     Invoke-Action "Install /etc/greenhouse/pki (keys 0600), run bootstrap.sh install + secure, provision Mobius ACPs, and enable greenhouse-logshipper.service" {
@@ -335,7 +335,8 @@ function Invoke-PlatformPhase {
             "set -e",
             "sudo install -d -m 0755 /etc/greenhouse /etc/greenhouse/pki /opt/greenhouse-logshipper",
             "id -u logshipper >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin logshipper",
-            "sudo cp ~/pki/ca.crt ~/pki/platform.crt ~/pki/platform.key ~/pki/revoked.crl ~/pki/logshipper.crt ~/pki/logshipper.key /etc/greenhouse/pki/",
+            "sudo cp ~/pki/ca.crt ~/pki/platform.crt ~/pki/platform.key ~/pki/revoked.crl /etc/greenhouse/pki/",
+            "sudo cp ~/pki/logshipper-vm.crt /etc/greenhouse/pki/logshipper.crt && sudo cp ~/pki/logshipper-vm.key /etc/greenhouse/pki/logshipper.key",
             "sudo chown root:root /etc/greenhouse/pki/platform.key && sudo chown root:www-data /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/revoked.crl",
             "sudo chmod 0644 /etc/greenhouse/pki/ca.crt /etc/greenhouse/pki/platform.crt /etc/greenhouse/pki/revoked.crl /etc/greenhouse/pki/logshipper.crt",
             "sudo chmod 0600 /etc/greenhouse/pki/platform.key",

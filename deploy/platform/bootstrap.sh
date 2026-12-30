@@ -1,8 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Run as root on the isolated Ubuntu guest. Explicit phases prevent accidental hardening before baseline evidence.
-phase=${1:?usage: bootstrap.sh install|baseline|secure}
+phase=${1:?usage: bootstrap.sh install|mysql-account|baseline|secure}
 repo=/opt/greenhouse/Mobius
+
+# Mobius logs in to MySQL as "mobius", which can read and change rows of mobiusdb and nothing else.
+# The password of MySQL root moves to a file that only root of the VM can read (used by the backup).
+limit_mysql_account() {
+  local app admin
+  test ! -e /etc/greenhouse/mysql-admin.json || { echo 'MySQL account exists; nothing changed'; return 0; }
+  app=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mobius-secret.json"))["dbpass"])')
+  (umask 077; python3 -c 'import json,secrets; print(json.dumps({"dbpass":secrets.token_hex(32)}))' > /etc/greenhouse/mysql-admin.json.new)
+  admin=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mysql-admin.json.new"))["dbpass"])')
+  MYSQL_PWD="$app" mysql -h 127.0.0.1 -uroot <<SQL
+CREATE USER IF NOT EXISTS 'mobius'@'localhost' IDENTIFIED WITH caching_sha2_password BY '$app';
+ALTER USER 'mobius'@'localhost' IDENTIFIED WITH caching_sha2_password BY '$app';
+GRANT SELECT, INSERT, UPDATE, DELETE ON mobiusdb.* TO 'mobius'@'localhost';
+ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY '$admin';
+SQL
+  mv /etc/greenhouse/mysql-admin.json.new /etc/greenhouse/mysql-admin.json
+  # The pinned Mobius version has the account name in its code and no setting for it
+  sed -i "s/^var USER = 'root';/var USER = 'mobius';/" "$repo/mobius/db/mysql.js"
+  grep -q "^var USER = 'mobius';" "$repo/mobius/db/mysql.js"
+}
+
+warm_mysql_cache() {
+  install -m 0755 /dev/stdin /usr/local/bin/warm-mysql-cache <<'WARM'
+#!/bin/sh
+# Wait for MySQL, then log in once so its caching_sha2_password cache is warm for Mobius.
+MYSQL_PWD=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mobius-secret.json"))["dbpass"])') || exit 1
+export MYSQL_PWD
+i=0
+while [ "$i" -lt 60 ]; do
+  mysql -h 127.0.0.1 -umobius -e 'SELECT 1' >/dev/null 2>&1 && exit 0
+  i=$((i+1))
+  sleep 1
+done
+echo 'MySQL did not accept a login within 60 tries' >&2
+exit 1
+WARM
+  install -d -m 0755 /etc/systemd/system/mobius.service.d
+  install -m 0644 /dev/stdin /etc/systemd/system/mobius.service.d/warm-mysql-cache.conf <<'DROPIN'
+[Unit]
+PartOf=mysql.service
+[Service]
+ExecStartPre=/usr/local/bin/warm-mysql-cache
+TimeoutStartSec=120
+DROPIN
+  systemctl daemon-reload
+}
+
 case "$phase" in
 install)
   export DEBIAN_FRONTEND=noninteractive
@@ -20,6 +67,8 @@ install)
   install -m 0644 /dev/stdin /etc/mysql/mysql.conf.d/greenhouse-bind.cnf <<'CONF'
 [mysqld]
 bind-address=127.0.0.1
+# Mobius would raise this by itself, but its account may not change the server
+max_connections=200
 CONF
   systemctl restart mysql
   test ! -e /etc/greenhouse/mobius-secret.json || { echo 'Secret exists; refusing reset' >&2; exit 1; }
@@ -51,30 +100,15 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 UNIT
-  install -m 0755 /dev/stdin /usr/local/bin/warm-mysql-cache <<'WARM'
-#!/bin/sh
-# Wait for MySQL, then log in once so its caching_sha2_password cache is warm for Mobius.
-MYSQL_PWD=$(python3 -c 'import json;print(json.load(open("/etc/greenhouse/mobius-secret.json"))["dbpass"])') || exit 1
-export MYSQL_PWD
-i=0
-while [ "$i" -lt 60 ]; do
-  mysql -h 127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1 && exit 0
-  i=$((i+1))
-  sleep 1
-done
-echo 'MySQL did not accept a login within 60 tries' >&2
-exit 1
-WARM
-  install -d -m 0755 /etc/systemd/system/mobius.service.d
-  install -m 0644 /dev/stdin /etc/systemd/system/mobius.service.d/warm-mysql-cache.conf <<'DROPIN'
-[Unit]
-PartOf=mysql.service
-[Service]
-ExecStartPre=/usr/local/bin/warm-mysql-cache
-TimeoutStartSec=120
-DROPIN
-  systemctl daemon-reload
+  limit_mysql_account
+  warm_mysql_cache
   systemctl enable --now mobius
+  ;;
+mysql-account)
+  # For a VM that was installed when Mobius still used the MySQL root account
+  limit_mysql_account
+  warm_mysql_cache
+  systemctl restart mobius
   ;;
 baseline)
   ufw allow from 192.168.56.1 to any port 22 proto tcp

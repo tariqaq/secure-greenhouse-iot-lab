@@ -39,7 +39,7 @@ On a new installation the platform phase creates the subscriptions before Node-R
 - **InfluxDB Retention**: `security` bucket verified live at `720h0m0s` (30 days, `SR-06`).
 - **Backups** (daily): `deploy/monitoring/backup.sh` writes one file per run, `/home/labadmin/backups/<UTC>.tar.cms` (folder `root:labadmin 0750`, file `0640`). It is a tar encrypted with OpenSSL CMS (AES-256-GCM) for `/etc/greenhouse/backup.crt` and holds:
   - `influxdb-security.tar.gz` (`influx backup` of org `greenhouse` / bucket `security` via `monitoring-influxdb-1`), and
-  - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mobius-secret.json` without exposing credentials on the command line or stdout).
+  - `mobiusdb.sql.gz` (`mysqldump --single-transaction` using `MYSQL_PWD` loaded from `/etc/greenhouse/mysql-admin.json` without exposing credentials on the command line or stdout).
   - Files older than `RETENTION_DAYS` (default `30`) are removed, as are old unencrypted backup folders.
 - **Schedule**: `greenhouse-backup.timer` starts `greenhouse-backup.service` daily at 02:30 VM time. A run missed while the VM was off starts after the next boot. `scripts/setup-all.ps1 -Phase monitoring` installs the timer, and so does **Start** in `Greenhouse.exe`.
 - **Failure**: a run fails if either database is not backed up. It keeps no unencrypted data and prunes nothing. A missing certificate is a failure. systemd retries after 2 minutes, at most 5 starts in 2 hours.
@@ -63,10 +63,10 @@ On a new installation the platform phase creates the subscriptions before Node-R
   ```
   It restores into a scratch database and a scratch bucket, prints one result line for each and removes both. Delete the decrypted files afterwards.
 - **Real restore** (not tested): decrypt, copy the files to the VM.
-  1. MySQL: stop Mobius, run the command below in the folder of the files, start Mobius. MySQL `root` has a password; the command reads it from `/etc/greenhouse/mobius-secret.json` and does not print it.
+  1. MySQL: stop Mobius, run the command below in the folder of the files, start Mobius. MySQL `root` has a password; the command reads it from `/etc/greenhouse/mysql-admin.json` and does not print it.
      ```bash
      sudo bash -c 'set -euo pipefail
-     MYSQL_PWD="$(python3 -c "import json; print(json.load(open(\"/etc/greenhouse/mobius-secret.json\"))[\"dbpass\"])")"
+     MYSQL_PWD="$(python3 -c "import json; print(json.load(open(\"/etc/greenhouse/mysql-admin.json\"))[\"dbpass\"])")"
      export MYSQL_PWD
      gunzip -c mobiusdb.sql.gz | mysql -h 127.0.0.1 -u root mobiusdb'
      ```

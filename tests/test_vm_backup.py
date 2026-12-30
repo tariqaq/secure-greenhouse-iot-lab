@@ -115,7 +115,7 @@ class BackupScriptTests(unittest.TestCase):
             old.mkdir(parents=True)
             os.utime(old, (0, 0))
             env = dict(MONITORING_DIR=work.as_posix(), BACKUP_ROOT=out.as_posix(),
-                       MOBIUS_SECRET_FILE=secret.as_posix(), BACKUP_CERT=cert.as_posix())
+                       MYSQL_SECRET_FILE=secret.as_posix(), BACKUP_CERT=cert.as_posix())
 
             for failure in ({"FAIL_DUMP": "2"}, {"BACKUP_CERT": (work / "none").as_posix()}):
                 self.assertNotEqual(self.run_backup(work, **{**env, **failure}).returncode, 0)

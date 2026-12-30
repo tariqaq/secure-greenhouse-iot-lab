@@ -238,7 +238,7 @@ Click **Check** first.
 ## Good to know
 
 - The keys in the Drive ZIP files are not encrypted. **Start** encrypts your copy.
-- The zone A simulator uses the certificate `sensor01-sim`. An `iotproject.zip` from before 30 December 2026 does not have it; the simulator then uses the older `sensor01` certificate, which still works with the revocation list of that package.
+- The zone A simulator uses the certificate `sensor01-sim`. An `iotproject.zip` from before 30 December 2026 does not have it; the simulator then uses the older `sensor01` certificate, which still works with the revocation list of that package. That package also has no `panel` and `logshipper-vm` certificates: the Control Panel then uses `dashboard`, and the security events of the VM do not arrive after an update. Ask the owner for a new package.
 - Everyone who uses the Drive files has the same keys. Run the lab only on your own laptop.
 - The CA private key is not included, so you cannot issue or revoke certificates. Ask the owner.
 - Your readings and changes stay on your laptop. Nothing syncs back.
