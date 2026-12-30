@@ -111,7 +111,7 @@ The 266 ms pause was seen once and not in the second measurement.
 
 ## 9. Not checked
 
-- Grafana and Node-RED after login. Launcher actions Update and Setup.
+- The Grafana and Node-RED pages after login (Grafana role status codes were checked on 30 December, `.local/evidence/report-2026-12-30/web-login-checks.txt`). Launcher actions Update and Setup.
 - A new VM build, slower graphics cards, 60 Hz screens, screen readers.
 - The effect of an expired revocation list (known TLS behaviour, not tested).
 

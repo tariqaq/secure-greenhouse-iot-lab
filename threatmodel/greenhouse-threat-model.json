@@ -3,7 +3,7 @@
   "summary": {
     "title": "grp-greenhouse",
     "owner": "Abdul Guddus Tariq (Context & Risk Lead)",
-    "description": "OWASP Threat Dragon v2 STRIDE Threat Model for the Secure Smart Greenhouse Temperature & Humidity Monitoring System (IIB20804 Lab 6, MCMC MTSFB TC GXXX:2026).",
+    "description": "OWASP Threat Dragon v2 STRIDE Threat Model for the Secure Smart Greenhouse Temperature & Humidity Monitoring System (IIB20804 Lab 6, MCMC MTSFB TC GXXX:2026, draft MTSFB2511R0). 21 threats; after treatment 2 High (G14, G20), 1 Medium (G04), 6 Low, 12 Very Low. Five trust boundaries (TB1 to TB5). The LINDDUN table for the admin and audit logs is in docs/LAB6_THREAT_MODEL.md.",
     "id": 0
   },
   "detail": {
@@ -186,8 +186,8 @@
                   "status": "Open",
                   "severity": "Medium",
                   "type": "Tampering",
-                  "description": "Physical manipulation of probe injects plausible false readings (Initial 3x4=12 Medium -> Retained residual 2x4=8 Low; signed off by the Risk Owner on 22 December 2026).",
-                  "mitigation": "Retained during bench/simulator phase with compensating implausible-value alerts (SR-10) and the DHT22 + DHT11 disagreement check (SR-13), which runs since 30 December 2026, tested with crafted readings. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
+                  "description": "Physical manipulation of probe injects plausible false readings (MTSFB T-Saf-2; Initial 3x4=12 Medium -> Retained residual 2x4=8 Low; signed off by the Risk Owner on 22 December 2026).",
+                  "mitigation": "Retained for the supervised lab testbed: tampering needs physical access to the sensors, and a tamper-proof enclosure is outside the scope of the testbed. Compensating: implausible-value alerts (SR-10) and the DHT22 + DHT11 disagreement check (SR-13), which runs since 30 December 2026, tested with crafted readings only, not with a heated or cooled real sensor. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 13,
                   "modelType": "STRIDE"
                 },
@@ -209,7 +209,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "A person with the board flashes own firmware with esptool over USB, which goes around the signature and rollback check of the board updates (MTSFB T-Sec-2; 3x5=15 High).",
-                  "mitigation": "Reduce: signed updates with rollback check on the board. The ESP32-S3 supports Secure Boot V2 and flash encryption; both stay off for good on this board, final decision of Tariq (30 December 2026), because burning the eFuses cannot be undone. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Residual 3x5=15 High, unchanged. Owner: Dasuki. Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
+                  "mitigation": "Reduce (signed updates) and retain (no Secure Boot): signed updates with rollback check on the board. The ESP32-S3 supports Secure Boot V2 and flash encryption; both stay off on this board. Justification: burning the eFuses cannot be undone, there is one board, and this is a demo testbed. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Residual 3x5=15 High, unchanged. Owner: Dasuki. Accepted by the risk owner Dasuki Bin Luqman, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 20,
                   "modelType": "STRIDE"
                 }
@@ -247,7 +247,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Extraction of the device private key from a stolen node enables impersonation (MTSFB T-Sec-3; Initial 3x5=15 High -> Residual 3x5=15 High, assessed 25 December 2026).",
-                  "mitigation": "CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate sensor02b (6.35 s recovery) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
+                  "mitigation": "Reduce (revocation) and retain (no flash encryption): CRL revocation on Mosquitto and nginx, ACL and ACP removal, replacement certificate (drill with the board on 30 December 2026: certificate sensor01-esp32 revoked, new key made on the board, first reading with the new certificate 8 s after the new key; earlier simulator drill sensor02 to sensor02b 6.35 s) (SR-01, SR-12, Labs 3 and 7). Gap: the physical sensor01 node runs; its key is in unencrypted flash. Revocation limits the damage, it does not prevent extraction. Flash Encryption, Secure Boot and an enclosure are required before field use. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead).",
                   "number": 14,
                   "modelType": "STRIDE"
                 }
@@ -522,7 +522,7 @@
                   "severity": "Medium",
                   "type": "Information disclosure",
                   "description": "Unauthorized user reads backups, .env secrets, or audit logs (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
-                  "mitigation": "MySQL on loopback, InfluxDB on a private Docker network, .env files 0600, no secrets in Git (SR-06, SR-07, SR-08). Each backup is encrypted on the VM with OpenSSL CMS (AES-256-GCM) for a certificate whose private key is only on the laptop, so the VM cannot decrypt its own backups. The launcher copies new backups to the laptop at Start and Stop, kept 30 days. The old unencrypted backups were converted (checksums equal) and removed. Restore test with the newest copy into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. Gap: a restore over the live data was not tested; the VM disk is not encrypted.",
+                  "mitigation": "MySQL on loopback, Mobius uses the MySQL account mobius limited to mobiusdb (30 December 2026), InfluxDB on a private Docker network, .env files 0600, no secrets in Git (SR-06, SR-07, SR-08). The operator account is refused on auth.log and onem2m.json (0640); the auditor may read them. Each backup is encrypted on the VM with OpenSSL CMS (AES-256-GCM) for a certificate whose private key is only on the laptop, so the VM cannot decrypt its own backups. The launcher copies new backups to the laptop at Start and Stop, kept 30 days. The old unencrypted backups were converted (checksums equal) and removed. Restore test with the newest copy into a scratch database and bucket: 19 tables, 129,094 rows and 286,350 values equal. Gap: a restore over the live data was not tested; the VM disk is not encrypted.",
                   "number": 8,
                   "modelType": "STRIDE"
                 }
@@ -634,8 +634,8 @@
                   "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Denial of service",
-                  "description": "Log and time-series growth fills VM storage (Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
-                  "mitigation": "InfluxDB 30-day retention, disk usage shown in the Control Panel, daily backup by greenhouse-backup.timer with 30-day pruning (SR-06, Lab 7). The log shipper on the VM checks the disk every 60 s; from 80 % Node-RED raises disk-full (warning, from 90 % critical). Test with a file that filled the disk to 84 %: alert in the Control Panel after 46 s, file removed. The VM log rotation failed on 24 and 25 December and was repaired on 25 December.",
+                  "description": "Log and time-series growth fills VM storage (MTSFB T-Sec-3; Initial 3x4=12 Medium -> Residual 1x4=4 Very Low, assessed 25 December 2026).",
+                  "mitigation": "InfluxDB 30-day retention, disk usage shown in the Control Panel, daily backup by greenhouse-backup.timer with 30-day pruning (SR-06, Lab 7). Mobius cin made by the bridge and by the test scripts expire after 30 days; their deletion was not observed. nginx access log and journal are kept 30 days, auth.log and fail2ban.log 4 weekly files; mosquitto.log on Windows has no rotation. The log shipper on the VM checks the disk every 60 s; from 80 % Node-RED raises disk-full (warning, from 90 % critical). Test with a file that filled the disk to 84 %: alert in the Control Panel after 46 s, file removed. The VM log rotation failed on 24 and 25 December and was repaired on 25 December.",
                   "number": 10,
                   "modelType": "STRIDE"
                 }

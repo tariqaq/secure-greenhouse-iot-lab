@@ -1,94 +1,284 @@
-# Mini Project Report — Section 7 & Appendix E
+# Mini Project Report: Sections 6 and 7, References and Appendices
 
-**Course:** IIB20804 IoT Application Security (UniKL MIIT, Semester October 2026)  
-**Project:** Secure Smart Greenhouse Temperature & Humidity Monitoring System  
-**Updated:** 30 December 2026  
-**Template Alignment:** `Mini_Project_Report_Template.docx` (§7 *Residual Risk and Recommendations* & *Appendix E: Individual Contribution Statement and AI-Use Declaration*) and *IoT Security Mini Project Brief and Rubrics* (§7, §10).
+**Course:** IIB20804 IoT Application Security (UniKL MIIT, semester October 2026). Lecturer: Ts. Noor Hazlina Abdul Mutalib; course leader: Prof. Dr. Shahrulniza Musa.
+**Project:** Secure Smart Greenhouse Temperature & Humidity Monitoring System
+**Updated:** 30 December 2026
+**Source material for:** report §6, §7, References and Appendices A to E (order of the report template).
 
----
-
-## Section 7: Residual Risk, SSP Compliance Summary & Prioritised Roadmap
-
-### 7.1 Post-Mitigation Residual Risk Summary
-
-Following implementation and live verification of Labs 1–7 controls on the local host-only testbed (`192.168.56.1` Windows Host + `192.168.56.10` Ubuntu 24.04.5 VM, `3072 MB RAM / 4 cores` during these tests; 2048 MB / 3 vCPU since 24 December 2026), each threat from `docs/LAB6_THREAT_MODEL.md` (`G01`–`G14`) was reassessed on 25 December 2026 against the running system:
-
-| Threat ID | Summary | Initial (L×I) | Residual (L×I) | Status & Honest Remaining Exposure |
-|---|---|---:|---:|---|
-| **G01** | Sensor impersonation on MQTT | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** mTLS `:8883`, `:1883` closed, per-device ACLs, CRL. Laptop keys are encrypted (PKCS#8, AES-256, DPAPI), except `broker.key`. The setup package still holds unencrypted copies; 1×4 = 4 once they are gone. A program running as the same user can use the keys. No hardware secure element. |
-| **G02** | oneM2M originator spoofing | 4×4 = 16 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** UFW blocks `:7579`. nginx `:8443` binds CN to `X-M2M-Origin` (`403` mismatch, `400` no certificate). |
-| **G03** | Telemetry tampering in transit | 4×4 = 16 | 2×4 = 8 (Low) | **Mitigated / Accepted.** TLS on `:8883` and `:8443`, bridge validation, `implausible-value` alert. A compromised authorised sensor can send plausible values; the two-sensor comparison (`SR-13`) runs since 30 December 2026, tested live with crafted readings. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). |
-| **G04** | Malicious or rolled-back update | 3×5 = 15 | 2×5 = 10 (Medium) | **Reduced. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** Signature check and anti-rollback work (`5/5 PASS`). Version state is a file; no eFuse or Secure Boot. In real production there would be a locked enclosure, Secure Boot and flash encryption. The ESP32 hardware now runs, without Secure Boot. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). |
-| **G05** | Repudiation of admin changes | 3×3 = 9 | 1×3 = 3 (Very Low) | **Mitigated / Accepted.** Named accounts, key-only SSH, `admin_command` events, hash-chained event archive on the laptop. A person with full laptop access could rewrite the chain; it records only while the Control Panel runs. |
-| **G06** | Unattributed ACP modification | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** `acp-changed` alert (**0.243 s**, `A5`) and authenticated CN in the nginx log. |
-| **G07** | Plaintext traffic disclosure | 4×3 = 12 | 1×3 = 3 (Very Low) | **Mitigated / Accepted.** MQTT and oneM2M are TLS only. The web pages listen on `127.0.0.1` only; Grafana and Node-RED are reached through an SSH tunnel. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). |
-| **G08** | Unauthorised log/backup read | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** MySQL loopback, private InfluxDB network. Backups encrypted (AES-256-GCM), private key only on the laptop. Restore into scratch targets tested; restore over live data not tested. VM disk not encrypted. |
-| **G09** | Broker/telemetry flood DoS | 4×4 = 16 | 2×4 = 8 (Low) | **Partly mitigated. Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** Mosquitto limits (connections, size, queue, memory), bridge rate limit per device, nginx `429` limits, container memory limits. One VM. A flooding device loses its own real readings too. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). |
-| **G10** | VM storage exhaustion | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** 30-day retention, daily backups, `disk-full` alert from 80 % (critical from 90 %). Log rotation failed on 24 and 25 December, repaired on 25 December. |
-| **G11** | Bridge privilege escalation | 3×5 = 15 | 1×5 = 5 (Low) | **Reduced. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** `Cbridge` cannot delete or change ACPs (`403/4103`). On Windows the bridge runs with normal user rights. |
-| **G12** | Viewer alters protected resources | 3×4 = 12 | 1×4 = 4 (Very Low) | **Mitigated / Accepted.** Grafana RBAC, Node-RED login, Mobius default deny. All web pages are on loopback. The panel refuses requests with a foreign `Host` or `Origin` (`403`). |
-| **G13** | Physical sensor tampering/fault | 3×4 = 12 | 2×4 = 8 (Low) | **Retained (Low), signed off by the Risk Owner** — Retained during the supervised bench phase. `implausible-value` alerting compensates. The DHT22 + DHT11 disagreement check (`SR-13`, `>2 °C`, or `>10% RH` away from the measured normal gap of 16 % RH) is deployed and was tested live with crafted readings. The board and the Control Panel `ESP32` switch were tested live on 30 December 2026. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. |
-| **G14** | Physical key extraction | 3×5 = 15 | 3×5 = 15 (High) | **High. Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).** The physical node runs since 30 December 2026; its key was made on the board and flash encryption is off. Reviewed by the risk owner on 30 December 2026 with the ESP32 running, values unchanged (recorded by Abdul Guddus Tariq, Context & Risk Lead). Revocation (6.35 s recovery) limits damage, not extraction. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. |
-
-Totals: 1 High (`G14`), 1 Medium (`G04`), 5 Low (`G01`, `G03`, `G09`, `G11`, `G13`), 7 Very Low (`G02`, `G05`, `G06`, `G07`, `G08`, `G10`, `G12`). `G04`, `G11` and `G14`: Accepted by the risk owner Dasuki Bin Luqman, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead). `G09`: Accepted by the risk owner Fadhil 'Imran bin Abd. Ghani, 25 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
-
-**ESP32 path (`G15` to `G21`).** Fixes approved by Tariq, 30 December 2026. Values and owners agreed by the team, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead).
-
-| Threat ID | Summary | Residual | Fix and remaining exposure |
-|---|---|---:|---|
-| **G15** | Unknown device on the relay, jamming | 2×3 = 6 (Low) | Relay accepts only the board. A MAC address can be copied; jamming is only noticed. |
-| **G16** | Faked or blocked time | 1×3 = 3 (Very Low) | Time from the relay. The answer is not signed. |
-| **G17** | USB serial commands | 1×4 = 4 (Very Low) | PIN. `esptool` goes around it; demo attack commands stay until after the demo. |
-| **G18** | Board and simulator not told apart | 1×3 = 3 (Very Low) | Certificate `sensor01-sim`. The board address in the broker log is that of the relay. |
-| **G19** | Old readings sent again | 1×3 = 3 (Very Low) | 60 s window, no repeats; kept in memory, so after a bridge restart a replay younger than 60 s passes once. An authorised sensor can still invent values. |
-| **G20** | Own firmware flashed over USB | 3×5 = 15 (High) | Unchanged. Secure Boot and flash encryption are supported but stay off for good on this board, final decision of Tariq: eFuses cannot be undone. |
-| **G21** | Silent sensor | 1×3 = 3 (Very Low) | `sensor-stale` runs. |
-
-**Explicitly Retained Lab Architectural Limitations:**
-1. **Centralized lab PKI generation:** Leaf keys were generated on the Windows host (`.local/pki/`, Windows ACL-restricted, `ca.key` never copied to VM/containers). The exception is the ESP32 board, whose key was made on the board (30 December 2026). Production deployments must use on-device key generation with CSR signing.
-2. **Shared host-only IP (`192.168.56.1`):** Because simulators, bridge, Mosquitto, and SSH client share `192.168.56.1` on the single-laptop testbed, network-layer IP blocking of `192.168.56.1` is unsafe during single-device containment; containment relies on cryptographic CRL revocation + ACL/ACP removal.
-3. **Host-vs-VM clock offset:** about 0.75 s was observed in `A6` (`implausible-value` `<1 s`). The VM clock is now synchronized by NTP. The offset has not been measured again here.
-4. **Backup limits:** backups are encrypted and copied to the laptop at Start and Stop. A restore over live data was not tested. The VM disk is not encrypted.
-5. **Key limits:** `broker.key` is not encrypted; only SYSTEM, administrators and the user can read it. The setup package holds unencrypted key copies. A program running as the same user can use the keys. Without a recovery file (`python src/keystore.py recovery FILE`) a reset Windows password locks all keys.
-6. **Log archive limits:** a person with full laptop access could rewrite the chain. It records only while the Control Panel runs.
-7. **ESP32 board limits:** flash encryption and Secure Boot are off, so a person with the board can read its key and the hotspot password, and `esptool` over USB goes around the update check and the USB PIN. The enclosure of this project is cardboard and does not protect the board; in real production there would be a locked enclosure, Secure Boot and flash encryption. The board gets its time from the relay; the answer is not signed. The relay accepts only the MAC address of the board, which can be copied. A hotspot turned off and on during operation is not tested with the board. The bridge and Mobius store only the DHT22 values. Firmware before `greenhouse-2` did not check certificate dates.
+Short names used below: Dasuki = Dasuki Bin Luqman, Tariq = Abdul Guddus Tariq, Amjad = Ahmad Amjad Hakim Bin Roslan, Fadhil = Fadhil 'Imran bin Abd. Ghani. `EV/` = `.local/evidence/`. Line numbers refer to the repository files.
 
 ---
 
-### 7.2 MCMC MTSFB TC GXXX:2026 SSP Compliance Summary
+## Section 6: Implementation and Verification
 
-| Baseline / MTSFB Control | Control Objective | Compliance Status | Verified Evidence Pointer |
+Firmware of the board: based on existing ESP32 code, adapted and extended by the group (own parts: TLS checks including certificate dates, key made on the board, signed updates, time from the relay, USB PIN, second sensor).
+
+### 6.1 Requirements SR-01 to SR-13
+
+| Req | Control | Positive test result | Negative test result | Evidence file (under EV/) |
+|---|---|---|---|---|
+| SR-01 (M1) | X.509 EC P-256 certificate for each device and service, CRL | `sensor01-sim` connects: Success. No two services share a certificate (30 December 2026) | Revoked old `sensor01` certificate: connection closed; client without certificate and throwaway CA rejected; publishing outside own topics denied for `panel`, `dashboard` and `logshipper-vm` | g15-g19-2026-12-30/relay-certificates-bridge.txt, verify-mqtt.json; report-2026-12-30/service-certificates.txt |
+| SR-02 (M2, M8) | Mutual TLS on 8883 and 8443; 1883 and external 7579 closed | `tls_8883_reachable` and `own_topic_delivered` true; board capture shows TLS 1.2 | `plaintext_1883_closed` true; no certificate, wrong CA and wrong host name rejected; 7579: TimeoutError | g15-g19-2026-12-30/verify-mqtt.json; esp32-2026-12-30/lab3-esp32-tls.pcapng; lab5-config-2026-12-30/verify-platform.json |
+| SR-03 (M3) | Topic ACL per device, payload and freshness checks in the bridge | Own topic delivered | Publish to `greenhouse/sensor02/telemetry`: "Denied PUBLISH"; bridge refused 3 of 4 readings (old, future, repeated) | g15-g19-2026-12-30/verify-mqtt.json, relay-certificates-bridge.txt |
+| SR-04 (M6) | Named accounts, RBAC, login on the web pages | `secadmin`, `operator`, `auditor` log in with their own SSH keys; auditor reads `auth.log` | `operator` `sudo cat /etc/shadow` refused; auditor cannot read the Mobius secret; SSH tunnel to 7579, 1880, 3306 refused; Grafana operator edit 403, anonymous Grafana and Node-RED 401; `operator` refused `auth.log` and `onem2m.json` | lab4-roles-2026-12-30/role-tests.txt; report-2026-12-30/web-login-checks.txt, retention.txt |
+| SR-05 (M7, M8) | ACP on each AE and container, default deny; certificate CN bound to `X-M2M-Origin` | 14 of 14 tests passed: retrieve 200/2000, bridge create 201/2001 | Dashboard create, bridge delete, ACP update 403/4103; origin spoof 403; no client certificate 400 | lab5-config-2026-12-30/verify-platform.json, access-tests.txt; esp32-2026-12-30/lab5-n3-n4.txt |
+| SR-06 (M12) | Minimised payload, 30-day expiry, limited log access | Stored reading holds only device, temperature, hum, unit, ts, with `et` 30 days after creation; InfluxDB retention 720h | Extra fields are removed (unit tests); new readings no longer get the default expiry 20991231; `operator` refused `auth.log` and `onem2m.json` (both 0640), `auditor` reads them. Deletion of expired readings not observed; retention gaps: 7.3 | lab5-platform/secure-e2e.json; report-2026-12-30/retention.txt, unit-tests.txt |
+| SR-07 | Secrets kept out of Git and off the VM | Secrets searched by value in 148 tracked files and 203 commits: 0 hits | No `ca.key` on the VM; `platform.key` is 600 root, so `auditor` cannot read it | report-2026-12-30/secret-scan.txt, key-permissions.txt; lab4-roles-2026-12-30/role-tests.txt |
+| SR-08 (M5) | VM hardening, UFW, fail2ban; Windows firewall block rules | VM answers on 22 and 8443 only; Lynis 59 → 63 | Password SSH: "Permission denied (publickey)"; fail2ban ban about 1.6 s after the first try; laptop services other than the broker do not answer the VM | lab4-pre-hardening/, lab4-post-hardening/; g15-g19-2026-12-30/a7-ssh-lockout.txt; report-2026-12-30/laptop-ports-after.txt, firewall-rules.txt |
+| SR-09 (M4) | Signed update with rollback check | Simulator updater: v2 and v3 applied. Board: "OK update 4 installed" | Invalid signature, older or same version, and image not matching the manifest refused | lab3-broker/updater-live.json; esp32-2026-12-30/lab3-signed-board-update.json |
+| SR-10 (M10) | Events from several layers, alert rules, TTD under 60 s | A1 to A7 alerted in 0.06 to 27.85 s; A7 about 1 s (6.3) | 30 minutes, 720 normal readings (360 per node): 0 alerts | esp32-2026-12-30/lab7-attacks.json; g15-g19-2026-12-30/a7-ssh-lockout.txt; report-2026-12-30/normal-traffic.txt |
+| SR-11 (M9) | DFD with TB1 to TB5, STRIDE register, attack tree | 21 threats rated and treated; baseline compared with the current system | Not applicable (document requirement) | lab6-threat-dragon-2026-12-30/diagram.png, report.pdf |
+| SR-12 (M11) | Playbook, revocation and replacement | `sensor02b` delivers after revocation of `sensor02`; board delivers with its new certificate | Revoked `sensor02` refused by Mosquitto and nginx (400); revoked board refused (certificate verify failed) | lab7-monitoring/revocation-drill.json; esp32-2026-12-30/lab7-board-revocation-drill.json; report-2026-12-30/revoked-sensor02.txt |
+| SR-13 | DHT22 and DHT11 disagreement, silent sensor | `sensor-stale` raised 2 min 9 s after power off; `sensor-mismatch` raised for the attack reading 99.9/26.1 °C | Crafted readings: normal gave no alert, 5 C apart and humidity disagreement each gave `sensor-mismatch`. The test with a disturbed real sensor was dropped (limitation) | esp32-2026-12-30/lab7-sensor-stale.txt; g15-g19-2026-12-30/board-attacks.txt; report-2026-12-30/sensor-mismatch.txt, normal-traffic.txt |
+
+### 6.2 Mandatory controls M1 to M12
+
+| ID (SR; SSP) | Configuration excerpt and location | Positive test | Negative test | Evidence file (under EV/) |
+|---|---|---|---|---|
+| M1 (SR-01; 1, 2, 8) | Leaf list `LEAVES` (`scripts/generate_pki.py:16`); log shippers `logshipper` and `logshipper-vm`, Node-RED `dashboard`, Control Panel `panel` | Each service uses its own certificate | Revoked certificate refused | report-2026-12-30/service-certificates.txt; g15-g19-2026-12-30/relay-certificates-bridge.txt |
+| M2 (SR-02; 4, 6) | `listener 8883`, `require_certificate true` (`deploy/broker/secure.conf:11`, `deploy/broker/secure.conf:16`) | TLS connection on 8883 | Plain 1883 closed; no certificate rejected | g15-g19-2026-12-30/verify-mqtt.json; lab3-broker/lab3_tls.pcapng |
+| M3 (SR-03; 1, 3) | `user sensor01` / `topic write greenhouse/sensor01/telemetry` (`deploy/broker/acl:2`) | Own topic delivered | Cross-device publish denied | g15-g19-2026-12-30/verify-mqtt.json |
+| M4 (SR-09; 9) | `public_key.verify(...)` then version check (`src/updater.py:12`, `src/updater.py:21`); board sender `scripts/update_esp32.py` (`scripts/update_esp32.py:39`, `scripts/update_esp32.py:43`) | Board installed a signed update | Forged, other key, tampered image, old and same version refused | esp32-2026-12-30/lab3-signed-board-update.json; lab3-broker/updater-live.json |
+| M5 (SR-08; 8, 14) | `ufw default deny incoming`, allow 22 and 8443 from the laptop only (`deploy/platform/bootstrap.sh:162`); SSH `PasswordAuthentication no` (`deploy/platform/bootstrap.sh:135`) | Before: VM 22 and 80 open (top 1000 ports), Lynis 59. After: 22 and 8443 only (all ports), Lynis 63 (22 December). Laptop before: 135, 445, 8787 answered; after the block rules no answer | Password SSH refused | lab4-pre-hardening/nmap-pre.txt, lynis-pre.txt; lab4-post-hardening/nmap-post.txt, lynis-post.txt; esp32-2026-12-30/lab1-open-ports.txt (before); report-2026-12-30/laptop-ports-after.txt, firewall-rules.txt |
+| M6 (SR-04; 3) | `operator` sudo limited to three `systemctl` commands (`deploy/platform/bootstrap.sh:130`); Node-RED `adminAuth` (`deploy/monitoring/settings.js:9`) | Each role logs in with its own key | sudo and tunnels refused; Grafana edit 403, Node-RED 401 | lab4-roles-2026-12-30/role-tests.txt; lab7-screenshots/06_grafana_users_roles.png; report-2026-12-30/web-login-checks.txt |
+| M7 (SR-05; 1, 3) | `defaultAccessPolicy:'disable'` (`deploy/platform/initialize-mobius.cjs:13`); ACP rules (`deploy/platform/provision_resources.py:75`) | P1 201/2001 | 403/4103 for dashboard create, bridge delete, other sensor's settings | lab5-config-2026-12-30/verify-platform.json, access-tests.txt; report-2026-12-30/acp.json |
+| M8 (SR-02, SR-05; 1, 4) | `ssl_verify_client on`, map of CN to originator (`deploy/platform/nginx.conf:23`, `deploy/platform/nginx.conf:8`) | Matching CN and originator accepted | Mismatch 403; no certificate 400 | lab5-config-2026-12-30/verify-platform.json; lab5-platform/onem2m-nginx.json |
+| M9 (SR-11; Clause 8.1 to 8.3) | `threatmodel/greenhouse-threat-model.json`; register and attack tree in `docs/LAB6_THREAT_MODEL.md` | 21 threats (at least 12 required), one attack tree for G01 | Not applicable | lab6-threat-dragon-2026-12-30/report.pdf |
+| M10 (SR-10; 15, 17) | Function "Detect attacks" (`deploy/monitoring/flows.json:285`); InfluxDB `DOCKER_INFLUXDB_INIT_RETENTION: 30d` (`deploy/monitoring/compose.yaml:20`) | Alerts for A1 to A7 | 720 normal readings in 30 minutes: 0 alerts | esp32-2026-12-30/lab7-attacks.json; report-2026-12-30/normal-traffic.txt |
+| M11 (SR-12; 2, 20) | `docs/INCIDENT_PLAYBOOK.md`; `scripts/manage_crl.py --revoke`; `ssl_crl` (`deploy/platform/nginx.conf:22`), `crlfile` (`deploy/broker/secure.conf:21`) | Replacement device delivers | Revoked device refused | lab7-monitoring/revocation-drill.json; esp32-2026-12-30/lab7-board-revocation-drill.json |
+| M12 (SR-06; 7) | Allowed fields only (`src/bridge.py:74`); `et` = now + 30 days (`src/bridge.py:136`) | Stored reading has five fields and a 30-day `et` | Extra fields removed | lab5-platform/secure-e2e.json; report-2026-12-30/retention.txt, unit-tests.txt |
+
+Beyond the baseline: physical ESP32-S3 node with two sensors, signed update on the real board, certificate date check, relay device filter, freshness check in the bridge, USB PIN, statistical rate rule and seven alert rules, request rate limits, platform notification count (12 per minute per node in most minutes, report-2026-12-30/platform-rate.txt), encrypted backups, hash-chained log archive. MN-CSE, OSCORE or DTLS, secure element, machine learning and cloud platform are not built.
+
+### 6.3 Attack-and-detect summary
+
+Main run: 30 December 2026 with the ESP32 board. Start and alert were taken on the laptop clock; the alert time is the one the Control Panel showed. Local time is UTC+8. Source: `EV/esp32-2026-12-30/lab7-attacks.json` (written summary of the run); A7: `EV/g15-g19-2026-12-30/a7-ssh-lockout.txt`.
+
+| ID | Attack | Start (local) | Alert rule | Time to detect |
+|---|---|---|---|---:|
+| A1 | 6 connections without client certificate | 02:25:25 | `brute-force` | 0.5 s |
+| A2 | Board writes to the topic of `sensor02b`, 5 times | 02:25:30 | `brute-force` | 0.38 s |
+| A3 | Board flood, 20 messages/s for 30 s | 02:34:09 | `rate-anomaly` (567/min, mean 11.7, sd 2.3, n 12) | 27.85 s |
+| A4 | `dashboard` certificate claims to be `Cbridge`, 5 times | 02:25:38 | `brute-force` | 1.7 s |
+| A5 | Access policy written again | 02:26:52 | `acp-changed` | 0.49 s |
+| A6 | Board sends 99.9 °C, 3 times | 02:26:10 | `implausible-value` | 0.06 s |
+| A7 | SSH failed logins, 6 tries (repeat) | 19:01:31.1 | `brute-force` at 19:01:32; fail2ban ban 19:01:32.751, unban 19:02:16 | about 1 s |
+
+The A2, A3 and A6 attacks were repeated later on 30 December with firmware `greenhouse-5` (ACL denial, rate limit, `rate-anomaly` at 615/min, `implausible-value` and `sensor-mismatch`).
+
+First run, 18 December 2026, simulators (`EV/lab7-monitoring/attacks-a1-a7.json`; table in `docs/LAB7_ANSWERS.md`):
+
+| ID | Value | What it measures |
+|---|---|---|
+| A1 | 0.383 s | Event ingestion only; no new alert (`brute-force` had fired at 08:11:09 UTC, before the attack at 08:16:19) |
+| A2 | 0.552 s | `brute-force` alert |
+| A3 | 58.001 s | `rate-anomaly` alert (309/min, mean 12.0, n 11); the rule runs once a minute |
+| A4 | 2.035 s | `brute-force` alert |
+| A5 | 0.243 s | `acp-changed` alert |
+| A6 | under 1 s | Alert stamp is before the start stamp: host and VM clocks differed by about 0.75 s |
+| A7 | under 1 s (ban event 0.277 s) | Alert stamp is before the start stamp: clock offset about 0.04 s |
+
+Seven rules exist: `brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`, `disk-full`, `sensor-mismatch`, `sensor-stale`. A1 to A7 exercise the first four.
+
+Limits of the rules: `brute-force` fires when the count of one source reaches 5 in 60 s, so continuing failures from that source do not raise it again at once; `rate-anomaly` needs 10 samples and is evaluated once a minute, so detection can approach or pass 60 s for a flood that starts just before a tick.
+
+### 6.4 Revocation drills
+
+| Drill | Time | Step | Result |
 |---|---|---|---|
-| **M1** (Controls 1, 2, 8) | Unique X.509 identity per device & service; no defaults | **Yes** | `.local/pki/inventory.json`, `scripts/generate_pki.py`, `docs/LAB3_ANSWERS.md`; the zone A simulator has its own certificate `sensor01-sim`, the board keeps `sensor01`; the old simulator certificate is revoked |
-| **M2** (Controls 4, 6) | MQTT mTLS `:8883`; plaintext `:1883` closed | **Compliant** | `deploy/broker/secure.conf`, `.local/evidence/lab3-broker/verify-mqtt.json`, `lab3_tls.pcapng`, `nmap-gateway.txt` |
-| **M3** (Controls 1, 3) | Per-device least-privilege broker ACLs & validation | **Compliant** | `deploy/broker/acl`, `verify-mqtt.json`, `src/bridge.py`, `tests/test_bridge.py` |
-| **M4** (Control 9) | Signed updates & persistent anti-rollback | **Partly** | `src/updater.py`, `.local/evidence/lab3-broker/updater-live.json`, `tests/test_updater.py`; board: `scripts/update_esp32.py`, tested 30 December 2026; no Secure Boot |
-| **M5** (Controls 8, 14, 16) | Gateway hardening (before/after) & firewall segmentation | **Partly** | `.local/evidence/lab4-pre-hardening/` vs `lab4-post-hardening/`, `docs/LAB4_5_ANSWERS.md`; on the Windows gateway only the two lab networks are blocked (30 December 2026) |
-| **M6** (Control 3) | Named human/service RBAC; no shared accounts | **Compliant** | VM `secadmin`/`operator`/`auditor`, Grafana RBAC (`06_grafana_users_roles.png`), Node-RED `adminAuth` (`02a_nodered_auth_login.png`); VM role accounts log in with their own SSH keys since 30 December 2026; the lab programs use `labadmin` |
-| **M7** (Controls 1, 3) | oneM2M ACPs on every AE/container; default deny `4103` | **Compliant** | `deploy/platform/provision_resources.py`, `.local/evidence/lab5-platform/verify-platform.json` |
-| **M8** (Controls 1, 4) | CSE TLS `:8443` + cert CN bound to `X-M2M-Origin` | **Compliant** | `deploy/platform/nginx.conf`, `.local/evidence/lab5-platform/verify-platform.json`, `onem2m-nginx.json` |
-| **M9** (Clause 8.1–8.3) | STRIDE DFD, ≥12 rated threats, attack tree, validation | **Compliant** | `threatmodel/greenhouse-threat-model.json`, `threatmodel/greenhouse-dfd.png`, `docs/LAB6_THREAT_MODEL.md` |
-| **M10** (Controls 15, 17) | Multi-layer monitoring (≥2 layers, ≥3 rules incl. statistical, TTD <60 s) | **Compliant** | `deploy/monitoring/`, `docs/LAB7_ANSWERS.md`, `.local/evidence/lab7-monitoring/attacks-a1-a7.json`, 10 screenshots |
-| **M11** (Controls 2, 20) | Incident playbook & rehearsed layered revocation | **Compliant** | `docs/INCIDENT_PLAYBOOK.md`, `revocation-drill.json`, `platform-revocation-recovery.json`, `08_revocation_and_recovery.png` |
-| **M12** (Control 7) | Privacy minimisation & retention policy | **Compliant** | `docs/PROPOSAL_SMART_GREENHOUSE.md` (§4), InfluxDB `720h0m0s` (30d), `docs/LAB2_RTM.md` |
-| **Controls 10, 11** | Physical protection & hardware root of trust (`SR-13`) | **Partly in place** | Physical ESP32-S3 + DHT22 + DHT11 integrated and tested live (30 December 2026); disagreement rule deployed; no flash encryption; cardboard enclosure only |
-| **Controls 22–29** | Functional safety (actuators / control loops) | **N/A (Out of Scope)** | Advisory monitoring only; no irrigation, HVAC, or relay actuators controlled |
+| Simulator `sensor02`, 15 December (UTC) | 17:47:14.314 | Certificate revoked, CRL and ACL deployed to Mosquitto | `sensor02` denied, `sensor01` kept sending |
+| | 17:47:20.664 | Replacement `sensor02b` delivering | broker recovery 6.35 s |
+| | 17:51:43.028 | CRL on nginx, Mobius AE and container for `sensor02b` | 201/2001; **end to end 4 min 29 s** |
+| Board, 30 December (UTC+8) | 02:54:18 | `sensor01-esp32` revoked | |
+| | 02:57:40 to 02:58:05 | New CRL deployed to Mosquitto and nginx | |
+| | 02:57:47 | Last reading of the board | |
+| | 02:57:57 | Board refused (certificate verify failed) | contained after 3 min 39 s; `sensor02b` kept sending |
+| | 02:58:34 | New key made on the board | |
+| | 02:58:38 | New certificate loaded, board restarted | |
+| | 02:58:42 | First reading with the new certificate | **end to end 4 min 24 s** |
+
+Both end-to-end times are within the 10-minute objective. The shorter values are recovery only: 6.35 s is the broker recovery of the simulator drill (issue of `sensor02b` to delivery, excluding nginx and Mobius); 8 s is the board from the start of the key change (02:58:34) to the first new reading. Sources: `EV/lab7-monitoring/revocation-step3.json`, `revocation-drill.json`, `platform-revocation-recovery.json`, `EV/esp32-2026-12-30/lab7-board-revocation-drill.json` (times written down from the logs; file made at 04:27).
 
 ---
 
-### 7.3 Prioritised Hardening & Delivery Roadmap
+## Section 7: Residual Risk and Recommendations
 
-| Priority | Horizon | Action Item | Threat / Control Addressed |
+### 7.1 Residual risk of all 21 threats
+
+Source and full text: `docs/LAB6_THREAT_MODEL.md`. Score = L × I.
+
+| ID | Threat | Initial | Residual | Treatment | What remains | Owner |
+|---|---|---|---|---|---|---|
+| G01 | Sensor impersonation on MQTT | 16 High | 2×4 = 8 Low | Reduce | `broker.key` unencrypted; setup package holds unencrypted key copies; a program of the same user can use the keys; no secure element | Dasuki |
+| G02 | oneM2M originator spoofing | 16 High | 1×4 = 4 Very Low | Reduce | nginx binds CN to originator | Dasuki |
+| G03 | Telemetry tampering in transit | 16 High | 2×4 = 8 Low | Reduce | An authorised compromised sensor can send plausible values | Amjad |
+| G04 | Tampered or rolled-back update | 15 High | 2×5 = 10 Medium | Reduce; accepted 25 December 2026 | No Secure Boot or eFuse; version state is a file | Dasuki |
+| G05 | Repudiation of admin changes | 9 Low | 1×3 = 3 Very Low | Reduce | Full laptop access can rewrite the log chain | Tariq |
+| G06 | Unattributed ACP change | 12 Medium | 1×4 = 4 Very Low | Reduce | Changes are logged and alerted | Dasuki |
+| G07 | Eavesdropping on plaintext | 12 Medium | 1×3 = 3 Very Low | Reduce | MQTT and oneM2M are TLS only | Dasuki |
+| G08 | Unauthorised read of logs or backups | 12 Medium | 1×4 = 4 Very Low | Reduce | VM disk not encrypted; restore over live data not tested | Amjad |
+| G09 | Flood or brute-force denial of service | 16 High | 2×4 = 8 Low | Reduce, partial retain; accepted 25 December 2026 | One VM; a flooding device loses its own real readings | Fadhil |
+| G10 | Storage exhaustion | 12 Medium | 1×4 = 4 Very Low | Reduce | `mosquitto.log` has no rotation (7.3) | Amjad |
+| G11 | Bridge privilege abuse | 15 High | 1×5 = 5 Low | Reduce; accepted 25 December 2026 | Bridge runs with normal user rights on Windows | Dasuki |
+| G12 | Viewer alters protected resources | 12 Medium | 1×4 = 4 Very Low | Reduce | Web pages on loopback only | Dasuki |
+| G13 | Physical sensor tampering or fault | 12 Medium | 2×4 = 8 Low | Retain with compensating controls; signed off 22 December, reviewed 30 December 2026 | Cardboard enclosure; disagreement rule not tested with a disturbed real sensor | Tariq |
+| G14 | Physical key extraction | 15 High | 3×5 = 15 High | Reduce damage by revocation; residual accepted 25 December, reviewed 30 December 2026 | Board flash holds key and hotspot password unencrypted | Dasuki |
+| G15 | Unknown device on the relay, jamming | 9 Low | 2×3 = 6 Low | Reduce | MAC address can be copied; jamming is only noticed | Fadhil |
+| G16 | Faked or blocked time | 6 Low | 1×3 = 3 Very Low | Reduce | Time answer is not signed | Amjad |
+| G17 | USB serial commands | 8 Low | 1×4 = 4 Very Low | Reduce | `esptool` goes around the PIN (rated in G20); demo attack commands stay until after the demo | Dasuki |
+| G18 | Board and simulator not told apart | 9 Low | 1×3 = 3 Very Low | Reduce | Board address in the broker log is that of the relay | Dasuki |
+| G19 | Old readings sent again | 6 Low | 1×3 = 3 Very Low | Reduce | After a bridge restart a replay younger than 60 s passes once | Amjad |
+| G20 | Own firmware flashed over USB | 15 High | 3×5 = 15 High | Reduce (signed updates) and retain (no Secure Boot) | Accepted by the risk owner Dasuki Bin Luqman, 30 December 2026 (recorded by Abdul Guddus Tariq, Context & Risk Lead): burning the eFuses cannot be undone, one board, demo testbed | Dasuki |
+| G21 | Silent sensor | 9 Low | 1×3 = 3 Very Low | Reduce | A silent sensor is noticed, not prevented | Fadhil |
+
+Totals of 21: **2 High** (G14, G20), **1 Medium** (G04), **6 Low** (G01, G03, G09, G11, G13, G15), **12 Very Low** (G02, G05, G06, G07, G08, G10, G12, G16, G17, G18, G19, G21). Values of G15 to G21 and their owners were agreed by the team on 30 December 2026.
+
+Other limits of the testbed: leaf keys except the board key were generated on the Windows host; simulators, bridge, broker and SSH client share `192.168.56.1`, so containment uses certificate revocation, not an IP block; the host-to-VM clock offset seen on 18 December was not measured again; a hotspot turned off and on during operation is not tested with the board; the bridge and Mobius store only the DHT22 values; the disagreement rule was not tested with a disturbed real sensor.
+
+### 7.2 MTSFB SSP compliance summary
+
+Code: MCMC MTSFB TC GXXX:2026 (draft MTSFB2511R0), Table 14.
+
+| No | Control | Status | Reason |
 |---|---|---|---|
-| **P0** | Pre-Demo (Week 12–13) | Test with a disturbed real sensor the disagreement check of the integrated **ESP32-S3 + DHT22 + DHT11** (`sensor01`): `>2 °C`, or `>10% RH` away from the normal gap of the sensor pair | `SR-13`, `G13`, Brief §3 minimum physical node |
-| **P0** | Pre-Demo (Week 12–13) | Rehearse 15-minute live demo (slides and showcase videos ready) and compile final Mini Project Report PDF (15–25 pp + Appendices A–E) | Brief §6, §7, §8 |
-| **P1** | Near-Term Hardening | Measure the host-vs-VM time offset again (VM uses NTP) and keep the Windows clock synchronized | `G05`, `M10` forensic accuracy |
-| **P1** | Near-Term Hardening | Remove the unencrypted keys from the setup package | `G01` |
-| **P1** | After the demo | Remove the demo attack commands from the firmware | `G17` |
-| **P1** | Near-Term Hardening | Encrypt the VM disk | `G08` |
-| **P1** | Near-Term Hardening | Drill a restore over live data | `G08`, `G10` |
-| **P2** | Pre-Production | Provision devices via on-device keygen + CSR signing backed by hardware secure element (`ATECC608A` / ESP32 Secure Boot V2 + Flash Encryption) | `G01`, `G04`, `G14`, Controls 10–11 |
-| **P2** | Pre-Production | Segment sensors onto dedicated isolated VLAN with per-device IPs, keep write-once logs on a separate host, and automate periodic backup restore drills | `G05`, `G08`, `G10`, Controls 14, 15, 19 |
+| 1 | Mutual authentication and authorisation | Met | Mutual TLS on 8883 and 8443, ACL and ACP |
+| 2 | Device identity | Met | Own certificate per device, revocable, two drills |
+| 3 | IAAA | Partly | Named roles, ACL, ACP; exceptions: lab programs use `labadmin`, Node-RED has one admin login, one InfluxDB admin token is shared by monitoring services |
+| 4 | Communication security | Met, with gaps | TLS between hosts; time answer unsigned (G16); loopback and private container links are plain |
+| 5 | Data management security | Partly | Validation, 30-day expiry, encrypted backups; database and VM disk not encrypted |
+| 6 | Cryptographic data protection | Partly | Board flash (key, hotspot password) and `broker.key` unencrypted |
+| 7 | User data privacy | Met | Only admin and audit logs hold personal data (account names, IP addresses). PDPA 2010 is used as the privacy benchmark: it regulates commercial transactions and an academic testbed is none |
+| 8 | Secure configuration, no default credentials | Met | Anonymous MQTT off, SSH keys only, generated credentials; Mobius uses the MySQL account `mobius` limited to `mobiusdb` (since 30 December 2026) |
+| 9 | Signed updates | Partly | Signature and rollback checks; USB flashing bypasses them without Secure Boot |
+| 10 | Physical security | Yes, partly met | USB PIN and cardboard enclosure; debug interface enabled, no tamper detection |
+| 11 | Hardware-based security | No, risk accepted | No secure element; eFuses not burned; G14 and G20 stay High |
+| 12 | Service provision security | Not applied | Single-tenant testbed with no service provision interface |
+| 13 | Integration of security policies | Not applied | No multi-vendor estate |
+| 14 | Network isolation | Partly | UFW, host-only network, loopback; on Windows only the two lab networks are blocked |
+| 15 | Security audit | Met, with gaps | nginx, broker and authentication logs; the laptop archive records only while the Control Panel runs |
+| 16 | Vulnerability disclosure and patching | Met, with gaps | `SECURITY.md` gives the reporting steps, fix targets by severity and how each part is patched; no record of applied patches is kept |
+| 17 | Logging and monitoring | Met, with gaps | Seven rules; the hash chain can be rewritten by a laptop administrator |
+| 18 | Supply chain (SBOM) | Partly | Package lists captured (dpkg, pip); no automated SBOM |
+| 19 | Resilience and availability | Partly | Rate limits, daily backup, 10-minute recovery objective; one VM, no recovery point objective, restore over live data not tested |
+| 20 | Incident response | Partly | Playbook and two drills; no exercise interval defined |
+| 21 | Pre-installation assessment | Not applied | No formal assessment; Lab 1 and Lab 6 cover part of it |
+| 22 to 29 | Functional safety | Not applicable | Advisory monitoring only, no actuator |
+
+### 7.3 Retention per data store
+
+| Store | Retention | Set by |
+|---|---|---|
+| Mobius readings (`contentInstance`) | 30 days (`et`) | `src/bridge.py:136` |
+| Mobius `contentInstance` made by the test scripts | 30 days since 30 December 2026; older test entries may keep the default date | test scripts |
+| Mobius AEs, containers, ACPs, device settings | No expiry (default 20991231); configuration, no personal data | Mobius default |
+| InfluxDB `security` bucket | 30 days | `deploy/monitoring/compose.yaml:20` |
+| Backups on the VM | 30 days | `deploy/monitoring/backup.sh:9` |
+| Backup copies on the laptop | 30 days | launcher at Start and Stop |
+| Laptop log archive | 30 days, only while the Control Panel runs | `src/control_panel/archive.py:22` |
+| Docker container logs | 3 files of 10 MB | `deploy/monitoring/compose.yaml:4` |
+| nginx access log `onem2m.json` on the VM | 30 days | `deploy/platform/logrotate-greenhouse` |
+| System journal on the VM | 30 days | `deploy/platform/journald-greenhouse.conf` |
+| `auth.log` and `fail2ban.log` on the VM | 4 weekly files | Ubuntu `rsyslog` and `fail2ban` logrotate rules |
+| `mosquitto.log` on Windows | **None: no rotation, no expiry** (about 22 MB a day) | open |
+| Captures and evidence files | No expiry | kept for the assessment |
+
+Measured values: `EV/report-2026-12-30/retention.txt`. No reading with an expiry was older than 30 days at capture, so deletion of expired readings was not observed. 16 telemetry rows from tests before 30 December keep a later expiry. `operator` is refused `auth.log` and `onem2m.json` (0640); `auditor` can read them.
+
+### 7.4 Prioritised roadmap for production
+
+| Priority | Action | Risks and controls |
+|---|---|---|
+| P1 | Secure element or eFuse key, Secure Boot V2, flash encryption, on-device keys with CSR for every node, debug interface off, tamper-evident enclosure | G14, G20, G17; controls 6, 10, 11 |
+| P1 | Remove unencrypted key copies from the setup package and the demo attack commands from the firmware | G01, G17 |
+| P2 | OTA infrastructure: signed images from a release server, staged rollout, rollback protection | G04, G20; control 9 |
+| P2 | SIEM on a separate host with write-once logs, alert on duty, web login events; rotate `mosquitto.log` | G05, G09, G10; controls 15, 17 |
+| P2 | Disclosure and patch process (`SECURITY.md` is the start): private reporting channel, patch record, automated SBOM per release, drill interval | G04; controls 16, 18, 20 |
+| P3 | Resilience: encrypted disks, second VM, recovery point objective, restore drill over live data, VLAN per device group, signed time | G08, G09, G10, G15, G16; controls 5, 14, 19 |
+| P4 | Certification: assessment against the MTSFB SSP code and ETSI EN 303 645, third-party penetration test, pre-installation assessment | All, first G14 and G20; control 21 |
+
+---
+
+## References (IEEE)
+
+"check" = year, version or number not confirmed from the course files.
+
+[1] MCMC and MTSFB, *Internet of Things (IoT) - Safety, Security and Privacy Management*, MCMC MTSFB TC GXXX:2026 (draft MTSFB2511R0), 2026.
+[2] MCMC and MTSFB, *Internet of Things (IoT) - Application Security Requirements*, MCMC MTSFB TC G031, year: check.
+[3] MCMC and MTSFB, *Internet of Things (IoT) - Device Security Requirements*, MCMC MTSFB TC G045, year: check.
+[4] MCMC and MTSFB, *Internet of Things (IoT) - Privacy Requirements*, MCMC MTSFB TC G056, year: check.
+[5] ETSI, *CYBER; Cyber Security for Consumer Internet of Things: Baseline Requirements*, ETSI EN 303 645 V3.1.3, year: check.
+[6] Laws of Malaysia, *Personal Data Protection Act 2010*, Act 709, as amended by the Personal Data Protection (Amendment) Act 2024, Act A1727.
+[7] Laws of Malaysia, *Cyber Security Act 2024*, Act number: check.
+[8] P. Cichonski, T. Millar, T. Grance and K. Scarfone, *Computer Security Incident Handling Guide*, NIST SP 800-61 Rev. 2, 2012 (revision and year: check).
+[9] S. Rose, O. Borchert, S. Mitchell and S. Connelly, *Zero Trust Architecture*, NIST SP 800-207, 2020 (check).
+[10] oneM2M, *Functional Architecture*, TS-0001, year: check.
+[11] oneM2M, *Security Solutions*, TS-0003 (ITU-T Y.4500.3), year: check.
+[12] oneM2M, *Service Layer Core Protocol Specification*, TS-0004, year: check.
+[13] oneM2M, *Developer Guide: Implementing a Smart Home*, TR-0025 (title and year: check).
+[14] European Union, *Cyber Resilience Act*, Regulation (EU) 2024/2847 (check).
+[15] United Kingdom, *Product Security and Telecommunications Infrastructure Act 2022* (check).
+[16] KU Leuven, *LINDDUN privacy threat modelling framework*, year: check.
+[17] OWASP, *Threat Dragon*, version 2.6.2, year: check.
+[18] UniKL MIIT, *IoT Security Mini Project: Brief and Rubrics*, IIB20804 IoT Application Security, 2026.
+[19] UniKL MIIT, *Mini Project Report Template* and lab sheets 1 to 7 and 5A, IIB20804, 2026.
+
+---
+
+## Appendix A: Requirements Traceability Matrix
+
+The final matrix is `docs/LAB2_RTM.md` (Part E controls, Part F SR-01 to SR-13). Test results and evidence files per requirement: table 6.1.
+
+## Appendix B: Configuration Files
+
+Leave out of every file: passwords, password hashes, tokens, private keys, the superuser originator name, the USB PIN, the hotspot name and password, MAC addresses, `.env` files.
+
+| Item | Path | Leave out or note |
+|---|---|---|
+| Mosquitto configuration | `deploy/broker/secure.conf` | Not `baseline.conf` (insecure baseline) |
+| Mosquitto ACL | `deploy/broker/acl` | |
+| nginx | `deploy/platform/nginx.conf` | |
+| ACP JSON | `EV/report-2026-12-30/acp.json`; rules in `deploy/platform/provision_resources.py` | Superuser originator |
+| systemd: log shipper | `deploy/platform/greenhouse-logshipper.service` | |
+| systemd: backup | `deploy/monitoring/greenhouse-backup.service`, `greenhouse-backup.timer` | |
+| systemd: Mobius and drop-in | written by `deploy/platform/bootstrap.sh` (`deploy/platform/bootstrap.sh:88`) | Include only the unit blocks |
+| SSH, sudo, fail2ban, UFW | `deploy/platform/bootstrap.sh` | Include only these blocks |
+| Monitoring | `deploy/monitoring/compose.yaml`, `settings.js`, `flows.json`, `backup.sh`, `grafana/` | No `.env`, no Node-RED credential file |
+| Windows firewall rules | `EV/report-2026-12-30/firewall-rules.txt` | Adapter MAC addresses |
+
+## Appendix C: Test Logs and Pictures
+
+Caption every picture with its date. Check logs for MAC addresses before pasting (InfluxDB `fw_block` events hold one).
+
+| Lab | Files (under EV/) | Caption |
+|---|---|---|
+| 1 | lab1-baseline/*.json, *.log | Original baseline logs, December 2026 |
+| 1 | lab1-recreated-2026-12-30/*.png, lab1_plain_mqtt.pcapng, nmap-*.txt | "Recreated on 30 December 2026 on a throwaway VM, not the original baseline evidence" (Mosquitto 2.0.18) |
+| 3 | lab3-broker/verify-mqtt.json, lab3_tls.pcapng, lab3_psk_handshake.pcapng, psk-comparison.json, updater-live.json; g15-g19-2026-12-30/verify-mqtt.json; esp32-2026-12-30/lab3-* | Date of each run; the last two folders are 30 December |
+| 4 | lab4-pre-hardening/, lab4-post-hardening/ | Before (16 December) and after (22 December) |
+| 4 | lab4-roles-2026-12-30/role-tests.txt | Role tests, 30 December |
+| 5 | lab5-platform/*.json; lab5-config-2026-12-30/; esp32-2026-12-30/lab5-* | ACP and mTLS tests; access-tests.txt was run on the VM against 127.0.0.1:7579 |
+| 5A | lab5a-2026-12-30/*.png, newman*.txt, question*.json | "Throwaway VM, 30 December 2026" |
+| 6 | lab6-threat-dragon-2026-12-30/diagram.png, report.pdf | Threat Dragon 2.6.2, 30 December |
+| 7 | lab7-screenshots/01_docker_compose_services.png, 03_influxdb_data_explorer.png, 08_revocation_and_recovery.png | "Rendering of command or query output, 18 December 2026". 03 is not the Data Explorer |
+| 7 | lab7-screenshots/02, 02a, 04, 05, 06, 07, 09 | Screenshots, 18 December 2026 (07: certificate inventory as of that date) |
+| 7 | lab7-monitoring/*.json, *.txt | 15 to 22 December, simulators |
+| 7 | esp32-2026-12-30/lab7-*; g15-g19-2026-12-30/a7-ssh-lockout.txt, board-attacks.txt, usb-pin.txt, defense-checks.json | Board and repeat runs, 30 December; defense checks in simulator mode |
+| All | report-2026-12-30/ | Saved checks of 30 December: secret-scan, key-permissions, retention, web-login-checks, laptop-ports-after, firewall-rules, sensor-mismatch, normal-traffic, unit-tests, sbom-pip, sbom-dpkg, service-certificates, mysql-account, revoked-sensor02, platform-rate (.txt), acp.json; also alerts-board-attacks.jsonl, alert-a7-ssh.jsonl, architecture.png |
+
+## Appendix D: Incident Response Playbook and Revocation Timeline
+
+- Playbook: `docs/INCIDENT_PLAYBOOK.md`, the six-phase table (Detect, Analyse, Contain, Eradicate, Recover, Lessons Learned) and the "ESP32 Board" steps. The broker message for a revoked certificate is "certificate verify failed".
+- Timelines and end-to-end times: table 6.4.
+
+| Phase | Board drill of 30 December |
+|---|---|
+| Detect | Planned drill; no alert started it |
+| Contain | Revoke 02:54:18, board refused 02:57:57 (3 min 39 s; the CRL was deployed by hand) |
+| Eradicate | New key made on the board; old certificate stays on the CRL |
+| Recover | First new reading 02:58:42 (4 min 24 s from revocation) |
+| Lessons (from the measured times) | Most of the time passed between revocation and CRL deployment (02:54:18 to 02:57:40); deploying the list in the same step as revoking would shorten containment |
+
+The drills rehearsed a stolen node; they were not triggered by the A3 alert.
 
 ---
 
@@ -111,11 +301,11 @@ In accordance with the UniKL MIIT **IIB20804** Mini Project Brief (§7, §10), t
 
 | Tool / Assistant | Purpose & Scope of Use | Human Understanding & Verification Performed |
 |---|---|---|
-| **Agentic AI Coding Assistants** (e.g., Codex / Antigravity / LLM assistants) | Assisted with drafting and refactoring Python simulators/bridge/updater/logshipper scripts, PowerShell reproducible setup helpers (`scripts/setup-all.ps1`), nginx/Docker/Node-RED/Grafana configs, Control Panel frontend (`src/control_panel/`), and Markdown documentation structure/compliance cross-checks against course rubrics. | Every configuration, script, and security claim was inspected by team members, syntax- and unit-tested (`unittest`, `node tests/monitoring.test.cjs`), and **executed live on the group's dedicated local testbed** (`192.168.56.1` / `192.168.56.10`). All reported measurements (`nmap`, Lynis, `verify-mqtt.py`, `verify-platform.py`, `updater.py`, `A1`–`A7` InfluxDB TTDs, `fail2ban` ban, CRL revocation/recovery, and 10 screenshots) were produced by live testbed runs—not generated or estimated by AI. |
+| **Agentic AI Coding Assistants** (e.g., Codex / Antigravity / LLM assistants) | Assisted with drafting and refactoring Python simulators/bridge/updater/logshipper scripts, PowerShell reproducible setup helpers (`scripts/setup-all.ps1`), nginx/Docker/Node-RED/Grafana configs, Control Panel frontend (`src/control_panel/`), and Markdown documentation structure/compliance cross-checks against course rubrics. | Every configuration, script, and security claim was inspected by team members, syntax- and unit-tested (`unittest`, `node tests/monitoring.test.cjs`), and **executed live on the group's dedicated local testbed** (`192.168.56.1` / `192.168.56.10`). All reported measurements (`nmap`, Lynis, `verify-mqtt.py`, `verify-platform.py`, `updater.py`, `A1`–`A7` InfluxDB TTDs, `fail2ban` ban, CRL revocation/recovery, and 10 Lab 7 pictures, of which `01`, `03` and `08` are renderings of command or query output) were produced by live testbed runs—not generated or estimated by AI. |
 
 **Academic Integrity & Secrets Confirmation:**
 - No test results, timestamps, packet captures, or screenshots were fabricated.
-- Open items (test of the `SR-13` disagreement rule with a disturbed real sensor) and lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset) are explicitly disclosed.
+- The test of the `SR-13` disagreement rule with a disturbed real sensor was dropped, not left open. It is disclosed with the lab limitations (shared host-only IP, centralized lab PKI keygen, ~0.75 s clock offset).
 - All testing was strictly confined to the group's isolated local VirtualBox host-only network (`192.168.56.0/24`).
 - No private keys, passwords, API tokens, `.env` files, or raw course PDFs are committed to the public GitHub repository (`git ls-files` and full history audited with 0 leaks).
 
