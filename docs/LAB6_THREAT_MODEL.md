@@ -220,11 +220,11 @@ flowchart TD
   B1 --> L1A --> M1A
   B1 --> L1B --> M1B
 
-  L2A["Leaf 2.1: Extract the sensor01 key from<br/>Git repo or world-readable backup"]
+  L2A["Leaf 2.1: Copy the sensor01 key from the<br/>team setup package (not encrypted),<br/>Git repo or a backup"]
   L2B["Leaf 2.2: Physically steal device /<br/>read key from unencrypted flash or host<br/>★ CHEAPEST PATH NOW"]
   L2C["Leaf 2.3: Compromise root ca.key<br/>to mint rogue sensor01 cert"]
   L2D["Leaf 2.4: Flash own firmware over USB<br/>and use the board key (G20)"]
-  M2A["Mitigation 2.1: .gitignore secrets,<br/>0600 perms, secret scan (SR-07)"]
+  M2A["Mitigation 2.1: .gitignore secrets,<br/>0600 perms, secret scan (SR-07). Setup package<br/>stays on one laptop; remove it (roadmap)"]
   M2B["Mitigation 2.2: CRL revocation (board drill 8 s).<br/>Flash Encryption: off, G14 accepted (SR-12)"]
   M2C["Mitigation 2.3: Keep ca.key encrypted on the<br/>laptop only, never on VM/containers (SR-01, SR-07)"]
   M2D["Mitigation 2.4: Signed updates only on the update path.<br/>Secure Boot off, G20 accepted. Revoke the certificate (SR-09, SR-12)"]
@@ -278,6 +278,11 @@ The tests in this table were run only on the local host-only testbed (`192.168.5
 | **G01** | USB command `attack topic` (writes to the topic of `sensor02b`) | Denied by the ACL five times, `brute-force` alert | Per-device ACL |
 | **G09** | USB command `attack flood` (20 messages/s for 30 s) | `rate-anomaly` (612 messages/min) after 48 s, in a second run (567 messages/min) after 28 s, and again with `greenhouse-5` (615 messages/min); the bridge dropped most; `sensor02b` not affected | Rate limit in the bridge, Node-RED |
 | **G13** | Crafted `sensor01` readings, 24.2 °C and 29.2 °C on the two sensors | `sensor-mismatch` alert; no alert on normal readings. A humidity disagreement also raised the alert (`.local/evidence/report-2026-12-30/sensor-mismatch.txt`). A heated or cooled real sensor was not tested | `SR-13` comparison |
+| **G04** | Over USB: changed manifest, other signing key, versions 2 and 3 again, changed image, then version 4 and version 4 again (`.local/evidence/esp32-2026-12-30/lab3-signed-board-update.json`) | Version 4 installed; the six other attempts refused (invalid signature, rollback, image does not match the manifest) | Signed update with version check |
+| **G15 / G16** | Time request and TLS start on the relay from a device that is not the board (`.local/evidence/g15-g19-2026-12-30/relay-certificates-bridge.txt`) | No time answer; TLS connection aborted | Relay MAC address filter |
+| **G17** | USB commands on a locked board, wrong PINs, hardware reset during the wait (`.local/evidence/g15-g19-2026-12-30/usb-pin.txt`) | Commands refused; 60 s wait after 5 wrong PINs, kept across the reset | USB PIN |
+| **G18** | Connect with the old certificate `sensor01` and with `sensor01-sim` (`relay-certificates-bridge.txt`) | Old certificate refused, `sensor01-sim` accepted | Separate certificate, CRL |
+| **G19** | Four readings to the bridge: 2 minutes old, 5 minutes ahead, new, the same again (`relay-certificates-bridge.txt`) | 3 of 4 refused | Freshness and order check |
 
 **Repeat on 25 December 2026, 01:17 to 01:18 (+08:00), live system.** All 10 Defense Checks passed (34.8 s):
 - MQTT refused: no certificate, untrusted CA, revoked certificate (HTTPS `400`). ACL mismatch denied.
@@ -309,7 +314,6 @@ Also observed: anonymous Grafana `/api/org` and Node-RED `/flows` return `401`. 
 **Open tasks for the project plan:**
 - Remove the demo attack commands from the firmware after the demo (`G17`).
 - Build the cardboard enclosure.
-- Write the final report.
 - Sign the time answer of the relay (`G16`).
 - For real production: locked enclosure, Secure Boot V2 and flash encryption (`G14`, `G20`). On this board Secure Boot and flash encryption stay off.
 - Test from a second hotspot device which laptop ports are reachable.

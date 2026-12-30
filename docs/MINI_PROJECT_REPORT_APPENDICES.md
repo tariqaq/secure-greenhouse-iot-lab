@@ -29,7 +29,7 @@ Firmware of the board: based on existing ESP32 code, adapted and extended by the
 | SR-10 (M10) | Events from several layers, alert rules, TTD under 60 s | A1 to A7 alerted in 0.06 to 27.85 s; A7 about 1 s (6.3) | 30 minutes, 720 normal readings (360 per node): 0 alerts | esp32-2026-12-30/lab7-attacks.json; g15-g19-2026-12-30/a7-ssh-lockout.txt; report-2026-12-30/normal-traffic.txt |
 | SR-11 (M9) | DFD with TB1 to TB5, STRIDE register, attack tree | 21 threats rated and treated; baseline compared with the current system | Not applicable (document requirement) | lab6-threat-dragon-2026-12-30/diagram.png, report.pdf |
 | SR-12 (M11) | Playbook, revocation and replacement | `sensor02b` delivers after revocation of `sensor02`; board delivers with its new certificate | Revoked `sensor02` refused by Mosquitto and nginx (400); revoked board refused (certificate verify failed) | lab7-monitoring/revocation-drill.json; esp32-2026-12-30/lab7-board-revocation-drill.json; report-2026-12-30/revoked-sensor02.txt |
-| SR-13 | DHT22 and DHT11 disagreement, silent sensor | `sensor-stale` raised 2 min 9 s after power off; `sensor-mismatch` raised for the attack reading 99.9/26.1 °C | Crafted readings: normal gave no alert, 5 C apart and humidity disagreement each gave `sensor-mismatch`. The test with a disturbed real sensor was dropped (limitation) | esp32-2026-12-30/lab7-sensor-stale.txt; g15-g19-2026-12-30/board-attacks.txt; report-2026-12-30/sensor-mismatch.txt, normal-traffic.txt |
+| SR-13 | DHT22 and DHT11 disagreement, silent sensor | `sensor-stale` raised 2 min 9 s after ESP32 mode was switched off; `sensor-mismatch` raised for the attack reading 99.9/26.1 °C | Crafted readings: normal gave no alert, 5 C apart and humidity disagreement each gave `sensor-mismatch`. The test with a disturbed real sensor was dropped (limitation) | esp32-2026-12-30/lab7-sensor-stale.txt; g15-g19-2026-12-30/board-attacks.txt; report-2026-12-30/sensor-mismatch.txt, normal-traffic.txt |
 
 ### 6.2 Mandatory controls M1 to M12
 
@@ -272,7 +272,7 @@ Caption every picture with its date. Check logs for MAC addresses before pasting
 
 | Phase | Board drill of 30 December |
 |---|---|
-| Detect | Planned drill; no alert started it |
+| Detect | Planned drill; no alert started it. After the refusal Node-RED raised `brute-force` (`tls_failure`, source `unknown`) at 02:58:24 |
 | Contain | Revoke 02:54:18, board refused 02:57:57 (3 min 39 s; the CRL was deployed by hand) |
 | Eradicate | New key made on the board; old certificate stays on the CRL |
 | Recover | First new reading 02:58:42 (4 min 24 s from revocation) |

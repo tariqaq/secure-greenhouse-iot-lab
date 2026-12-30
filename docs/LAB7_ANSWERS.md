@@ -54,7 +54,7 @@ Node-RED, node "Detect attacks" in `deploy/monitoring/flows.json`. Seven rules.
 | `sensor-mismatch` | 3 readings in a row with temperatures more than 2 °C apart, or humidity more than 10 %RH from the measured gap of 16; or 3 board readings without the second sensor | Disagreement repeats hourly | warning | Gap measured for this one board; tested with crafted readings, not a disturbed real sensor |
 | `sensor-stale` | No readings from a device for two 60 s ticks in a row | Once for each outage | warning | 1 to 2 minutes delay; also raised when a simulator is stopped on purpose; knows only devices seen since Node-RED started |
 
-The counters are held in Node-RED memory and start again after a restart. A1 to A7 exercise four rules (`brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`). `sensor-stale` was tested live: raised at 02:37:37, 2 min 9 s after the board was switched off (30 December 2026).
+The counters are held in Node-RED memory and start again after a restart. A1 to A7 exercise four rules (`brute-force`, `rate-anomaly`, `acp-changed`, `implausible-value`). `sensor-stale` was tested live: raised at 02:37:37, 2 min 9 s after ESP32 mode was switched off (relay closed) (30 December 2026).
 
 **Screenshots:** images `01`, `03` and `08` in `.local/evidence/lab7-screenshots/` are renderings of command or query output, not screenshots of a user interface. The other images show the state of 18 December.
 
